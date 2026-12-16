@@ -88,7 +88,7 @@ The [Detailed Usage example](usage.md#custom-callbacks) commits, builds, tags, p
 `release:workflow:preflight` checks prerequisites without editing, pushing, or publishing:
 
 - With a RubyGems destination, it checks Trusted Publishing through [`Workflow::RubyGemsCredentials#check!`](workflow/ruby_gems_credentials.md#check), using optional `RUBYGEMS_OWNER_ID`. Other destinations skip this check.
-- On GitHub Actions, it checks that the token can push to `DEFAULT_BRANCH` and that no repository rule it cannot bypass would reject the release commit or the `vVERSION` tag. The version is `INPUT_VERSION` or the captured `GEMSPEC_VERSION`. Elsewhere this check is skipped.
+- On GitHub Actions, it checks that the token can push to `DEFAULT_BRANCH`, or to the [listed branch](workflow/ruby_gem.md#branches) the release runs from, and that no repository rule it cannot bypass would reject the release commit or the `vVERSION` tag. The version is `INPUT_VERSION` or the captured `GEMSPEC_VERSION`. Elsewhere this check is skipped.
 
 Both Actions interfaces run preflight after capture; [dry runs](actions/release.md#dry-run) of the reusable workflow run only preflight.
 

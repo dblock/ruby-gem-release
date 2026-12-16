@@ -10,6 +10,8 @@
 
 `capture!(package:)` records the starting point of a release. It checks the ref and timezone, sets the local Git identity, fails on a dirty checkout, reads the current package version, and fails if the remote branch has diverged from your checkout. Tasks pass the configured package; direct calls default to the selected Ruby gem.
 
+The ref must be the default branch. With `Environment.new(branches:)`, it must be one of those [listed branches](ruby_gem.md#branches) instead, and that branch is the one compared with the remote.
+
 It exports:
 
 - `TZ`: the timezone, `UTC` by default.

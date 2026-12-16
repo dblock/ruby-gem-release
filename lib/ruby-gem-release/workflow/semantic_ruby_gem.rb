@@ -9,8 +9,9 @@ module RubyGemRelease
     class SemanticRubyGem < RubyGem
       attr_reader :semantic_release
 
-      def initialize(semantic_release: SemanticRelease.new, changelog: Changelog::Generated.new, bump: false, **)
+      def initialize(semantic_release: SemanticRelease.new, changelog: Changelog::Generated.new, bump: false, branches: nil, **)
         raise ArgumentError, 'bump must be true or false' unless [true, false].include?(bump)
+        raise ArgumentError, 'semantic releases run only from the default branch and do not accept branches' unless branches.nil?
 
         @semantic_release = semantic_release
         @bump = bump

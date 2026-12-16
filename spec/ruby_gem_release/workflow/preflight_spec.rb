@@ -47,6 +47,11 @@ RSpec.describe RubyGemRelease::Workflow::Preflight do
       expect(output.string.lines.last).to eq("Verified GitHub push access to main and tag v1.2.3\n")
     end
 
+    it 'checks the release branch in place of the default branch when one is given' do
+      described_class.new(destination: RubyGemRelease::Destination.new, provider: provider, output: output, branch: '1-2-stable').check!
+      expect(RubyGemRelease::Workflow::GitHubPermissions).to have_received(:new).with(hash_including(branch: '1-2-stable', tag: 'v1.2.3'))
+    end
+
     it 'checks the selected release version tag and omits the tag when no version is known' do
       environment['INPUT_VERSION'] = '2.0.0'
       described_class.new(destination: RubyGemRelease::Destination.new, provider: provider, output: output).check!

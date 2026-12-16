@@ -10,6 +10,31 @@ The required `version:` object implements `read`, `set!(value)`, and `increment!
 
 Optional `next_version:` picks the part to increment for the next development version: `:patch` (default), `:minor`, or `:major`, as a Symbol or String. For example, `next_version: :minor` starts `1.3.0` after releasing `1.2.0` or `1.2.1`.
 
+## Branches
+
+Optional `branches:` lists the exact names of the branches a release may run from. Without it, releases run only from the default branch. Use it to release patches from a maintenance branch:
+
+```ruby
+RubyGemRelease::Workflow::RubyGem.new(
+  version: RubyGemRelease::Version::RubyConstant.new(path: 'lib/example/version.rb', constant: 'VERSION'),
+  changelog: RubyGemRelease::Changelog::KeepAChangelog.new,
+  branches: ['master', '1-2-stable']
+).install_tasks
+```
+
+Names are not patterns. The list replaces the default, so include the default branch to keep releasing from it. A run from any other ref fails at capture, before anything changes.
+
+A release from a listed branch works the same way as one from the default branch, on that branch:
+
+- The release commit, the tag, and the next development version are pushed to that branch. The default branch is not touched.
+- The checkout must be at the tip of that branch, and the release stops if that branch moves.
+- [Preflight](../tasks.md#workflow-credentials) checks push access and repository rules for that branch.
+- The default hosting creates the GitHub Release with `latest: false`, so a patch to an older line never replaces the latest release. Pass your own `hosting:` to decide differently.
+
+The branch needs its own copy of the release workflow file and this Rakefile. Start it from the `Prepare next development iteration` commit that follows the release tag, so the version and changelog are ready for the next patch; otherwise pass the `version` input. Dispatch from the branch, for example with `gh workflow run release.yml --ref 1-2-stable`. If the `release` environment limits deployment branches, allow the branch there.
+
+[`Workflow::SemanticRubyGem`](semantic_ruby_gem.md) does not accept `branches:`. To publish a tag you signed yourself without any commits or pushes, use the [reviewed workflow](reviewed_ruby_gem.md).
+
 `:patch` calls `increment!(from:)`; the others call `increment!(from:, part:)`, which [`RubyConstant`](../version/ruby_constant.md), [`PlainText`](../version/plain_text.md), and [`References`](../version/references.md) support. Construction fails for other values, or for `:minor` and `:major` when your `increment!` does not accept `part:`.
 
 ## Changelog

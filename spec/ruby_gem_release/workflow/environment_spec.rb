@@ -129,6 +129,23 @@ RSpec.describe RubyGemRelease::Workflow::Environment do
     expect { described_class.new.capture! }.to raise_error(/default branch/)
   end
 
+  it 'captures from an explicitly allowed branch and checks that branch on the remote', :aggregate_failures do
+    ENV['GITHUB_REF'] = 'refs/heads/1-2-stable'
+    described_class.new(branches: %w[master 1-2-stable]).capture!
+    expect(RubyGemRelease::SourceControl::Git).to have_received(:new).with(branch: '1-2-stable', directory: directory)
+    expect(File.read(environment_file)).to include("GEMSPEC_VERSION=1.2.3\n")
+    ENV['GITHUB_REF'] = 'refs/heads/master'
+    described_class.new(branches: %w[master 1-2-stable]).capture!
+    expect(RubyGemRelease::SourceControl::Git).to have_received(:new).with(branch: nil, directory: directory)
+  end
+
+  it 'rejects branches that are not listed, including the default branch', :aggregate_failures do
+    expect { described_class.new(branches: ['1-2-stable']).capture! }.to raise_error(/explicitly allowed branch/)
+    ENV['GITHUB_REF'] = 'refs/heads/topic'
+    expect { described_class.new(branches: %w[master 1-2-stable]).capture! }.to raise_error(/explicitly allowed branch/)
+    expect(git).not_to have_received(:configure!)
+  end
+
   it 'rejects dirty dependencies before evaluating the gemspec or exporting context', :aggregate_failures do
     File.write('fixture.gemspec', "raise 'gemspec must not load'\n")
     allow(git).to receive(:check_clean!).and_raise('Release requires a clean checkout')

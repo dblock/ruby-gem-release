@@ -6,14 +6,16 @@ require_relative '../source_control/git'
 require_relative '../release'
 require_relative '../version/ruby_constant'
 require_relative 'state'
+require_relative 'release_branch'
 require_relative '../execution_provider'
 
 module RubyGemRelease
   module Workflow
     class Environment
-      def initialize(provider: ExecutionProvider.current, source: nil)
+      def initialize(provider: ExecutionProvider.current, source: nil, branches: nil)
         @provider = provider
         @source = source
+        @branch = ReleaseBranch.new(provider: provider, branches: branches)
       end
 
       def configure!
@@ -94,15 +96,13 @@ module RubyGemRelease
       end
 
       def configured_git
-        (@source || SourceControl::Git.new(directory: @provider.directory)).tap { |git| git.configure!(**@provider.git_identity) }
+        (@source || SourceControl::Git.new(branch: @branch.name, directory: @provider.directory)).tap { |git| git.configure!(**@provider.git_identity) }
       end
 
       def check_branch
         return @source.check_branch!(ref: @provider.ref) if @source
 
-        return if @provider.ref == "refs/heads/#{@provider.fetch('DEFAULT_BRANCH')}"
-
-        raise 'Releases must run from the default branch'
+        @branch.check!
       end
 
       def validate_version(version)

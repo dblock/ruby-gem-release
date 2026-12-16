@@ -4,6 +4,8 @@ Use the [standard workflow](workflow/ruby_gem.md), or [custom callbacks](#custom
 
 To publish an existing signed tag whose changes are already reviewed and merged, use the [reviewed workflow](workflow/reviewed_ruby_gem.md). It makes no commits, tags, pushes, or version bumps, and supports stable branches and package collections.
 
+To release patches from a maintenance branch with the standard workflow, list it in [`branches:`](workflow/ruby_gem.md#branches).
+
 ## Project Files
 
 For a version file such as `lib/example/version.rb`:

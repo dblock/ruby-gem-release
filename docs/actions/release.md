@@ -38,10 +38,12 @@ Set these under `with:`. Only `ruby-version` is required.
 Every release first runs `bundle exec rake release:workflow:preflight`, so missing permissions fail before any edit, push, or publication. It checks:
 
 - **Trusted Publishing:** it exchanges the job's OIDC token at RubyGems exactly as publication does, with `rubygems-owner` when set. Success means the caller granted `id-token: write` and a trusted publisher matches the repository, workflow, and environment. The job prints the token claims and credential scopes, or the claims RubyGems rejected. The credential is masked, expires in 15 minutes, and is never used.
-- **Push access:** `git push --dry-run` to the default branch fails without `contents: write`. It sends nothing.
-- **Repository rules:** it reads the [rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets) for the default branch and the `vVERSION` tag. Branch rules that require pull requests, status checks, signed commits, deployments, or a merge queue, or that restrict updates, fail the check. So do tag rules that restrict creation or require signatures. Rules the token can bypass are fine.
+- **Push access:** `git push --dry-run` to the release branch fails without `contents: write`. It sends nothing.
+- **Repository rules:** it reads the [rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets) for the release branch and the `vVERSION` tag. Branch rules that require pull requests, status checks, signed commits, deployments, or a merge queue, or that restrict updates, fail the check. So do tag rules that restrict creation or require signatures. Rules the token can bypass are fine.
 
 The check cannot confirm the publisher belongs to this gem, or that RubyGems will accept the package, because RubyGems doesn't expose that. Classic branch protection needs admin access to read, so it only produces a warning.
+
+The release branch is the default branch, or the [listed branch](../workflow/ruby_gem.md#branches) the run was dispatched from.
 
 ### Dry Run
 
@@ -143,7 +145,7 @@ The job runs on `ubuntu-latest` in the `release` environment with a full checkou
 3. **Checkpoint:** the workflow commits, builds, and tags locally, then uploads [recovery artifacts](#recovery-artifacts). This must succeed before `publish` and `bump`.
 4. **Publish, bump, notify:** any failure stops later steps.
 
-A new release must start from the latest default-branch commit. Each run uses only the current checkout and inputs; it never restores an earlier run, so commands must be safe to rerun. A rerun reuses a matching release commit and tag without rewinding later remote commits. Conflicting tags and unrelated branch changes fail.
+A new release must start from the latest commit of the default branch, or of a [listed branch](../workflow/ruby_gem.md#branches). Each run uses only the current checkout and inputs; it never restores an earlier run, so commands must be safe to rerun. A rerun reuses a matching release commit and tag without rewinding later remote commits. Conflicting tags and unrelated branch changes fail.
 
 ## Command Environment
 
@@ -179,11 +181,13 @@ GitHub also sets variables such as `GITHUB_REPOSITORY` and `RUNNER_TEMP`. See [E
 
 Before publishing, the workflow must upload `release.gem` (the built gem), `release.json` (its name, version, and digest), and `release.bundle` (the release commit and tag), kept 30 days as `release-gem-VERSION-RUN_ID-RUN_ATTEMPT`. They are for manual inspection; nothing restores them automatically. See [RELEASING.md](../../RELEASING.md#verify-and-recover).
 
+To release patches from a maintenance branch with the same steps, list it in [`branches:`](../workflow/ruby_gem.md#branches).
+
 To publish reviewed commits, stable branches, existing signed tags, or package collections, use the [reviewed workflow](../workflow/reviewed_ruby_gem.md). It keeps the publication checks but makes no commits, tags, pushes, or bumps. Its explicit inputs go in `prepare-artifacts` and `artifacts`; the workflow never searches for artifacts.
 
 ### Default Branch Advanced During Publication
 
-Do not merge into the default branch while a release runs. If the branch moves before tagging, the release stops before publishing. If it moves after that, the gem is published but the push fails with `Default branch advanced; start a new release`, leaving no tag, release commit, GitHub Release, or next development version.
+Do not merge into the default branch while a release runs. If the branch moves before tagging, the release stops before publishing. If it moves after that, the gem is published but the push fails with `Default branch advanced; start a new release`, leaving no tag, release commit, GitHub Release, or next development version. On a listed branch the message names that branch, and the same recovery applies to it.
 
 Rerunning won't fix this: each run makes a new release commit, and tagging needs the branch at the source commit. Recover by hand from the artifacts, replacing `1.2.3`, `example`, `RUN_ID`, and `ATTEMPT`:
 

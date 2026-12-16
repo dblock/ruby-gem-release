@@ -9,6 +9,7 @@
 - [#95](https://github.com/dblock/ruby-gem-release/pull/95): Rewrite the documentation in plain language, consolidating repeated rules so each lives in one place - [@dblock](https://github.com/dblock).
 - [#97](https://github.com/dblock/ruby-gem-release/pull/97): Name the `.gitignore` lines to add when Ruby setup output such as `vendor/bundle` fails the clean-checkout check, including in dry runs, and document them - [@dblock](https://github.com/dblock).
 - [#98](https://github.com/dblock/ruby-gem-release/pull/98): Document installing release tasks from a separate release Gemfile with `Gem.loaded_specs` instead of `rescue LoadError` - [@dblock](https://github.com/dblock).
+- [#103](https://github.com/dblock/ruby-gem-release/pull/103): Release patches from maintenance branches with the standard workflow by listing them in `branches:` on `Workflow::RubyGem`; the release commit, tag, and next version stay on that branch, and its GitHub Release is not marked latest - [@dblock](https://github.com/dblock).
 - Your contribution here.
 
 ## 0.9.0 (2026/11/20)

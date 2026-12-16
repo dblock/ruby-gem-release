@@ -46,7 +46,7 @@ Persisted state is deliberately minimal: a private file outside the checkout hol
 
 ## Manual and Semantic Workflows
 
-The [manual workflow](docs/workflow/ruby_gem.md) requires explicit version and changelog objects, so nothing about a project's conventions is guessed. [Semantic releases](docs/workflow/semantic_ruby_gem.md) are opt-in. Validation records one immutable decision from the commits since the last stable release tag, and later processes reuse it instead of reanalyzing, so every step publishes the same version and notes. Prereleases, maintenance branches, channels, other tag formats, and other platform adapters are out of scope.
+The [manual workflow](docs/workflow/ruby_gem.md) requires explicit version and changelog objects, so nothing about a project's conventions is guessed. [Semantic releases](docs/workflow/semantic_ruby_gem.md) are opt-in. Validation records one immutable decision from the commits since the last stable release tag, and later processes reuse it instead of reanalyzing, so every step publishes the same version and notes. The manual workflow releases from the default branch, or from branches listed by exact name; it never matches a pattern. Prereleases, channels, other tag formats, and other platform adapters are out of scope, as are maintenance branches for semantic releases.
 
 ## Authentication
 
