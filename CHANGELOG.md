@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.1 (Next)
+
+- Your contribution here.
+
 ## 0.10.0 (2026/12/16)
 
 - [#90](https://github.com/dblock/ruby-gem-release/pull/90): Publish the released changelog section as GitHub Release notes in the standard workflow instead of generated notes, read before any publication - [@dblock](https://github.com/dblock).

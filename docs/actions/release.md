@@ -60,7 +60,7 @@ on:
 
 jobs:
   release:
-    uses: dblock/ruby-gem-release/.github/workflows/release.yml@v0.9.0
+    uses: dblock/ruby-gem-release/.github/workflows/release.yml@v0.10.0
     with:
       ruby-version: '3.3'
       dry-run: ${{ inputs.dry-run }}
