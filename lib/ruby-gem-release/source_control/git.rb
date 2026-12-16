@@ -40,7 +40,7 @@ module RubyGemRelease
 
       def check_current!(expected: head, allow_ancestor: false)
         run('fetch', @remote, branch, '--tags')
-        raise 'Default branch advanced; start a new release' unless remote_head == expected || (allow_ancestor && ancestor?(expected, remote_head))
+        raise advanced unless remote_head == expected || (allow_ancestor && ancestor?(expected, remote_head))
       end
 
       def check_clean!
@@ -79,7 +79,7 @@ module RubyGemRelease
         existing = tag_commit(release.version)
         raise "Release tag already exists at another commit: v#{release.version}" if existing && existing != head
 
-        raise 'Default branch advanced; start a new release' unless release_current?(existing)
+        raise advanced unless release_current?(existing)
 
         run('tag', "v#{release.version}") unless existing
         write_bundle(release)
@@ -188,6 +188,11 @@ module RubyGemRelease
 
       def branch
         @branch ||= run('symbolic-ref', "refs/remotes/#{@remote}/HEAD").strip.delete_prefix("refs/remotes/#{@remote}/")
+      end
+
+      def advanced
+        default = ENV.fetch('DEFAULT_BRANCH', nil)
+        "#{default.nil? || branch == default ? 'Default branch' : "Branch #{branch}"} advanced; start a new release"
       end
 
       def remote_head

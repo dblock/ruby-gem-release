@@ -9,7 +9,8 @@ module RubyGemRelease
   module Workflow
     # Checks release prerequisites without editing files, pushing, or publishing.
     class Preflight
-      def initialize(destination:, provider: ExecutionProvider.current, output: $stdout, github: nil)
+      def initialize(destination:, provider: ExecutionProvider.current, output: $stdout, github: nil, branch: nil)
+        @branch = branch
         @destination = destination
         @provider = provider
         @output = output
@@ -26,7 +27,7 @@ module RubyGemRelease
       def github_permissions
         return 'Skipped GitHub permissions: not running on GitHub Actions' unless @github || @provider.is_a?(ExecutionProvider::GitHub)
 
-        (@github || GitHubPermissions.new(branch: @provider.fetch('DEFAULT_BRANCH', ''), tag: release_tag,
+        (@github || GitHubPermissions.new(branch: @branch || @provider.fetch('DEFAULT_BRANCH', ''), tag: release_tag,
                                           api: GitHubAPI.new(repository: @provider.fetch('GITHUB_REPOSITORY', nil)))).check!
       end
 

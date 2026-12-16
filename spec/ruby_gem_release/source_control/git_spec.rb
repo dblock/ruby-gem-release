@@ -88,6 +88,42 @@ RSpec.describe RubyGemRelease::SourceControl::Git do
     expect(command('--git-dir', remote, 'rev-parse', 'v1.2.3')).to eq(release_commit)
   end
 
+  context 'with a branch other than the default branch' do
+    def stable
+      @stable ||= described_class.new(branch: '1-2-stable', directory: directory)
+    end
+
+    before do
+      ENV['DEFAULT_BRANCH'] = 'master'
+      command('switch', '--quiet', '-c', '1-2-stable')
+      command('push', '--quiet', '-u', 'origin', '1-2-stable')
+    end
+
+    it 'pushes the release, its tag, and the next commit to that branch only', :aggregate_failures do
+      stable.stage_changes! { File.write('version', 'release files') }
+      stable.commit!(release)
+      stable.tag!(release)
+      release_commit = stable.head
+      stable.push!(release)
+      stable.stage_changes! { File.write('version', '1.2.4') }
+      stable.commit_next!(release.with_next_version('1.2.4'))
+      stable.push!
+      expect(command('--git-dir', remote, 'rev-parse', 'v1.2.3')).to eq(release_commit)
+      expect(command('--git-dir', remote, 'rev-parse', '1-2-stable')).to eq(stable.head)
+      expect(command('--git-dir', remote, 'rev-parse', 'master')).to eq(initial)
+    end
+
+    it 'names the branch when it advanced, before tagging and when checked', :aggregate_failures do
+      command('commit', '--quiet', '--allow-empty', '-m', 'Backport')
+      command('push', '--quiet', 'origin', '1-2-stable')
+      command('reset', '--quiet', '--hard', initial)
+      expect { stable.check_current! }.to raise_error('Branch 1-2-stable advanced; start a new release')
+      stable.commit!(release)
+      expect { stable.tag!(release) }.to raise_error('Branch 1-2-stable advanced; start a new release')
+      expect { git.check_current!(expected: 'other') }.to raise_error('Default branch advanced; start a new release')
+    end
+  end
+
   it 'rejects build mutations before creating a tag' do
     git.commit!(release)
     File.write('generated', 'unexpected build mutation')

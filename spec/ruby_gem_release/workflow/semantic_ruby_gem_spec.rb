@@ -135,6 +135,11 @@ RSpec.describe RubyGemRelease::Workflow::SemanticRubyGem do
     expect { described_class.new(version: components.fetch(:version), bump: :patch) }.to raise_error(ArgumentError, /bump/)
   end
 
+  it 'rejects release branches, because versions come from default-branch history' do
+    expect { described_class.new(version: components.fetch(:version), branches: ['1-2-stable']) }
+      .to raise_error(ArgumentError, 'semantic releases run only from the default branch and do not accept branches')
+  end
+
   it 'exposes the selected decision after validation and shares preparation hooks without enabling development bumps' do
     received = []
     workflow = described_class.new(**components, semantic_release: semantic, provider: provider, hosting: nil)

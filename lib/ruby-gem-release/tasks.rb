@@ -110,7 +110,10 @@ module RubyGemRelease
 
     def install_preflight_task
       task(:preflight) do
-        with_failure_capture('release:workflow:preflight') { Workflow::Preflight.new(destination: @destination, provider: @provider).check! }
+        with_failure_capture('release:workflow:preflight') do
+          branch = @workflow.release_branch if @workflow.respond_to?(:release_branch)
+          Workflow::Preflight.new(destination: @destination, provider: @provider, branch: branch).check!
+        end
       end
     end
 

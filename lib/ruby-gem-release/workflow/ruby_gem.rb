@@ -6,6 +6,7 @@ require_relative '../destination/ruby_gems'
 require_relative '../source_control/git'
 require_relative '../hosting/github_release'
 require_relative '../version/interface'
+require_relative 'release_branch'
 
 module RubyGemRelease
   module Workflow
@@ -13,31 +14,49 @@ module RubyGemRelease
       include Lifecycle
 
       NEXT_VERSIONS = %i[major minor patch].freeze
+      DEFAULT_HOSTING = Object.new.freeze
+      private_constant :DEFAULT_HOSTING
 
       attr_reader :version, :changelog, :package, :destination, :git, :hosting, :provider
 
       def initialize(version:, changelog:, provider: ExecutionProvider.current,
                      package: Package::RubyGem.new(gemspec: provider.fetch('GEMSPEC_PATH', provider.fetch('INPUT_GEMSPEC_PATH', '')) || '', directory: provider.directory),
                      destination: Destination::RubyGems.new,
-                     git: SourceControl::Git.new(directory: provider.directory), hosting: Hosting::GitHubRelease.new,
+                     git: nil, hosting: DEFAULT_HOSTING, branches: nil,
                      validate: nil, success: nil, failure: nil, next_version: :patch)
         configure_version!(version, next_version)
         @changelog = changelog
         @package = package
         @destination = destination
-        @git = git
-        @hosting = hosting
         @provider = provider
+        configure_branch!(branches, git, hosting)
         @validate = validate
         @success = success
         @failure = failure
       end
 
       def environment
-        Environment.new(provider: @provider)
+        Environment.new(provider: @provider, branches: @branches)
+      end
+
+      # The allowed non-default branch this run releases from, or nil on the default branch.
+      def release_branch
+        @branch.name
       end
 
       private
+
+      def configure_branch!(branches, git, hosting)
+        @branches = branches
+        @branch = ReleaseBranch.new(provider: @provider, branches: branches)
+        @git = git || SourceControl::Git.new(branch: release_branch, directory: @provider.directory)
+        @hosting = hosting.equal?(DEFAULT_HOSTING) ? default_hosting : hosting
+      end
+
+      # A release from another branch must not replace the latest release of the default branch.
+      def default_hosting
+        release_branch ? Hosting::GitHubRelease.new(latest: false) : Hosting::GitHubRelease.new
+      end
 
       def configure_version!(version, next_version)
         @version = Version::Interface.check!(version)

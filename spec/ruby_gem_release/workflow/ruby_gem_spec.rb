@@ -507,6 +507,61 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
     end
   end
 
+  context 'with release branches' do
+    let(:values) { { 'SOURCE_REF' => 'refs/heads/1-2-stable', 'DEFAULT_BRANCH' => 'master', 'INPUT_VERSION' => '' } }
+    let(:provider) { RubyGemRelease::ExecutionProvider.new(environment: values) }
+
+    def workflow(**)
+      described_class.new(version: version, changelog: nil, provider: provider, branches: %w[master 1-2-stable], **)
+    end
+
+    it 'releases from a listed branch with Git on that branch and a hosted release that is not latest', :aggregate_failures do
+      expect(workflow.release_branch).to eq('1-2-stable')
+      expect(RubyGemRelease::SourceControl::Git).to have_received(:new).with(branch: '1-2-stable', directory: nil)
+      expect(RubyGemRelease::Hosting::GitHubRelease).to have_received(:new).with(latest: false)
+    end
+
+    it 'keeps the default Git and hosting on the default branch and without branches', :aggregate_failures do
+      values['SOURCE_REF'] = 'refs/heads/master'
+      expect(workflow.release_branch).to be_nil
+      expect(described_class.new(version: version, changelog: nil, provider: provider).release_branch).to be_nil
+      expect(RubyGemRelease::SourceControl::Git).to have_received(:new).with(branch: nil, directory: nil).twice
+      expect(RubyGemRelease::Hosting::GitHubRelease).to have_received(:new).with(no_args).twice
+    end
+
+    it 'keeps explicit Git and hosting objects, including no hosting', :aggregate_failures do
+      git = instance_double(RubyGemRelease::SourceControl::Git)
+      hosting = instance_double(RubyGemRelease::Hosting::GitHubRelease)
+      expect(workflow(git: git, hosting: hosting)).to have_attributes(git: git, hosting: hosting)
+      expect(workflow(hosting: nil).hosting).to be_nil
+      expect(RubyGemRelease::Hosting::GitHubRelease).not_to have_received(:new)
+    end
+
+    it 'loads outside a release, where no ref is known' do
+      values.delete('SOURCE_REF')
+      expect(workflow.release_branch).to be_nil
+    end
+
+    it 'captures only from the listed branches', :aggregate_failures do
+      values['SOURCE_REF'] = 'refs/heads/topic'
+      expect { workflow.environment.capture! }.to raise_error('Releases must run from an explicitly allowed branch')
+      expect { described_class.new(version: version, changelog: nil, provider: provider).environment.capture! }.to raise_error('Releases must run from the default branch')
+    end
+
+    it 'checks release prerequisites against the release branch', :aggregate_failures do
+      preflight = instance_double(RubyGemRelease::Workflow::Preflight, check!: nil)
+      allow(RubyGemRelease::Workflow::Preflight).to receive(:new).and_return(preflight)
+      workflow.install_tasks
+      Rake::Task['release:workflow:preflight'].invoke
+      expect(RubyGemRelease::Workflow::Preflight).to have_received(:new).with(destination: objects.fetch(:destination), provider: provider, branch: '1-2-stable')
+      expect(preflight).to have_received(:check!)
+    end
+
+    it 'rejects invalid branches at construction' do
+      expect { described_class.new(version: version, changelog: nil, branches: []) }.to raise_error(ArgumentError, /nonempty array/)
+    end
+  end
+
   it 'retains concurrency checks before registry publication' do
     allow(objects.fetch(:git)).to receive(:tag!).and_raise('Default branch advanced; start a new release')
     install
