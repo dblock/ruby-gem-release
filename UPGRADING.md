@@ -2,6 +2,23 @@
 
 Upgrade the gem and pinned workflow or action together. Apply the relevant changes below; see the linked PRs for details.
 
+## Upgrading To 0.11.0
+
+Existing workflows keep working without changes. [#104](https://github.com/dblock/ruby-gem-release/pull/104) adds [`Changelog::GitHubReleaseNotes`](docs/changelog/github_release_notes.md), and both Actions interfaces now pass `GH_TOKEN` to the preparation step.
+
+To replace a handwritten changelog with GitHub's generated notes, pass the new changelog:
+
+```ruby
+RubyGemRelease::Workflow::RubyGem.new(
+  version: RubyGemRelease::Version::RubyConstant.new(path: 'lib/example/version.rb', constant: 'VERSION'),
+  changelog: RubyGemRelease::Changelog::GitHubReleaseNotes.new
+).install_tasks
+```
+
+Any existing changelog file is then left untouched. Preparation calls GitHub and needs full history and the token, which the Actions interfaces already provide.
+
+The release state file has a new `release_notes` field, and execution contexts gain `release_notes` and `record_release_notes!`. `Tasks` now passes `release_notes:` to `provider.context`, so a custom `ExecutionContext` subclass that lists its keyword arguments must also accept `release_notes:`, or accept `**` and pass it to `super`.
+
 ## Upgrading To 0.7.0
 
 ### Version Objects Require `set!`

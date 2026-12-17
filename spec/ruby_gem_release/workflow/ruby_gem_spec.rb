@@ -4,6 +4,8 @@ require 'spec_helper'
 require 'ruby-gem-release/workflow/ruby_gem'
 require 'ruby-gem-release/changelog'
 require 'ruby-gem-release/version/references'
+require 'ruby-gem-release/rspec'
+require 'tmpdir'
 
 RSpec.describe RubyGemRelease::Workflow::RubyGem do
   let(:events) { [] }
@@ -559,6 +561,77 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
 
     it 'rejects invalid branches at construction' do
       expect { described_class.new(version: version, changelog: nil, branches: []) }.to raise_error(ArgumentError, /nonempty array/)
+    end
+  end
+
+  context 'with generated release notes' do
+    let(:notes) { "## What's Changed\n\n* Add a feature by @dev in https://github.com/owner/example/pull/7\n" }
+    let(:history) { instance_double(RubyGemRelease::Changelog::GitHubReleaseNotes::PreviousRelease, tag: nil) }
+
+    before do
+      @directory = Dir.mktmpdir
+      @api = RubyGemRelease::RSpec::ReleaseNotesAPI.new(body: notes, directory: directory)
+      ENV.update('RELEASE_STATE_FILE' => RubyGemRelease::Workflow::State.create!(directory: directory), 'GEMSPEC_VERSION' => '2.0.0', 'SOURCE_COMMIT' => 'b' * 40)
+      allow(objects.fetch(:git)).to receive(:stage_changes!) do |&block|
+        events << %i[git stage_changes!]
+        block.call
+      end
+    end
+
+    attr_reader :directory, :api
+
+    def generator
+      RubyGemRelease::Changelog::GitHubReleaseNotes.new(api: api, history: history)
+    end
+
+    def state
+      RubyGemRelease::Workflow::State.new(path: ENV.fetch('RELEASE_STATE_FILE'))
+    end
+
+    after { FileUtils.remove_entry(directory) }
+
+    def invoke(*phases)
+      phases.each do |phase|
+        Rake::Task["release:#{phase}"].reenable
+        Rake::Task["release:#{phase}"].invoke
+      end
+    end
+
+    it 'generates notes once before edits and publishes the recorded text on every retry', :aggregate_failures do
+      described_class.new(version: version, changelog: generator).install_tasks
+      invoke('validate', 'prepare')
+      expect(api.requests).to eq([{ 'path' => 'releases/generate-notes', 'parameters' => { 'tag_name' => 'v2.0.0', 'target_commitish' => 'b' * 40 } }])
+      expect(history).to have_received(:tag).with(head: 'b' * 40, below: '2.0.0').once
+      expect(events.first).to eq(%i[git stage_changes!])
+      expect(state.release_notes).to eq(notes)
+      invoke('prepare', 'publish', 'publish', 'bump')
+      expect(api.requests.size).to eq(1)
+      expect(objects.fetch(:hosting)).to have_received(:publish!).with(have_attributes(version: '2.0.0', notes: notes), package: objects.fetch(:package)).twice
+      expect(state.snapshot).to eq(next_version: '2.0.1', analysis: nil, release_notes: notes)
+    end
+
+    it 'stops preparation without edits or recorded notes when generation fails' do
+      failing = RubyGemRelease::RSpec::ReleaseNotesAPI.new(body: notes, directory: directory, failure: 'GitHub API request failed (HTTP 403): Forbidden')
+      described_class.new(version: version, changelog: RubyGemRelease::Changelog::GitHubReleaseNotes.new(api: failing, history: history)).install_tasks
+      expect { invoke('prepare') }.to raise_error(RuntimeError, /HTTP 403/)
+      expect(events).to be_empty
+      expect(state.release_notes).to be_nil
+    end
+
+    it 'rejects publication from a state without generated notes instead of generating them', :aggregate_failures do
+      described_class.new(version: version, changelog: generator).install_tasks
+      expect { invoke('publish') }.to raise_error(ArgumentError, 'release state has no generated release notes; rerun preparation')
+      expect(api.requests).to be_empty
+      expect(events).to eq([%i[destination authenticate!]])
+    end
+
+    it 'rejects recorded notes without a changelog that generates them', :aggregate_failures do
+      state.record_release_notes!(notes)
+      install
+      %w[prepare publish].each do |phase|
+        expect { invoke(phase) }.to raise_error(ArgumentError, 'recorded release notes require a changelog that generates them')
+      end
+      expect(events).to eq([%i[destination authenticate!]])
     end
   end
 

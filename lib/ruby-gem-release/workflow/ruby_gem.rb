@@ -87,12 +87,18 @@ module RubyGemRelease
       def validate_release(ctx)
         return @validate.call(ctx) if @validate
 
-        return if @changelog.nil? || @changelog.released?(ctx.release.version) || @changelog.pending?
+        return if @changelog.nil? || notes_generator? || @changelog.released?(ctx.release.version) || @changelog.pending?
 
         raise ArgumentError, 'Nothing to release: no pending changelog notes'
       end
 
+      # A changelog that implements generate_notes supplies release notes instead of editing a file.
+      def notes_generator?
+        @changelog.respond_to?(:generate_notes)
+      end
+
       def prepare_release(ctx)
+        ctx = record_generated_notes(ctx)
         @git.stage_changes! do
           run_stage(:prepare_release, ctx) { prepare_release_files(ctx.release) }
         end
@@ -109,7 +115,27 @@ module RubyGemRelease
         run_stage(:tag_release, ctx) { @git.tag!(ctx.release) }
       end
 
+      # Generates notes once, before any edits; later steps and reruns with the same state reuse the recorded text.
+      def record_generated_notes(ctx)
+        check_recorded_notes!(ctx)
+        return ctx if ctx.release_notes || !notes_generator?
+
+        ctx.record_release_notes!(@changelog.generate_notes(ctx.release, source_commit: @provider.fetch('SOURCE_COMMIT')))
+        ctx.refresh
+      end
+
+      def check_recorded_notes!(ctx)
+        raise ArgumentError, 'recorded release notes require a changelog that generates them' if ctx.release_notes && !notes_generator?
+      end
+
+      # Publication never generates notes, so a state without them fails before anything is published.
+      def check_generated_notes!(ctx)
+        check_recorded_notes!(ctx)
+        raise ArgumentError, 'release state has no generated release notes; rerun preparation' if notes_generator? && ctx.release_notes.nil?
+      end
+
       def publish(ctx)
+        check_generated_notes!(ctx)
         hosted = hosted_release(ctx.release) if @hosting
         prepare_publication(ctx)
         run_stage(:publish_registry, ctx) { @destination.publish!(ctx.release, package: @package) }

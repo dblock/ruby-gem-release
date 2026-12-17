@@ -134,7 +134,7 @@ The key is exported as `RUBYGEMS_API_KEY`, `BUNDLE_GEM__PUSH_KEY`, and `GEM_HOST
 
 The base destination uses existing credentials, and custom destinations can override login without YAML changes. A `publish` override that skips `release:publish` must log in itself. See [Registry Destinations](../destination.md).
 
-The workflow sets `GH_TOKEN` during publication. Branch rules must allow fast-forward pushes; force-push and deletion restrictions can stay.
+The workflow sets `GH_TOKEN` during preparation and publication, in every configuration, so preparation commands and hooks can read it too. [GitHub release notes](../changelog/github_release_notes.md) use it to request notes; no other permission is needed. Branch rules must allow fast-forward pushes; force-push and deletion restrictions can stay.
 
 ## Execution
 
@@ -173,7 +173,7 @@ Commands run with `bash -euo pipefail`. An override replaces the whole step and 
 | `RUBYGEMS_OWNER_ID`               | All phases       | Optional numeric RubyGems account ID for owner-bound authentication.                 |
 | `TZ`                              | All phases       | Configured timezone; defaults to `UTC`.                                              |
 | `SOURCE_DATE_EPOCH`               | After capture    | Source commit timestamp for reproducible packages, unless explicitly supplied.       |
-| `GH_TOKEN`                        | Publish          | GitHub Actions token for hosted releases.                                            |
+| `GH_TOKEN`                        | Prepare, publish | GitHub Actions token for generated notes and hosted releases.                        |
 
 GitHub also sets variables such as `GITHUB_REPOSITORY` and `RUNNER_TEMP`. See [Execution Context](../execution_context.md), [`Tasks`](../tasks.md), and [`Workflow::Environment`](../workflow/environment.md).
 

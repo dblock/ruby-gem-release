@@ -165,6 +165,7 @@ jobs:
       - name: Prepare Release
         id: prepare_release
         env:
+          GH_TOKEN: ${{ github.token }}
           RELEASE_COMMAND: ${{ inputs.prepare }}
           RELEASE_STEP_ID: prepare_release
           RELEASE_STEPS_JSON: ${{ toJSON(steps) }}

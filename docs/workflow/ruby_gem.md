@@ -41,7 +41,9 @@ The branch needs its own copy of the release workflow file and this Rakefile. St
 
 The required `changelog:` object implements `release!(release)` and `prepare_next!(release)`. Choose [`KeepAChangelog`](../changelog/keep_a_changelog.md) or [`Intridea`](../changelog/intridea.md). Set `changelog: nil` to skip changelog updates; the version is still incremented.
 
-Default validation passes when the changelog has pending notes (`pending?`) or already has this version's section (`released?(release.version)`), so reruns work. It always passes with `changelog: nil`. A custom changelog must implement both queries, or you pass `validate: ->(ctx) { ... }`, which must raise on invalid state; returning `false` also fails. Calling `release!` directly fails on empty notes unless the version already has a release heading.
+A changelog that also implements `generate_notes(release, source_commit:)`, such as [`GitHubReleaseNotes`](../changelog/github_release_notes.md), supplies release notes instead of editing a file. Preparation calls it once before any edit and saves the notes in the [release state](../execution_context.md#state). Publication and reruns with that state reuse them and never generate again. Publication fails if the state has no notes, or has notes but the changelog does not generate them.
+
+Default validation passes when the changelog has pending notes (`pending?`) or already has this version's section (`released?(release.version)`), so reruns work. It always passes with `changelog: nil` or a changelog that generates notes. A custom changelog must implement both queries, or you pass `validate: ->(ctx) { ... }`, which must raise on invalid state; returning `false` also fails. Calling `release!` directly fails on empty notes unless the version already has a release heading.
 
 ## Package
 
@@ -65,7 +67,7 @@ Optional `provider:` defaults to [`ExecutionProvider.current`](../execution_prov
 
 Optional `hosting:` defaults to [`Hosting::GitHubRelease`](../hosting/github_release.md). A custom object implements `publish!(release, package:)`, which must be safe to repeat. Set `hosting: nil` to skip hosted releases while still publishing the gem and pushing to Git.
 
-The hosted release uses the release's own notes when it has them, as semantic releases do. Otherwise it uses `changelog.notes(version)`, which both built-in formats implement. These notes are read before anything is published, so a missing or empty section fails before the gem is pushed. Without `notes`, or with `changelog: nil`, the platform generates the notes.
+The hosted release uses the release's own notes when it has them, as semantic releases and generated notes do. Otherwise it uses `changelog.notes(version)`, which both built-in formats implement. These notes are read before anything is published, so a missing or empty section fails before the gem is pushed. Without `notes`, or with `changelog: nil`, the platform generates the notes.
 
 ## Install Tasks
 

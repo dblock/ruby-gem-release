@@ -8,9 +8,11 @@ require_relative '../semantic_release/decision'
 module RubyGemRelease
   module Workflow
     class State
+      KEYS = %w[analysis next_version release_notes].freeze
+
       def self.create!(directory:)
         file = Tempfile.create(['ruby-gem-release-state-', '.json'], directory)
-        file.write(JSON.generate('next_version' => nil, 'analysis' => nil))
+        file.write(JSON.generate('next_version' => nil, 'analysis' => nil, 'release_notes' => nil))
         file.path
       ensure
         file&.close
@@ -20,6 +22,7 @@ module RubyGemRelease
         @path = path unless path.to_s.empty?
         @next_version = nil
         @analysis = nil
+        @release_notes = nil
       end
 
       def next_version
@@ -30,16 +33,23 @@ module RubyGemRelease
         snapshot.fetch(:analysis)
       end
 
+      def release_notes
+        snapshot.fetch(:release_notes)
+      end
+
       def snapshot
-        return { next_version: @next_version, analysis: @analysis }.freeze unless @path
+        return { next_version: @next_version, analysis: @analysis, release_notes: @release_notes }.freeze unless @path
 
         values, analysis = read_state
-        { next_version: values.fetch('next_version')&.freeze, analysis: analysis }.freeze
+        { next_version: values.fetch('next_version')&.freeze, analysis: analysis, release_notes: values.fetch('release_notes')&.freeze }.freeze
       end
 
       def record_analysis!(decision)
         raise ArgumentError, 'analysis must be a semantic release decision' unless decision.is_a?(SemanticRelease::Decision)
-        raise ArgumentError, 'semantic analysis is already recorded' if analysis
+
+        current = snapshot
+        raise ArgumentError, 'semantic analysis is already recorded' if current.fetch(:analysis)
+        raise ArgumentError, 'generated release notes require a numeric workflow' if current.fetch(:release_notes)
 
         if @path
           persist(attributes.merge('analysis' => decision.to_h))
@@ -47,6 +57,20 @@ module RubyGemRelease
           @analysis = decision
         end
         decision
+      end
+
+      def record_release_notes!(notes)
+        validate_release_notes(notes)
+        current = snapshot
+        raise ArgumentError, 'release notes are already recorded' if current.fetch(:release_notes)
+        raise ArgumentError, 'generated release notes require a numeric workflow' if current.fetch(:analysis)
+
+        if @path
+          persist(attributes.merge('release_notes' => notes))
+        else
+          @release_notes = notes.dup.freeze
+        end
+        notes
       end
 
       def record_next_version!(version)
@@ -67,13 +91,21 @@ module RubyGemRelease
 
       def read_state
         values = JSON.parse(File.read(@path))
-        valid = values.is_a?(Hash) && values.keys.sort == %w[analysis next_version]
+        valid = values.is_a?(Hash) && values.keys.sort == KEYS
         raise ArgumentError, 'unsupported release state' unless valid
 
         validate_version(values['next_version']) unless values['next_version'].nil?
+        validate_recorded_notes(values)
         raw_analysis = values['analysis']
         analysis = SemanticRelease::Decision.from_h(raw_analysis) unless raw_analysis.nil?
         [values, analysis]
+      end
+
+      def validate_recorded_notes(values)
+        return if values['release_notes'].nil?
+
+        validate_release_notes(values['release_notes'])
+        raise ArgumentError, 'generated release notes require a numeric workflow' if values['analysis']
       end
 
       def persist(values)
@@ -88,6 +120,10 @@ module RubyGemRelease
         return if version.is_a?(String) && Version::RubyConstant::PATTERN.match?(version)
 
         raise ArgumentError, 'next version must be MAJOR.MINOR.PATCH'
+      end
+
+      def validate_release_notes(notes)
+        raise ArgumentError, 'release notes must be a nonempty string' unless notes.is_a?(String) && !notes.strip.empty?
       end
     end
   end
