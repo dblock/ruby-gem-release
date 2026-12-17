@@ -43,6 +43,8 @@ With these defaults, a release:
 - bumps the patch version afterwards (pass `next_version: :minor` or `:major` to [bump another part](docs/workflow/ruby_gem.md#next-version)),
 - dates the release in UTC.
 
+To publish GitHub's generated notes from merged pull requests instead of keeping a changelog, use [`Changelog::GitHubReleaseNotes`](docs/changelog/github_release_notes.md).
+
 If your Rakefile also installs the Bundler gem tasks, disable the local Bundler `release` tasks so nobody can publish around the workflow. See [Bundler Release Tasks](docs/usage.md#bundler-release-tasks).
 
 Every release starts by checking that the checkout is clean, and Ruby setup installs gems inside it. Add what it writes to `.gitignore`, leaving out the lockfile if you commit it:

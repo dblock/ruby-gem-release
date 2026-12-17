@@ -2,6 +2,7 @@
 
 require 'spec_helper'
 require 'ruby-gem-release/workflow/semantic_ruby_gem'
+require 'ruby-gem-release/changelog/github_release_notes'
 
 RSpec.describe RubyGemRelease::Workflow::SemanticRubyGem do
   let(:values) do
@@ -138,6 +139,12 @@ RSpec.describe RubyGemRelease::Workflow::SemanticRubyGem do
   it 'rejects release branches, because versions come from default-branch history' do
     expect { described_class.new(version: components.fetch(:version), branches: ['1-2-stable']) }
       .to raise_error(ArgumentError, 'semantic releases run only from the default branch and do not accept branches')
+  end
+
+  it 'rejects release notes generators, because semantic releases generate their own notes' do
+    notes = RubyGemRelease::Changelog::GitHubReleaseNotes.new(repository: 'owner/example')
+    expect { described_class.new(version: components.fetch(:version), changelog: notes) }
+      .to raise_error(ArgumentError, 'semantic releases generate their own notes and do not accept a release notes generator')
   end
 
   it 'exposes the selected decision after validation and shares preparation hooks without enabling development bumps' do

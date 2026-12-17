@@ -67,7 +67,7 @@ Generated notes group features, fixes, performance improvements, and other chang
 
 The default `Changelog::Generated` creates `CHANGELOG.md` if missing and inserts a dated `## VERSION (YYYY/MM/DD)` section above existing second-level sections, keeping the rest of the file and its line endings. Use it only for a generated changelog, not one with a handwritten pending section. It rejects duplicate headings and empty notes, never adds an unreleased section, and is not changed by a development bump.
 
-Set `changelog: nil` to skip file updates, or pass an object whose `release!(release)` uses `release.notes`; with `bump: true` it also needs `prepare_next!(release)`. Handwritten changelog classes do not switch to generated notes.
+Set `changelog: nil` to skip file updates, or pass an object whose `release!(release)` uses `release.notes`; with `bump: true` it also needs `prepare_next!(release)`. Handwritten changelog classes do not switch to generated notes. Changelogs that generate their own notes, such as [`GitHubReleaseNotes`](../changelog/github_release_notes.md), raise at construction.
 
 GitHub hosting uses `release.notes` unchanged; the manual workflows use `--generate-notes`. Custom hosting must use the supplied notes and exact artifact, not analyze commits again.
 

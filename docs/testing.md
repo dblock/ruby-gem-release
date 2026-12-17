@@ -107,6 +107,18 @@ RUBY
 
 These adapters are not a sandbox; custom callbacks can still reach the network. Keep all Git remotes local, replace every external publication step, and never trigger a publishing Actions workflow from these specs.
 
+## Local Release Notes
+
+For [`GitHubReleaseNotes`](changelog/github_release_notes.md), pass `RubyGemRelease::RSpec::ReleaseNotesAPI` as its `api:`, so no request reaches GitHub:
+
+```ruby
+RubyGemRelease::Changelog::GitHubReleaseNotes.new(
+  api: RubyGemRelease::RSpec::ReleaseNotesAPI.new(body: "## What's Changed\n\n* Add a feature by @dev in #7\n")
+)
+```
+
+It answers every request with `body:` and appends each request to `release-notes/requests.jsonl` under `RELEASE_DATA_DIR`. `requests` returns them, so a spec can check that preparation asked once with the expected tags and commit. Pass `failure: 'Forbidden'` to simulate an API error.
+
 ## Check Project-Specific Behavior
 
 Test what your project adds, not just that the tasks exist. For example, check the exact README text in both the release tag and the next development commit, which catches a change that silently drops the README update. Where relevant, also test that:

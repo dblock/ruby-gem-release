@@ -42,11 +42,13 @@ Version and changelog objects edit source text without evaluating it, so formatt
 
 Each Actions step runs in a separate process, so every process rebuilds the workflow from the Rakefile. Callbacks receive a frozen context that is plain data, not a platform client, and domain operations receive only the immutable `Release`. See [execution contexts](docs/execution_context.md) and [tasks](docs/tasks.md).
 
-Persisted state is deliberately minimal: a private file outside the checkout holds only the semantic decision and the next development version, with no format version or migrations. Corrupt state fails rather than being guessed at.
+Persisted state is deliberately minimal: a private file outside the checkout holds only the semantic decision or generated release notes, and the next development version, with no format version or migrations. Corrupt state fails rather than being guessed at.
 
 ## Manual and Semantic Workflows
 
 The [manual workflow](docs/workflow/ruby_gem.md) requires explicit version and changelog objects, so nothing about a project's conventions is guessed. [Semantic releases](docs/workflow/semantic_ruby_gem.md) are opt-in. Validation records one immutable decision from the commits since the last stable release tag, and later processes reuse it instead of reanalyzing, so every step publishes the same version and notes. The manual workflow releases from the default branch, or from branches listed by exact name; it never matches a pattern. Prereleases, channels, other tag formats, and other platform adapters are out of scope, as are maintenance branches for semantic releases.
+
+The manual workflow can also take its notes from a generator instead of a changelog file, such as [GitHub's generated release notes](docs/changelog/github_release_notes.md), without changing how the version is chosen. The workflow knows only that the changelog implements `generate_notes`, so other sources fit the same way. Preparation generates the notes once, before any edit, and records them in the state like a semantic decision. Publication and reruns reuse the recorded text and never generate again. GitHub's request is bounded by the captured source commit and the highest reachable stable release tag, and goes through `gh` like other GitHub API calls. Semantic releases, which already generate their notes, reject a generator.
 
 ## Authentication
 

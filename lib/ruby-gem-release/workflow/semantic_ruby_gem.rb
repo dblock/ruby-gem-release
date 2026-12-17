@@ -12,6 +12,7 @@ module RubyGemRelease
       def initialize(semantic_release: SemanticRelease.new, changelog: Changelog::Generated.new, bump: false, branches: nil, **)
         raise ArgumentError, 'bump must be true or false' unless [true, false].include?(bump)
         raise ArgumentError, 'semantic releases run only from the default branch and do not accept branches' unless branches.nil?
+        raise ArgumentError, 'semantic releases generate their own notes and do not accept a release notes generator' if changelog.respond_to?(:generate_notes)
 
         @semantic_release = semantic_release
         @bump = bump

@@ -223,7 +223,7 @@ module RubyGemRelease
     def context(task, preparing: false)
       snapshot = state.snapshot
       release = release_context(preparing: preparing, **snapshot, validating: task == 'release:validate')
-      @provider.context(release: release, task: task, state: state, workflow: @workflow, analysis: snapshot.fetch(:analysis))
+      @provider.context(release: release, task: task, state: state, workflow: @workflow, analysis: snapshot.fetch(:analysis), release_notes: snapshot.fetch(:release_notes))
     end
 
     def state
@@ -235,7 +235,7 @@ module RubyGemRelease
       @state
     end
 
-    def release_context(preparing: false, analysis: nil, next_version: nil, validating: false)
+    def release_context(preparing: false, analysis: nil, next_version: nil, release_notes: nil, validating: false)
       gemspec_version = @provider.fetch('GEMSPEC_VERSION')
       version = preparing ? preparation_version(gemspec_version, analysis: analysis, validating: validating) : @provider.fetch('RELEASE_VERSION')
       date = @provider.fetch('RELEASE_DATE')
@@ -243,7 +243,7 @@ module RubyGemRelease
       validate_context_versions(version, gemspec_version)
       raise ArgumentError, 'release date is required in YYYY-MM-DD format' unless date.match?(/\A\d{4}-\d{2}-\d{2}\z/)
 
-      Release.new(version: version, gemspec_version: gemspec_version, date: Date.iso8601(date), next_version: next_version, notes: analysis&.notes)
+      Release.new(version: version, gemspec_version: gemspec_version, date: Date.iso8601(date), next_version: next_version, notes: analysis&.notes || release_notes)
     end
 
     def preparation_version(gemspec_version, analysis: nil, validating: false)
@@ -261,11 +261,12 @@ module RubyGemRelease
       phase = @provider.fetch('RELEASE_FAILED_STEP_ID', 'unknown')
       error = Workflow::Failure.error_for(phase, provider: @provider) unless phase == 'unknown'
       safe_state, snapshot = failure_snapshot
-      execution = @provider.context(release: failure_release_context(**snapshot), task: 'release:failure', state: safe_state, workflow: @workflow, analysis: snapshot.fetch(:analysis))
+      execution = @provider.context(release: failure_release_context(**snapshot), task: 'release:failure', state: safe_state, workflow: @workflow,
+                                    analysis: snapshot.fetch(:analysis), release_notes: snapshot.fetch(:release_notes))
       ReleaseFailure.new(phase: phase, error: error, context: execution)
     end
 
-    def failure_release_context(analysis: nil, next_version: nil)
+    def failure_release_context(analysis: nil, next_version: nil, release_notes: nil)
       gemspec_version = @provider.fetch('GEMSPEC_VERSION', nil)
       date = @provider.fetch('RELEASE_DATE', '')
       return unless gemspec_version && date.match?(/\A\d{4}-\d{2}-\d{2}\z/)
@@ -273,7 +274,7 @@ module RubyGemRelease
       version = @provider.fetch('RELEASE_VERSION', '')
       version = preparation_version(gemspec_version, analysis: analysis) if version.empty?
       validate_context_versions(version, gemspec_version)
-      Release.new(version: version, gemspec_version: gemspec_version, date: Date.iso8601(date), next_version: next_version, notes: analysis&.notes)
+      Release.new(version: version, gemspec_version: gemspec_version, date: Date.iso8601(date), next_version: next_version, notes: analysis&.notes || release_notes)
     rescue ArgumentError
       nil
     end

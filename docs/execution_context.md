@@ -39,7 +39,9 @@ Steps are a snapshot. Commit, build, tag, upload, and push inside publication ar
 
 `ctx.analysis` is a frozen decision or `nil`. `ctx.record_analysis!(decision)` saves a validated `SemanticRelease::Decision` once. Standard semantic validation does this; manual workflows leave it unset. Recording `next_version` keeps the analysis.
 
-On Actions, capture creates a private state file in `RUNNER_TEMP` and exports its path as `RELEASE_STATE_FILE`. It holds only `next_version` and an optional [semantic release decision](workflow/semantic_ruby_gem.md#state-and-callbacks) under `analysis`. Writes are atomic. Invalid versions, a missing or corrupt file, and unexpected or missing fields raise instead of resetting. Each capture gets its own file, even twice in one job. Failure reporting reads one snapshot; unreadable state is left out with a warning, keeping the original error.
+`ctx.release_notes` is a frozen string or `nil`. `ctx.record_release_notes!(notes)` saves nonempty notes once; the standard workflow does this for a [changelog that generates notes](workflow/ruby_gem.md#changelog). Later contexts use them as `ctx.release.notes`. A state holds either an analysis or release notes, never both.
+
+On Actions, capture creates a private state file in `RUNNER_TEMP` and exports its path as `RELEASE_STATE_FILE`. It holds only `next_version`, an optional [semantic release decision](workflow/semantic_ruby_gem.md#state-and-callbacks) under `analysis`, and optional generated `release_notes`. Writes are atomic. Invalid versions, a missing or corrupt file, and unexpected or missing fields raise instead of resetting. Each capture gets its own file, even twice in one job. Failure reporting reads one snapshot; unreadable state is left out with a warning, keeping the original error.
 
 Without a state file, callbacks of one `Tasks` object share state in memory within one process; separate processes do not. Custom shell commands must keep `RELEASE_STATE_FILE` and call the recording methods to pass values on.
 

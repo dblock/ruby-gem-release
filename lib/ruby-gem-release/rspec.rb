@@ -4,6 +4,7 @@ require 'tmpdir'
 require_relative 'rspec/project'
 require_relative 'rspec/provider'
 require_relative 'rspec/publication'
+require_relative 'rspec/release_notes_api'
 
 module RubyGemRelease
   module RSpec
