@@ -139,6 +139,8 @@ RSpec.describe RubyGemRelease::Package::RubyGem do
         path = package.build!(release)
         loaded = load_prebuilt(platform: platform)
         expect(loaded.artifact(release)).to eq(path)
+        expect(loaded.artifacts(release)).to eq([path])
+        expect(loaded.built?(release)).to be(true)
       end
     end
 
@@ -170,9 +172,11 @@ RSpec.describe RubyGemRelease::Package::RubyGem do
       expect { load_prebuilt }.to raise_error(ArgumentError, /SHA256/)
     end
 
-    it 'does not discover another archive when the expected filename is missing' do
+    it 'does not discover another archive when the expected filename is missing', :aggregate_failures do
       File.delete(package.build!(release))
-      expect { load_prebuilt }.to raise_error(ArgumentError, /existing archive/)
+      loaded = load_prebuilt
+      expect(loaded.built?(release)).to be(false)
+      expect { loaded.artifact(release) }.to raise_error(/Prebuilt archive is missing/)
     end
 
     it 'rejects unsafe caller identities even when the manifest agrees' do

@@ -24,7 +24,7 @@ Without `assets:`, releases are unchanged.
 | Keyword                   | Meaning                                                                                     |
 | ---                       | ---                                                                                         |
 | `files:`                  | Required repository-relative globs that select the files to attach.                         |
-| `package_command:`        | Trusted command that builds the files, as an array of arguments. Required by the workflows. |
+| `package_command:`        | Trusted command that builds the files, as an array of arguments. Optional with `download:`. |
 | `artifact_check_command:` | Required trusted command that checks the retained copies, as an array of arguments.         |
 
 `directory:` sets the release data directory and defaults to `RELEASE_DATA_DIR`, like [`Package::RubyGem`](package/ruby_gem.md#directory); pass `directory: provider.directory` with a custom execution provider. The inventory takes its name from the first package archive, so a custom package must produce gem files.
@@ -35,7 +35,7 @@ Commands are argument arrays, not shell strings; they run without a shell from t
 
 During the checkpoint and again during publication, after the release commit and the gem build and before the tag, the workflow runs the `build_assets` [lifecycle stage](workflow/hooks.md):
 
-1. `package_command` runs on the exact commit that will be tagged. It receives `SOURCE_DATE_EPOCH`, the time of the source commit after capture, so it can build reproducibly.
+1. `package_command` runs on the exact commit that will be tagged, after any [downloads](download.md). It receives `SOURCE_DATE_EPOCH`, the time of the source commit after capture, so it can build reproducibly.
 2. Each glob in `files:` must match at least one regular file. Matches under `.git` and directories are skipped. Symbolic links, and files reached through one, fail. File names must use only letters, digits, `.`, `_`, `+`, and `-`, starting with a letter or digit, so GitHub keeps them unchanged. They must be distinct and must not collide with the gem file names, `release.gem`, `release.json`, `release.bundle`, or the inventory.
 3. The files are copied unchanged to `release-assets/` in the release data directory (`RUNNER_TEMP` on Actions), next to an inventory named `NAME-VERSION.assets.json`. It lists the gem name, version, release commit, and each file's name, size, and SHA-256. The inventory is attached too.
 4. `artifact_check_command` runs against the retained copies, not your build output. Afterwards their checksums are verified again, so a check that changes them fails.

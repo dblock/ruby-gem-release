@@ -31,8 +31,8 @@ RSpec.describe 'Release interface contracts' do
       expect(steps.index(preflight)).to be < steps.index { |step| step['id'] == 'validate_release' }
     end
 
-    it 'passes the GitHub token to preparation, where generated release notes are requested' do
-      %w[prepare_release publish_release].each do |id|
+    it 'passes the GitHub token to preparation, where generated release notes are requested, and to the checkpoint, which downloads files' do
+      %w[prepare_release checkpoint_release publish_release].each do |id|
         expect(steps.find { |step| step['id'] == id }.dig('env', 'GH_TOKEN')).to eq('${{ github.token }}')
       end
     end

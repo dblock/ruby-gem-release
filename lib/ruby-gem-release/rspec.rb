@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'tmpdir'
+require_relative 'rspec/download_source'
 require_relative 'rspec/project'
 require_relative 'rspec/provider'
 require_relative 'rspec/publication'

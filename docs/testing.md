@@ -108,6 +108,19 @@ RUBY
 
 These adapters are not a sandbox; custom callbacks can still reach the network. Keep all Git remotes local, replace every external publication step, and never trigger a publishing Actions workflow from these specs.
 
+## Local Downloads
+
+For [downloads](download.md), pass `RubyGemRelease::RSpec::DownloadSource` as the `fetcher:` of `RubyGemRelease::Downloads`, so no request reaches GitHub or the web:
+
+```ruby
+RubyGemRelease::Downloads.new(
+  [RubyGemRelease::Download.new(artifact: 'binary-*', into: 'pkg/binaries')],
+  fetcher: RubyGemRelease::RSpec::DownloadSource.new(artifacts: { 'binary-linux' => { 'example-linux' => "binary\n" } })
+)
+```
+
+`artifacts:` maps artifact names to the files in their ZIP, `releases:` maps tags to asset names and contents, and `urls:` maps URLs to contents. Each request is appended to `downloads/requests.jsonl` under `RELEASE_DATA_DIR`, and `requests` returns them.
+
 ## Local Release Notes
 
 For [`GitHubReleaseNotes`](changelog/github_release_notes.md), pass `RubyGemRelease::RSpec::ReleaseNotesAPI` as its `api:`, so no request reaches GitHub:
