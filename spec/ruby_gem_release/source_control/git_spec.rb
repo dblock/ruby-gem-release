@@ -153,6 +153,69 @@ RSpec.describe RubyGemRelease::SourceControl::Git do
     expect(Open3).not_to have_received(:capture3).with('git', 'push', any_args)
   end
 
+  context 'with release notes for the tag' do
+    def notes
+      "## What's Changed\r\n\n* Add a feature by @dev\n\n# Not a comment\n"
+    end
+
+    def tag_with_notes(value = notes)
+      git.stage_changes! { File.write('version', 'release files') }
+      git.commit!(release)
+      git.tag!(release, notes: value)
+    end
+
+    it 'annotates the tag with the notes after a release subject and reads them back exactly', :aggregate_failures do
+      tag_with_notes
+      expect(command('cat-file', '-t', 'v1.2.3')).to eq('tag')
+      expect(command('tag', '-l', '--format=%(contents)', 'v1.2.3')).to eq("Release 1.2.3.\n\n## What's Changed\n\n* Add a feature by @dev\n\n# Not a comment")
+      expect(git.release_notes('1.2.3')).to eq("## What's Changed\n\n* Add a feature by @dev\n\n# Not a comment")
+      expect(command('rev-parse', 'v1.2.3^{commit}')).to eq(git.head)
+    end
+
+    it 'reads the notes from a pushed tag in a fresh clone, and reuses the tag only with the same notes', :aggregate_failures do
+      tag_with_notes
+      git.push!(release)
+      command('tag', '-d', 'v1.2.3')
+      git.fetch!
+      expect(git.release_notes('1.2.3')).to eq("## What's Changed\n\n* Add a feature by @dev\n\n# Not a comment")
+      expect { git.tag!(release, notes: notes) }.not_to raise_error
+      expect { git.tag!(release, notes: 'Other notes.') }.to raise_error(RuntimeError, 'Release tag v1.2.3 keeps different release notes')
+    end
+
+    it 'finds no notes without a tag, on a lightweight tag, or under another message', :aggregate_failures do
+      expect(git.release_notes('1.2.3')).to be_nil
+      prepare_tag
+      expect(command('cat-file', '-t', 'v1.2.3')).to eq('commit')
+      expect(git.release_notes('1.2.3')).to be_nil
+      expect { git.tag!(release, notes: notes) }.to raise_error(RuntimeError, 'Release tag v1.2.3 keeps no release notes')
+      command('tag', '-f', '-a', '-m', 'Release 1.2.3.', 'v1.2.3')
+      expect(git.release_notes('1.2.3')).to be_nil
+      command('tag', '-f', '-a', '-m', "Version 1.2.3\n\nNotes", 'v1.2.3')
+      expect(git.release_notes('1.2.3')).to be_nil
+    end
+
+    it 'refuses to reuse a tag that keeps notes for a release without them' do
+      tag_with_notes
+      expect { git.tag!(release) }.to raise_error(RuntimeError, 'Release tag v1.2.3 keeps release notes, but this release has none to keep')
+    end
+
+    context 'when Git signs tags' do
+      include_context 'with trusted SSH signatures'
+
+      it 'reads the notes without the signature' do
+        command('config', 'tag.gpgSign', 'true')
+        tag_with_notes
+        expect(command('cat-file', 'tag', 'v1.2.3')).to include('-----BEGIN SSH SIGNATURE-----')
+        expect(git.release_notes('1.2.3')).to eq("## What's Changed\n\n* Add a feature by @dev\n\n# Not a comment")
+      end
+    end
+
+    it 'rejects empty notes before tagging' do
+      expect { tag_with_notes(" \n") }.to raise_error(ArgumentError, 'release notes for the tag must be a nonempty string')
+      expect(git.tag_commit('1.2.3')).to be_nil
+    end
+  end
+
   it 'reuses an immutable release commit only when repeated preparation produces its exact tree' do
     prepare_tag
     released = git.head

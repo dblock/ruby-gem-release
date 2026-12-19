@@ -57,7 +57,7 @@ The same package and destination are used to check the prepared version and to p
 
 ## Git
 
-Optional `git:` defaults to [`SourceControl::Git`](../source_control/git.md) in the provider's directory and checked-out branch. A custom object implements `stage_changes!` (yielding to the file edits), `commit!`, `tag!`, `push!`, and `commit_next!`. Capture configures and checks Git in the checkout; installing tasks changes no Git configuration.
+Optional `git:` defaults to [`SourceControl::Git`](../source_control/git.md) in the provider's directory and checked-out branch. A custom object implements `stage_changes!` (yielding to the file edits), `commit!`, `tag!`, `push!`, and `commit_next!`. With a changelog that generates notes, `tag!` also takes `notes:`, and an object that implements `tag_commit(version)` and `release_notes(version)` lets reruns read the notes from the tag. Capture configures and checks Git in the checkout; installing tasks changes no Git configuration.
 
 ## Execution Provider
 
