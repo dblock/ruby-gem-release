@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.11.0 (Next)
+## 0.11.0 (2026/12/19)
 
 - [#104](https://github.com/dblock/ruby-gem-release/pull/104): Add `Changelog::GitHubReleaseNotes`, which publishes GitHub's generated notes from merged pull requests instead of a changelog file, generated once during preparation and reused by every later step of the release - [@dblock](https://github.com/dblock).
 - [#105](https://github.com/dblock/ruby-gem-release/pull/105): Attach project-built files and a SHA-256 inventory to the GitHub Release with `assets:` and `RubyGemRelease::Assets` - [@dblock](https://github.com/dblock).
@@ -16,7 +16,6 @@
 - [#116](https://github.com/dblock/ruby-gem-release/pull/116): Keep only the newest GitHub Releases of a prerelease channel with `Channel.new(keep:)` - [@dblock](https://github.com/dblock).
 - [#117](https://github.com/dblock/ruby-gem-release/pull/117): Record in AGENTS.md that public parameters take values, not true/false switches - [@dblock](https://github.com/dblock).
 - [#118](https://github.com/dblock/ruby-gem-release/pull/118): **Breaking:** Replace `bump:` with `next_version:` on `Workflow::SemanticRubyGem` and `expand_references:` with `references:` on `Changelog::Notes`. See [UPGRADING.md](UPGRADING.md) - [@dblock](https://github.com/dblock).
-- Your contribution here.
 
 ## 0.10.0 (2026/12/16)
 
