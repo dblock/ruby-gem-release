@@ -13,7 +13,7 @@ RSpec.describe 'Documented release configurations' do
     {
       git: instance_double(RubyGemRelease::SourceControl::Git, commit!: nil, tag!: nil, push!: nil, commit_next!: nil),
       package: instance_double(RubyGemRelease::Package::RubyGem, build!: nil, built?: false),
-      destination: instance_double(RubyGemRelease::Destination::RubyGems, authentication: nil, authenticate!: nil, publish!: nil),
+      destination: instance_double(RubyGemRelease::Destination::RubyGems, authentication: nil, authenticate!: nil, publish!: nil, verify_visible!: nil),
       hosting: instance_double(RubyGemRelease::Hosting::GitHubRelease, publish!: nil)
     }
   end
@@ -56,6 +56,7 @@ RSpec.describe 'Documented release configurations' do
         %w[validate prepare workflow:resolve publish bump].each { |task| Rake::Task["release:#{task}"].invoke }
         expect(objects.fetch(:package)).to have_received(:build!).with(have_attributes(version: expected, gemspec_version: '0.1.0', date: Date.new(2026, 11, 9)))
         expect(objects.fetch(:destination)).to have_received(:publish!).with(have_attributes(version: expected), package: objects.fetch(:package))
+        expect(objects.fetch(:destination)).to have_received(:verify_visible!).with(have_attributes(version: expected), package: objects.fetch(:package))
         expect(objects.fetch(:git)).to have_received(:commit_next!).with(have_attributes(version: expected, next_version: next_version))
         expect(version.read).to eq(next_version)
         heading = format == :intridea ? "### #{next_version} (Next)" : '## [Unreleased]'

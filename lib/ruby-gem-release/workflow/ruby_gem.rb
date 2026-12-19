@@ -144,6 +144,7 @@ module RubyGemRelease
         run_stage(:publish_registry, ctx) { @destination.publish!(ctx.release, package: @package) }
         run_stage(:push_release, ctx) { @git.push!(ctx.release) }
         run_stage(:publish_hosted_release, ctx) { @hosting.publish!(hosted, package: @package, **hosting_options) } if @hosting
+        verify_registry(ctx)
       end
 
       # Reads changelog notes before any publication, so a missing section fails before the gem is pushed.

@@ -70,7 +70,7 @@ Check the RubyGems version, the tag commit, the GitHub Release and its gem and a
 To recover, rerun with the same source commit and inputs, including the release date. Every release step is idempotent: it finishes only what is missing. There are no recovery flags, artifact discovery, restored state, or completion journal, and a new run never picks up an older unfinished release. On a rerun:
 
 - **Build** produces the same gem. `SOURCE_DATE_EPOCH` defaults to the committer time of the source commit and sets the gemspec date and archive timestamps. You keep toolchains, gemspecs, generated files, and signing inputs stable.
-- **RubyGems** accepts an existing version only if its SHA256 matches.
+- **RubyGems** accepts an existing version only if its SHA256 matches. If the release warns that RubyGems doesn't show the version yet, wait and check it; don't publish again.
 - **Git** reuses matching commits, never moves tags, and never rewinds newer remote commits.
 - **Bump** calculates from the release version, so it never bumps twice.
 - **Downloads** run again in a new attempt and are reused within one. Re-running only the failed job keeps the earlier jobs' artifacts, so the bytes match. Re-running all jobs rebuilds them, so a gem, prebuilt archive, or asset built from them must be reproducible, or RubyGems, the reviewed digest, or the hosted asset check stops the release. A rerun of a published release downloads again, so its artifacts must not have expired.

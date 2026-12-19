@@ -14,7 +14,7 @@
 | `Workflow::Environment`     | Check the checkout and read package metadata before and after preparation.     |
 | `Workflow::State`           | Store callback data in a private JSON file.                                    |
 | `Package::RubyGem`          | Read metadata, build reproducibly, and verify the exact gem file.              |
-| `Destination::RubyGems`     | Authenticate, check whether the version exists, and upload the verified gem.   |
+| `Destination::RubyGems`     | Authenticate, check whether the version exists, upload, and wait to see it.    |
 | `SourceControl::Git`        | Stage edits, detect concurrent changes, commit, tag, and push.                 |
 | `Hosting::GitHubRelease`    | Create the GitHub Release after the remote tag exists.                         |
 | `Assets`                    | Build, retain, inventory, and check project files attached to the release.     |

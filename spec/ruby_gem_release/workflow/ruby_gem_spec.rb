@@ -46,7 +46,7 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
     record_operations(:changelog, %i[release! prepare_next!])
     allow(objects.fetch(:changelog)).to receive_messages(pending?: true, released?: false)
     record_operations(:package, [:build!])
-    record_operations(:destination, %i[authenticate! publish!])
+    record_operations(:destination, %i[authenticate! publish! verify_visible!])
     allow(objects.fetch(:destination)).to receive(:authentication).and_return('rubygems')
     record_operations(:git, %i[commit! tag! push! commit_next!])
     allow(objects.fetch(:git)).to receive(:stage_changes!).and_yield
@@ -254,7 +254,7 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
     run_callbacks
     expect(events).to eq([
                            :read, %i[changelog release!], %i[destination authenticate!], %i[git commit!], %i[package build!], %i[git tag!],
-                           %i[destination publish!], %i[git push!], %i[hosting publish!],
+                           %i[destination publish!], %i[git push!], %i[hosting publish!], %i[destination verify_visible!],
                            :increment, %i[changelog prepare_next!], %i[git commit_next!], %i[git push!]
                          ])
   end
@@ -377,7 +377,8 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
   it 'disables hosted releases without skipping package publication', :aggregate_failures do
     install(hosting: nil)
     Rake::Task['release:publish'].invoke
-    expect(events).to eq([%i[destination authenticate!], %i[git commit!], %i[package build!], %i[git tag!], %i[destination publish!], %i[git push!]])
+    expect(events).to eq([%i[destination authenticate!], %i[git commit!], %i[package build!], %i[git tag!], %i[destination publish!], %i[git push!],
+                          %i[destination verify_visible!]])
     expect(RubyGemRelease::Hosting::GitHubRelease).not_to have_received(:new)
   end
 
@@ -393,6 +394,13 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
     install
     expect { Rake::Task['release:publish'].invoke }.to raise_error('build failed')
     expect(events).to eq([%i[destination authenticate!], %i[git commit!]])
+  end
+
+  it 'fails publication only after the push and hosted release when the registry check fails' do
+    allow(objects.fetch(:destination)).to receive(:verify_visible!).and_raise('Cannot verify RubyGems publication (HTTP 503)')
+    install
+    expect { Rake::Task['release:publish'].invoke }.to raise_error(/HTTP 503/)
+    expect(events.last(3)).to eq([%i[destination publish!], %i[git push!], %i[hosting publish!]])
   end
 
   it 'stops before pushing or creating a hosted release when the registry destination fails' do
@@ -464,8 +472,8 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
     end
     workflow.install_tasks
     run_callbacks
-    expect(events.last(8)).to eq([
-                                   [:push_release, nil], %i[hosting publish!], :increment, %i[changelog prepare_next!],
+    expect(events.last(9)).to eq([
+                                   [:push_release, nil], %i[hosting publish!], %i[destination verify_visible!], :increment, %i[changelog prepare_next!],
                                    [:prepare_next, '2.0.1'], %i[git commit_next!], %i[git push!], [:push_next, '2.0.1']
                                  ])
   end

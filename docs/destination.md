@@ -8,7 +8,9 @@ The base class for package registries. A destination logs in, checks for an exis
 
 `publish!(release, package:)` must check first, skip an exact match, and upload `package.artifact(release)` only when it is confirmed missing. Never rebuild, overwrite, or blindly retry an upload with an unknown result.
 
-The standard workflow commits, builds, and tags locally; checks or publishes to the registry; pushes the commit and tag together; then updates the optional hosted release. A destination error stops before the push, and the archives stay available for inspection.
+An optional `verify_visible!(release, package:)` checks that the registry shows the published archive. The workflows call it last, after the Git push and the hosted release, only when the destination defines it.
+
+The standard workflow commits, builds, and tags locally; checks or publishes to the registry; pushes the commit and tag together; then updates the optional hosted release and checks that the registry shows the archive. A destination error during upload stops before the push, and the archives stay available for inspection.
 
 ## Authentication
 

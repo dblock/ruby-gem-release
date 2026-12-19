@@ -70,6 +70,7 @@ module RubyGemRelease
         run_stage(:publish_registry, ctx) { @destination.publish!(release, package: @package) }
         verify_source!(release)
         run_stage(:publish_hosted_release, ctx) { @hosting.publish!(release, package: @package, **hosting_options) } if @hosting
+        verify_registry(ctx)
       end
 
       def publication_release(release)

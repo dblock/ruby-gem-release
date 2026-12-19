@@ -7,6 +7,7 @@
 - [#106](https://github.com/dblock/ruby-gem-release/pull/106): Download artifacts of the current run, release assets, and pinned HTTPS files before the build with `download:` and the `RubyGemRelease::Download::Artifact`, `Download::ReleaseAsset`, and `Download::URL` entries - [@dblock](https://github.com/dblock).
 - [#108](https://github.com/dblock/ruby-gem-release/pull/108): Add `runs-on`, `container`, and `system-setup` inputs to the reusable workflow to release on a pinned runner or in a container - [@dblock](https://github.com/dblock).
 - [#109](https://github.com/dblock/ruby-gem-release/pull/109): Download the recovery artifact again through the GitHub REST API and verify its run, attempt, digest, and bytes before publication; callers need `actions: read` - [@dblock](https://github.com/dblock).
+- [#110](https://github.com/dblock/ruby-gem-release/pull/110): Check last that RubyGems shows the published gem, with `verification_attempts:` and `verification_delay:` on `Destination::RubyGems`, and warn instead of failing when it is still not visible - [@dblock](https://github.com/dblock).
 - Your contribution here.
 
 ## 0.10.0 (2026/12/16)

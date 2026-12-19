@@ -111,6 +111,7 @@ RubyGemRelease::Tasks.install(workflow: workflow, package: package, destination:
     destination.publish!(release, package: package)
     git.push!(release)
     github.publish!(release, package: package)
+    destination.verify_visible!(release, package: package)
   end
   tasks.bump do |ctx|
     release = ctx.release
