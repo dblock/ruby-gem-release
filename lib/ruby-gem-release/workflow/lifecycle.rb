@@ -5,6 +5,7 @@ require_relative '../tasks'
 require_relative '../assets'
 require_relative '../downloads'
 require_relative 'hooks'
+require_relative 'attestation'
 
 module RubyGemRelease
   module Workflow
@@ -42,6 +43,11 @@ module RubyGemRelease
 
       def checkpoint!(context)
         run_stage(:checkpoint, context) { prepare_publication(context) }
+      end
+
+      # Every file the release publishes: the package archives, then any release assets and their inventory.
+      def attestation_subjects(release)
+        package_paths(release) + (@assets ? @assets.artifacts(release) : [])
       end
 
       def published?(release)
@@ -85,6 +91,12 @@ module RubyGemRelease
 
       def package_paths(release)
         @package.respond_to?(:artifacts) ? @package.artifacts(release) : [@package.artifact(release)]
+      end
+
+      # With build provenance attestation, the files about to be published must be the attested ones.
+      def check_attestation!(ctx)
+        attestation = Attestation.new(provider: @provider)
+        attestation.verify!(attestation_subjects(ctx.release)) if attestation.attested?
       end
 
       # Checks last, after the Git push and hosting, that the registry shows the published gems.

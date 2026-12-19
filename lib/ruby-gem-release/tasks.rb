@@ -10,6 +10,7 @@ require_relative 'workflow/failure'
 require_relative 'workflow/ruby_gems_credentials'
 require_relative 'workflow/preflight'
 require_relative 'workflow/recovery_artifact'
+require_relative 'workflow/attestation'
 require_relative 'destination/ruby_gems'
 
 module RubyGemRelease
@@ -121,6 +122,7 @@ module RubyGemRelease
     def install_workflow_context_tasks
       install_checkpoint_task
       install_verify_artifact_task
+      install_attestation_subjects_task
       install_capture_task
       install_resolve_task
       task(:configure) { with_failure_capture('release:workflow:configure') { Workflow::Environment.new(provider: @provider).configure! } }
@@ -161,6 +163,16 @@ module RubyGemRelease
       task(:verify_artifact) do
         with_failure_capture('release:workflow:verify_artifact') do
           Workflow::RecoveryArtifact.new(provider: @provider).verify!(id: @provider.fetch('RELEASE_ARTIFACT_ID', ''))
+        end
+      end
+    end
+
+    def install_attestation_subjects_task
+      task(:attestation_subjects) do
+        with_failure_capture('release:workflow:attestation_subjects') do
+          raise 'Workflow must implement attestation_subjects for build provenance attestation' unless @workflow.respond_to?(:attestation_subjects)
+
+          Workflow::Attestation.new(provider: @provider).write!(@workflow.attestation_subjects(context('release:workflow:attestation_subjects').release))
         end
       end
     end

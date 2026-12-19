@@ -4,11 +4,11 @@
 
 ## Configure
 
-`configure!` exports the composite action's inputs, including `TZ`, to `GITHUB_ENV` on Actions. It checks the timezone and rejects line breaks in all values before writing any. The reusable workflow sets these values in its job environment instead.
+`configure!` exports the composite action's inputs, including `TZ`, to `GITHUB_ENV` on Actions. It checks the timezone, checks that `INPUT_ATTESTATIONS` names only known attestation kinds, and rejects line breaks in all values before writing any. The reusable workflow sets these values in its job environment instead.
 
 ## Capture
 
-`capture!(package:)` records the starting point of a release. It checks the ref and timezone, sets the local Git identity, fails on a dirty checkout, reads the current package version, and fails if the remote branch has diverged from your checkout. Tasks pass the configured package; direct calls default to the selected Ruby gem.
+`capture!(package:)` records the starting point of a release. It checks the ref, timezone, and any `INPUT_ATTESTATIONS` kinds, sets the local Git identity, fails on a dirty checkout, reads the current package version, and fails if the remote branch has diverged from your checkout. Tasks pass the configured package; direct calls default to the selected Ruby gem.
 
 The ref must be the default branch. With `Environment.new(branches:)`, it must be one of those [listed branches](ruby_gem.md#branches) instead, and that branch is the one compared with the remote.
 

@@ -161,6 +161,7 @@ module RubyGemRelease
         check_generated_notes!(ctx)
         hosted = hosted_release(ctx.release) if @hosting
         prepare_publication(ctx)
+        check_attestation!(ctx)
         run_stage(:publish_registry, ctx) { @destination.publish!(ctx.release, package: @package) }
         run_stage(:push_release, ctx) { @git.push!(ctx.release) }
         run_stage(:publish_hosted_release, ctx) { @hosting.publish!(hosted, package: @package, **hosting_options) } if @hosting

@@ -197,6 +197,26 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
       expect(objects.fetch(:hosting)).to have_received(:publish!).with(anything, package: objects.fetch(:package), assets: assets)
     end
 
+    it 'attests the gem, the assets, and the inventory, and publishes nothing when they changed after attestation', :aggregate_failures do
+      Dir.mktmpdir do |data|
+        asset = File.join(data, 'example.tar.gz').tap { |path| File.write(path, 'asset') }
+        inventory = File.join(data, 'example-2.0.0.assets.json').tap { |path| File.write(path, '{}') }
+        allow(assets).to receive(:artifacts).and_return([asset, inventory])
+        ENV['RELEASE_DATA_DIR'] = data
+        install(assets: assets)
+        expect { Rake::Task['release:workflow:attestation_subjects'].invoke }.to output(/subjects \(3\)/).to_stdout
+        names = File.readlines(File.join(data, 'release-attestation-subjects.txt')).map { |line| line.split.last }
+        expect(names).to eq(%w[example-2.0.0.gem example.tar.gz example-2.0.0.assets.json])
+        ENV['RELEASE_ATTESTATIONS'] = 'build-provenance'
+        expect { Rake::Task['release:publish'].invoke }.to output(/Publishing 3 files with build provenance attestation\./).to_stdout
+        Rake::Task['release:publish'].reenable
+        events.clear
+        File.write(asset, 'rebuilt')
+        expect { Rake::Task['release:publish'].invoke }.to raise_error(RuntimeError, /differ from the attested build provenance subjects: example.tar.gz\z/)
+        expect(events).to eq([%i[destination authenticate!], %i[git commit!], %i[package build!], %i[assets build!], %i[git tag!]])
+      end
+    end
+
     it 'stops before tagging when the assets fail and runs build_assets hooks' do
       allow(assets).to receive(:build!).and_raise('check failed')
       workflow = described_class.new(version: version, changelog: nil, assets: assets)

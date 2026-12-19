@@ -10,6 +10,7 @@
 - [#110](https://github.com/dblock/ruby-gem-release/pull/110): Check last that RubyGems shows the published gem, with `verification_attempts:` and `verification_delay:` on `Destination::RubyGems`, and warn instead of failing when it is still not visible - [@dblock](https://github.com/dblock).
 - [#111](https://github.com/dblock/ruby-gem-release/pull/111): Keep generated release notes in the message of an annotated release tag, so reruns reuse them instead of generating them again - [@dblock](https://github.com/dblock).
 - [#112](https://github.com/dblock/ruby-gem-release/pull/112): Add `version_references:` and `release_references:` to the workflows, which update version references in other files when releasing and bumping, and fail when a pattern matches nothing - [@dblock](https://github.com/dblock).
+- [#113](https://github.com/dblock/ruby-gem-release/pull/113): Attest build provenance for the gems, release assets, and inventory before publication with `attestations: build-provenance`, which needs `attestations: write` - [@dblock](https://github.com/dblock).
 - Your contribution here.
 
 ## 0.10.0 (2026/12/16)

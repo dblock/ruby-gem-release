@@ -43,6 +43,13 @@ RSpec.describe RubyGemRelease::Workflow::Environment do
     expect(File.read(environment_file)).to include("GEMSPEC_VERSION=1.2.3\n", "RELEASE_VERSION=2.0.0\n", "SOURCE_COMMIT=initial-commit\n")
   end
 
+  it 'rejects unknown attestation kinds at capture, as the reusable workflow passes them', :aggregate_failures do
+    ENV['INPUT_ATTESTATIONS'] = 'build-provenance'
+    expect { described_class.new.capture! }.not_to raise_error
+    ENV['INPUT_ATTESTATIONS'] = 'true'
+    expect { described_class.new.capture! }.to raise_error(ArgumentError, 'unknown attestation kinds: true; use build-provenance')
+  end
+
   it 'exports independent private state files for successive captures' do
     described_class.new.capture!
     first = File.readlines(environment_file, chomp: true).grep(/\ARELEASE_STATE_FILE=/).last.delete_prefix('RELEASE_STATE_FILE=')
@@ -238,6 +245,19 @@ RSpec.describe RubyGemRelease::Workflow::Environment do
     it 'rejects an invalid timezone before exporting inputs', :aggregate_failures do
       ENV['TZ'] = 'Unknown/Zone'
       expect { described_class.new.configure! }.to raise_error(ArgumentError, /timezone/)
+      expect(File.read(environment_file)).to eq('')
+    end
+
+    it 'accepts known attestation kinds, separated by spaces or commas, and rejects others before exporting inputs', :aggregate_failures do
+      ['', 'build-provenance', ' build-provenance, build-provenance '].each do |value|
+        ENV['INPUT_ATTESTATIONS'] = value
+        expect { described_class.new.configure! }.not_to raise_error
+      end
+      File.write(environment_file, '')
+      %w[true build-provenance,sbom].each do |value|
+        ENV['INPUT_ATTESTATIONS'] = value
+        expect { described_class.new.configure! }.to raise_error(ArgumentError, /unknown attestation kinds: (true|sbom); use build-provenance/)
+      end
       expect(File.read(environment_file)).to eq('')
     end
 

@@ -10,29 +10,30 @@ This workflow pins every action it uses to a commit SHA. RubyGems Trusted Publis
 
 Set these under `with:`. Only `ruby-version` is required.
 
-| Input               | Type    | Default                                        | Behavior                                                                                                                                  |
-| ---                 | ---     | ---                                            | ---                                                                                                                                       |
-| `ruby-version`      | String  | Required                                       | Ruby version used to validate and build.                                                                                                  |
-| `version`           | String  | Empty                                          | Release version, as `MAJOR.MINOR.PATCH` without leading zeros. Overrides the checked-in version. See [Release Version](#release-version). |
-| `gemspec`           | String  | Empty                                          | Gemspec path. Defaults to the only gemspec in the root; fails if there are none or several.                                               |
-| `gemfile`           | String  | `Gemfile`                                      | Gemfile for Bundler and every release step. See [Release Gemfile](#release-gemfile).                                                      |
-| `rubygems-owner`    | String  | Empty                                          | Your numeric RubyGems account ID. Required only for a gem's first release.                                                                |
-| `timezone`          | String  | `UTC`                                          | Timezone for the release date and Git timestamps. See [Timezone](#timezone).                                                              |
-| `runs-on`           | String  | `ubuntu-latest`                                | GitHub-hosted runner label for the job. See [Runner and Container](#runner-and-container).                                                |
-| `container`         | String  | Empty                                          | Container image for the job, such as one pinned by digest. Empty runs on the runner itself.                                               |
-| `system-setup`      | String  | Empty                                          | Trusted `sh` command that installs system packages first, before checkout, without the token or `ACTIONS_*` variables.                    |
-| `prepare-artifacts` | String  | Empty                                          | Trusted command that prepares explicitly chosen input archives after setup, before capture.                                               |
-| `artifacts`         | String  | Empty                                          | Extra paths to preserve before publication, one per line, in addition to the defaults.                                                    |
-| `validate`          | String  | `bundle exec rake release:validate`            | Checks that a release can start, before any edits. Must exit nonzero on failure.                                                          |
-| `prepare`           | String  | `bundle exec rake release:prepare`             | Updates release files before tests.                                                                                                       |
-| `test`              | String  | `bundle exec rake`                             | Tests the prepared release before publication.                                                                                            |
-| `publish`           | String  | `bundle exec rake release:publish`             | Commits, builds, tags, publishes to RubyGems, pushes, and creates a GitHub Release.                                                       |
-| `bump`              | String  | `bundle exec rake release:bump`                | Prepares, commits, and pushes the next development version.                                                                               |
-| `success`           | String  | `bundle exec rake release:success`             | Runs after publication and the version bump succeed.                                                                                      |
-| `failure`           | String  | `bundle exec rake release:failure`             | Runs after a failure, once Ruby is set up.                                                                                                |
-| `git-user-name`     | String  | `github-actions[bot]`                          | Author name for release and version bump commits.                                                                                         |
-| `git-user-email`    | String  | `github-actions[bot]@users.noreply.github.com` | Author email for release and version bump commits.                                                                                        |
-| `dry-run`           | Boolean | `false`                                        | Only checks prerequisites. Edits, pushes, and publishes nothing. See [Dry Run](#dry-run).                                                 |
+| Input               | Type    | Default                                        | Behavior                                                                                                                                                |
+| ---                 | ---     | ---                                            | ---                                                                                                                                                     |
+| `ruby-version`      | String  | Required                                       | Ruby version used to validate and build.                                                                                                                |
+| `version`           | String  | Empty                                          | Release version, as `MAJOR.MINOR.PATCH` without leading zeros. Overrides the checked-in version. See [Release Version](#release-version).               |
+| `gemspec`           | String  | Empty                                          | Gemspec path. Defaults to the only gemspec in the root; fails if there are none or several.                                                             |
+| `gemfile`           | String  | `Gemfile`                                      | Gemfile for Bundler and every release step. See [Release Gemfile](#release-gemfile).                                                                    |
+| `rubygems-owner`    | String  | Empty                                          | Your numeric RubyGems account ID. Required only for a gem's first release.                                                                              |
+| `timezone`          | String  | `UTC`                                          | Timezone for the release date and Git timestamps. See [Timezone](#timezone).                                                                            |
+| `runs-on`           | String  | `ubuntu-latest`                                | GitHub-hosted runner label for the job. See [Runner and Container](#runner-and-container).                                                              |
+| `container`         | String  | Empty                                          | Container image for the job, such as one pinned by digest. Empty runs on the runner itself.                                                             |
+| `system-setup`      | String  | Empty                                          | Trusted `sh` command that installs system packages first, before checkout, without the token or `ACTIONS_*` variables.                                  |
+| `prepare-artifacts` | String  | Empty                                          | Trusted command that prepares explicitly chosen input archives after setup, before capture.                                                             |
+| `artifacts`         | String  | Empty                                          | Extra paths to preserve before publication, one per line, in addition to the defaults.                                                                  |
+| `validate`          | String  | `bundle exec rake release:validate`            | Checks that a release can start, before any edits. Must exit nonzero on failure.                                                                        |
+| `prepare`           | String  | `bundle exec rake release:prepare`             | Updates release files before tests.                                                                                                                     |
+| `test`              | String  | `bundle exec rake`                             | Tests the prepared release before publication.                                                                                                          |
+| `publish`           | String  | `bundle exec rake release:publish`             | Commits, builds, tags, publishes to RubyGems, pushes, and creates a GitHub Release.                                                                     |
+| `bump`              | String  | `bundle exec rake release:bump`                | Prepares, commits, and pushes the next development version.                                                                                             |
+| `success`           | String  | `bundle exec rake release:success`             | Runs after publication and the version bump succeed.                                                                                                    |
+| `failure`           | String  | `bundle exec rake release:failure`             | Runs after a failure, once Ruby is set up.                                                                                                              |
+| `git-user-name`     | String  | `github-actions[bot]`                          | Author name for release and version bump commits.                                                                                                       |
+| `git-user-email`    | String  | `github-actions[bot]@users.noreply.github.com` | Author email for release and version bump commits.                                                                                                      |
+| `attestations`      | String  | Empty                                          | Space- or comma-separated attestation kinds to make before publication. The only kind is `build-provenance`. See [Build Provenance](#build-provenance). |
+| `dry-run`           | Boolean | `false`                                        | Only checks prerequisites. Edits, pushes, and publishes nothing. See [Dry Run](#dry-run).                                                               |
 
 "Capture" is the first release step. It records the checkout, gemspec, version, and date for later steps. The author name and email must be nonempty single lines; they affect commit authorship only, not authentication.
 
@@ -148,7 +149,7 @@ When an image defines no `PATH`, the job keeps the search path the container sta
 
 ## Permissions and Authentication
 
-The caller needs `contents: write` to push and create the GitHub Release, `id-token: write` for Trusted Publishing, and `actions: read` to [verify the recovery artifact](#recovery-artifacts) and for [artifact downloads](../download.md#credentials). Set up the `release` environment and trusted publisher as in [Usage](../../README.md#3-enable-trusted-publishing). You don't store a RubyGems API key.
+The caller needs `contents: write` to push and create the GitHub Release, `id-token: write` for Trusted Publishing, and `actions: read` to [verify the recovery artifact](#recovery-artifacts) and for [artifact downloads](../download.md#credentials). With `attestations: build-provenance` it also needs `attestations: write`; see [Build Provenance](#build-provenance). Set up the `release` environment and trusted publisher as in [Usage](../../README.md#3-enable-trusted-publishing). You don't store a RubyGems API key.
 
 After setup, anyone with write access can [dispatch the workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow), even in personal repositories, without admin access, RubyGems ownership, or an API key. Dispatching is not approval: with [required reviewers](../../RELEASING.md#maintainer-approved-publication), publication waits for a maintainer to approve the `release` environment. Environments can't limit who dispatches, and one without protection rules restricts nothing.
 
@@ -166,7 +167,7 @@ The job runs on `ubuntu-latest`, or the [selected runner and container](#runner-
 
 1. **Capture:** after Ruby setup, the checkout must be clean. Changed, staged, or untracked files fail with their paths. Ruby setup installs gems into `vendor/bundle`, writes `.bundle/config`, and creates a lockfile when none is committed; [ignore them](../../README.md#1-configure-your-gem). When they are not ignored, the error lists the `.gitignore` lines to add. Tracked dependency files are not allowed.
 2. **Validate, prepare, test:** files changed by `prepare` are staged before tests. Publication rejects any later change instead of committing it. Custom bump callbacks wrap edits in `git.stage_changes!`, as in [Detailed Usage](../usage.md#custom-callbacks).
-3. **Checkpoint:** the workflow commits, builds, and tags locally, then uploads [recovery artifacts](#recovery-artifacts) and downloads them again to verify them. This must succeed before `publish` and `bump`.
+3. **Checkpoint:** the workflow commits, builds, and tags locally, then uploads [recovery artifacts](#recovery-artifacts) and downloads them again to verify them. With `attestations: build-provenance`, it then [attests](#build-provenance) the files. This must succeed before `publish` and `bump`.
 4. **Publish, bump, notify:** any failure stops later steps.
 
 A new release must start from the latest commit of the default branch, or of a [listed branch](../workflow/ruby_gem.md#branches). Each run uses only the current checkout and inputs; it never restores an earlier run, so commands must be safe to rerun. A rerun reuses a matching release commit and tag without rewinding later remote commits. Conflicting tags and unrelated branch changes fail.
@@ -198,6 +199,8 @@ Commands run with `bash -euo pipefail`. An override replaces the whole step and 
 | `TZ`                              | All phases                           | Configured timezone; defaults to `UTC`.                                                          |
 | `SOURCE_DATE_EPOCH`               | After capture                        | Source commit timestamp for reproducible packages, unless explicitly supplied.                   |
 | `GH_TOKEN`                        | Prepare, checkpoint, verify, publish | GitHub Actions token for generated notes, downloads, artifact verification, and hosted releases. |
+| `RELEASE_ATTESTATIONS`            | Publish                              | Attestation kinds this attempt made for the release files, such as `build-provenance`, or empty. |
+| `RELEASE_ATTESTATION_URL`         | Publish                              | URL of the build provenance attestation, or empty without one.                                   |
 
 GitHub also sets variables such as `GITHUB_REPOSITORY` and `RUNNER_TEMP`. See [Execution Context](../execution_context.md), [`Tasks`](../tasks.md), and [`Workflow::Environment`](../workflow/environment.md).
 
@@ -252,3 +255,28 @@ gh release create v1.2.3 --verify-tag --title v1.2.3 --notes-file NOTES.md examp
 **Step 5.** Start the next development iteration in a pull request that increments the version and adds the Next changelog section, as the bump would have.
 
 Do not dispatch the same version again. RubyGems only accepts the identical archive, and a rebuilt release commit would not match the pushed tag.
+
+## Build Provenance
+
+Set `attestations: build-provenance` to attest [build provenance](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations) for every file the release publishes: each gem archive, including every member of a [package collection](../package/collection.md), and any [release assets](../assets.md) with their inventory. Unknown kinds fail at capture. It is empty by default, so existing callers need no new permission. Grant the job these permissions:
+
+```yaml
+permissions:
+  actions: read
+  attestations: write
+  contents: write
+  id-token: write
+```
+
+After the recovery artifact is verified, `bundle exec rake release:workflow:attestation_subjects` writes each file's SHA-256 and published file name to `release-attestation-subjects.txt` in `RUNNER_TEMP`, and prints them. Then [`actions/attest`](https://github.com/actions/attest), pinned like every other action, signs one build provenance attestation for all of them with the job's OIDC token and stores it in the repository. It runs before `publish`, so a failed attestation publishes nothing. GitHub lists the attestation in the job summary.
+
+Publication builds the files again in a new process. Before anything is uploaded, it checks that the gems and assets it is about to publish have exactly the attested names and digests, and it prints the attestation URL. A rebuilt file that differs fails the release before RubyGems, the Git push, or the GitHub Release. A custom `publish` command gets `RELEASE_ATTESTATIONS` and `RELEASE_ATTESTATION_URL`, and the check runs only through `release:publish`.
+
+Each attempt signs a new attestation for the files it publishes, so a rerun adds another one for the same digests. Anyone can check a downloaded gem or asset with `gh`. With the reusable workflow, this repository's `release.yml` signs, so name it as the signer:
+
+```sh
+gem fetch example -v 1.2.3
+gh attestation verify example-1.2.3.gem --repo owner/example --signer-workflow dblock/ruby-gem-release/.github/workflows/release.yml
+```
+
+With the [composite action](action.md), your own workflow signs, so `--repo owner/example` is enough. Add `--signer-workflow owner/example/.github/workflows/release.yml` to require that workflow. Attestations work in public repositories on every plan; private repositories need GitHub Enterprise Cloud. Local tests check the subjects and the publication check, but not live signing, which needs a GitHub Actions run.

@@ -7,6 +7,7 @@ require_relative '../release'
 require_relative '../version/ruby_constant'
 require_relative 'state'
 require_relative 'release_branch'
+require_relative 'attestation'
 require_relative '../execution_provider'
 
 module RubyGemRelease
@@ -22,11 +23,14 @@ module RubyGemRelease
         names = %w[INPUT_VERSION INPUT_GEMSPEC_PATH DEFAULT_BRANCH GIT_USER_NAME GIT_USER_EMAIL RUBYGEMS_OWNER_ID]
         timezone = @provider.fetch('TZ', 'UTC')
         validate_timezone(timezone)
+        Attestation.kinds(@provider.fetch('INPUT_ATTESTATIONS', ''))
+
         @provider.export(names.to_h { |name| [name, @provider.fetch(name)] }.merge('TZ' => timezone))
       end
 
       def capture!(package: nil)
         check_branch
+        Attestation.kinds(@provider.fetch('INPUT_ATTESTATIONS', ''))
         validate_timezone(@provider.fetch('TZ', 'UTC'))
         git = configured_git
         git.check_clean!
