@@ -42,7 +42,7 @@ Optional [release assets](docs/assets.md) follow the same rule. A trusted projec
 
 Lifecycle hooks add checks and project edits without replacing the release order; only preparation hooks may edit files. See the [hook guide](docs/workflow/hooks.md). Already-reviewed signed tags use the separate [reviewed workflow](docs/workflow/reviewed_ruby_gem.md), which shares the hook lifecycle but never commits, tags, pushes, or bumps.
 
-Version and changelog objects edit source text without evaluating it, so formatting is preserved. Changelog parsing loads the optional `Commonmarker` gem, so the core gem needs no native dependencies. Malformed content fails instead of being skipped. See the [version](docs/version/ruby_constant.md), [references](docs/version/references.md), and [changelog](docs/changelog/base.md) contracts.
+Version and changelog objects edit source text without evaluating it, so formatting is preserved. Changelog parsing loads the optional `Commonmarker` gem, so the core gem needs no native dependencies. Malformed content fails instead of being skipped. Version references in other files work the same way and fail when a pattern matches nothing. See the [version](docs/version/ruby_constant.md), [references](docs/version/references.md), [reference set](docs/version/reference_set.md), and [changelog](docs/changelog/base.md) contracts.
 
 ## Contexts and State
 

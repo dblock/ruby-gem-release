@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'spec_helper'
+require 'ruby-gem-release/workflow/semantic_ruby_gem'
 require 'ruby-gem-release/workflow/ruby_gem'
 require 'ruby-gem-release/changelog'
 require 'ruby-gem-release/version/references'
@@ -69,6 +70,59 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
 
   def run_callbacks
     %w[validate prepare publish bump].each { |phase| Rake::Task["release:#{phase}"].invoke }
+  end
+
+  context 'with version and release references' do
+    around do |example|
+      Dir.mktmpdir { |directory| Dir.chdir(directory) { example.run } }
+    end
+
+    before do
+      File.write('example.podspec', "s.version = '1.2.3'\n")
+      File.write('README.md', "gem 'example', '~> 1.2.3'\n")
+    end
+
+    let(:references) do
+      { version_references: { 'example.podspec' => [/s\.version = '(?<version>[^']+)'/] }, release_references: { 'README.md' => [/'~> (?<version>[^']+)'/] } }
+    end
+
+    it 'sets both to the release version in the release commit and only version references to the next version', :aggregate_failures do
+      install(**references)
+      Rake::Task['release:prepare'].invoke
+      expect(File.read('example.podspec')).to eq("s.version = '2.0.0'\n")
+      expect(File.read('README.md')).to eq("gem 'example', '~> 2.0.0'\n")
+      %w[publish bump].each { |phase| Rake::Task["release:#{phase}"].invoke }
+      expect(File.read('example.podspec')).to eq("s.version = '2.0.1'\n")
+      expect(File.read('README.md')).to eq("gem 'example', '~> 2.0.0'\n")
+    end
+
+    it 'edits the files inside staged preparation' do
+      allow(objects.fetch(:git)).to receive(:stage_changes!) do |&block|
+        block.call
+        events << File.read('README.md')
+      end
+      install(**references)
+      Rake::Task['release:prepare'].invoke
+      expect(events.last).to eq("gem 'example', '~> 2.0.0'\n")
+    end
+
+    it 'stops preparation when a reference matches nothing, naming its keyword' do
+      File.write('README.md', "No version here.\n")
+      install(**references)
+      expect { Rake::Task['release:prepare'].invoke }.to raise_error(ArgumentError, /\Arelease_references pattern .* matches nothing in README.md\z/)
+    end
+
+    it 'accepts references in the semantic workflow and validates them there too', :aggregate_failures do
+      expect { RubyGemRelease::Workflow::SemanticRubyGem.new(version: version, changelog: nil, **references) }.not_to raise_error
+      expect { RubyGemRelease::Workflow::SemanticRubyGem.new(version: version, changelog: nil, release_references: { 'README.md' => [] }) }
+        .to raise_error(ArgumentError, /release_references must map file paths/)
+    end
+
+    it 'accepts either kind alone and rejects malformed references at construction', :aggregate_failures do
+      expect { install(release_references: references.fetch(:release_references)) }.not_to raise_error
+      expect { described_class.new(version: version, changelog: nil, version_references: { 'README.md' => ['text'] }) }
+        .to raise_error(ArgumentError, /version_references must map file paths/)
+    end
   end
 
   it 'publishes the released changelog section as hosted release notes, read before any publication', :aggregate_failures do
