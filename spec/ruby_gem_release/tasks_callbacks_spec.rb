@@ -23,6 +23,16 @@ RSpec.describe RubyGemRelease::Tasks do
     expect(Rake::Task.task_defined?('release:version:read')).to be(false)
   end
 
+  it 'verifies the recovery artifact with the uploaded artifact ID', :aggregate_failures do
+    verifier = instance_double(RubyGemRelease::Workflow::RecoveryArtifact, verify!: nil)
+    allow(RubyGemRelease::Workflow::RecoveryArtifact).to receive(:new).and_return(verifier)
+    ENV['RELEASE_ARTIFACT_ID'] = '7'
+    described_class.install
+    Rake::Task['release:workflow:verify_artifact'].invoke
+    expect(RubyGemRelease::Workflow::RecoveryArtifact).to have_received(:new).with(provider: an_instance_of(RubyGemRelease::ExecutionProvider))
+    expect(verifier).to have_received(:verify!).with(id: '7')
+  end
+
   it 'does not require release metadata for absent result callbacks' do
     %w[RELEASE_VERSION GEMSPEC_VERSION RELEASE_DATE].each { |key| ENV.delete(key) }
     described_class.install

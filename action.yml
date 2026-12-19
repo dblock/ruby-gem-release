@@ -166,6 +166,14 @@ runs:
           ${{ runner.temp }}/release-assets/
         if-no-files-found: error
         retention-days: 30
+    - name: Verify Release Artifacts
+      id: verify_release_artifacts
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RELEASE_ARTIFACT_ID: ${{ steps.preserve_release_artifacts.outputs.artifact-id }}
+        RELEASE_STEP_ID: verify_release_artifacts
+      run: bundle exec rake release:workflow:verify_artifact
     - name: Publish Release
       id: publish_release
       shell: bash

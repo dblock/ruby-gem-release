@@ -29,9 +29,10 @@ module RubyGemRelease
       JSON.parse(body)
     end
 
-    def download(path)
-      output, error, status = Open3.capture3('gh', 'api', endpoint(path), '--header', 'Accept: application/octet-stream')
-      raise "GitHub asset download failed: #{error.strip}" unless status.success?
+    # Returns the raw response body, following redirects; release assets need the octet-stream type.
+    def download(path, accept: 'application/octet-stream')
+      output, error, status = Open3.capture3('gh', 'api', endpoint(path), '--header', "Accept: #{accept}")
+      raise "GitHub download failed: #{error.strip}" unless status.success?
 
       output
     end

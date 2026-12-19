@@ -77,6 +77,7 @@ on:
         required: false
 
 permissions:
+  actions: read
   contents: write
   id-token: write
 

@@ -77,7 +77,7 @@ To recover, rerun with the same source commit and inputs, including the release 
 - **Release assets** are built again on a new runner. A hosted asset with the same SHA-256 is kept, and a differing one stops the run instead of being replaced. Make the package command reproducible, for example with `SOURCE_DATE_EPOCH`; otherwise delete the differing hosted asset by hand before rerunning.
 - **GitHub Release** replaces differing metadata, changelog notes, and gem archives. GitHub-generated notes, used when there are no notes, are kept. With [`GitHubReleaseNotes`](docs/changelog/github_release_notes.md), a rerun generates the notes again and replaces them if they differ.
 
-Before publishing, the workflow uploads [recovery artifacts](docs/actions/release.md#recovery-artifacts) for manual inspection; nothing restores them. Investigate conflicting checksums or tags and unexpected branch changes. If the default branch moved during publication, follow [the manual recovery](docs/actions/release.md#default-branch-advanced-during-publication).
+Before publishing, the workflow uploads [recovery artifacts](docs/actions/release.md#recovery-artifacts) for manual inspection and downloads them again to check their bytes; nothing restores them. Investigate conflicting checksums or tags and unexpected branch changes. If the default branch moved during publication, follow [the manual recovery](docs/actions/release.md#default-branch-advanced-during-publication).
 
 Custom commands and callbacks must be idempotent too. Notifications need a receiver-side check or a stable key such as `"release/example/1.2.3/success"`, never a run ID; otherwise they may be sent twice. Reruns verify the gem, Git, hosting, and bump, not your callbacks.
 

@@ -4,7 +4,22 @@ Upgrade the gem and pinned workflow or action together. Apply the relevant chang
 
 ## Upgrading To 0.11.0
 
-Existing workflows keep working without changes. [#104](https://github.com/dblock/ruby-gem-release/pull/104) adds [`Changelog::GitHubReleaseNotes`](docs/changelog/github_release_notes.md), and both Actions interfaces now pass `GH_TOKEN` to the preparation step.
+### Grant `actions: read`
+
+Before publication, both Actions interfaces now download the recovery artifact again and verify it ([#109](https://github.com/dblock/ruby-gem-release/pull/109)). This needs `actions: read`. A caller that sets `permissions:` must add it:
+
+```yaml
+permissions:
+  actions: read
+  contents: write
+  id-token: write
+```
+
+Without it, the release fails at the verification step, before anything is published.
+
+### Other Changes
+
+Nothing else needs changes. [#104](https://github.com/dblock/ruby-gem-release/pull/104) adds [`Changelog::GitHubReleaseNotes`](docs/changelog/github_release_notes.md), and both Actions interfaces now pass `GH_TOKEN` to the preparation step.
 
 To replace a handwritten changelog with GitHub's generated notes, pass the new changelog:
 

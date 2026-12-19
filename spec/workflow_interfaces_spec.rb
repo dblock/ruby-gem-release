@@ -14,7 +14,7 @@ RSpec.describe 'Release interface contracts' do
       expect(capture).to be > setup
       expect(validation).to be > capture
       %w[prepare_release resolve_prepared_version test_release checkpoint_release publish_release
-         preserve_release_artifacts prepare_next_development_iteration release_success_callback].each do |id|
+         preserve_release_artifacts verify_release_artifacts prepare_next_development_iteration release_success_callback].each do |id|
         step = steps.find { |item| item['id'] == id }
         expect(steps.index(step)).to be > validation
         expect(step.fetch('if', '${{ success() }}')).to eq('${{ success() }}')
@@ -53,6 +53,15 @@ RSpec.describe 'Release interface contracts' do
       expect(preparation.dig('env', 'RELEASE_COMMAND')).to eq('${{ inputs.prepare-artifacts }}')
       preservation = steps.find { |step| step['id'] == 'preserve_release_artifacts' }
       expect(preservation.dig('with', 'path')).to include('${{ inputs.artifacts }}', '${{ runner.temp }}/release.bundle')
+    end
+
+    it 'verifies the uploaded recovery artifact by its ID after the upload and before publication', :aggregate_failures do
+      verification = steps.find { |step| step['id'] == 'verify_release_artifacts' }
+      expect(verification.fetch('run')).to eq('bundle exec rake release:workflow:verify_artifact')
+      expect(verification.fetch('env')).to eq('GH_TOKEN' => '${{ github.token }}', 'RELEASE_ARTIFACT_ID' => '${{ steps.preserve_release_artifacts.outputs.artifact-id }}',
+                                              'RELEASE_STEP_ID' => 'verify_release_artifacts')
+      expect(steps.index(verification)).to eq(steps.index { |step| step['id'] == 'preserve_release_artifacts' } + 1)
+      expect(steps.index(verification)).to eq(steps.index { |step| step['id'] == 'publish_release' } - 1)
     end
 
     it 'requires artifacts before publication and handles failures after Ruby setup' do

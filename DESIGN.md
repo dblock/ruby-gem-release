@@ -26,7 +26,7 @@ Execution platform, registry, and hosting are independent choices. Built-in supp
 
 Both interfaces run one fixed [step order](docs/actions/release.md#execution). Components and hooks can be replaced or added, but they cannot reorder the publication guards.
 
-Registry upload and Git push cannot be atomic together. So a checkpoint saves the built gem and a Git bundle before anything is published, and publication uploads the gem before it pushes the commit and tag together. If the upload fails, nothing is pushed and no GitHub Release is created.
+Registry upload and Git push cannot be atomic together. So a checkpoint saves the built gem and a Git bundle before anything is published. The workflow then downloads that upload again by the ID the upload step returned, through the REST API, and checks its run, attempt, digest, and bytes, so a missing or partial upload stops the release. This reads only the artifact the same attempt just uploaded, so it isn't artifact discovery. Publication uploads the gem before it pushes the commit and tag together. If the upload fails, nothing is pushed and no GitHub Release is created.
 
 Release steps are idempotent instead of resuming from saved progress. Each rerun checks its own outputs, so there is no recovery state to store, restore, or trust. The rules are in [Verify and Recover](RELEASING.md#verify-and-recover).
 

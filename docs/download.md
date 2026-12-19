@@ -42,7 +42,7 @@ A failed download can leave files behind; remove the directory before retrying i
 
 Artifact and release downloads use the token that `gh` would: `GH_TOKEN`, then `GITHUB_TOKEN`, then `gh auth token`. Both interfaces set `GH_TOKEN` for the checkpoint and publication. They check the size GitHub reports and its SHA-256 digest when GitHub provides one. The token goes only to the GitHub API. Redirects to signed storage, and `Download::URL` downloads, never receive a credential, and every redirect must stay on HTTPS, at most five times.
 
-Artifact downloads work only inside GitHub Actions, with `GITHUB_RUN_ID` and `GITHUB_REPOSITORY`, and need `actions: read`. A workflow that sets `permissions:` must add it next to `contents: write` and `id-token: write`. The check runs only when an artifact entry actually downloads.
+Artifact downloads work only inside GitHub Actions, with `GITHUB_RUN_ID` and `GITHUB_REPOSITORY`, and need `actions: read`, which every release already needs to [verify its recovery artifact](actions/release.md#recovery-artifacts). The check runs only when an artifact entry actually downloads.
 
 ## Retries
 
