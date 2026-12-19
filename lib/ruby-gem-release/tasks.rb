@@ -9,6 +9,7 @@ require_relative 'workflow/environment'
 require_relative 'workflow/failure'
 require_relative 'workflow/ruby_gems_credentials'
 require_relative 'workflow/preflight'
+require_relative 'workflow/recovery_artifact'
 require_relative 'destination/ruby_gems'
 
 module RubyGemRelease
@@ -119,6 +120,7 @@ module RubyGemRelease
 
     def install_workflow_context_tasks
       install_checkpoint_task
+      install_verify_artifact_task
       install_capture_task
       install_resolve_task
       task(:configure) { with_failure_capture('release:workflow:configure') { Workflow::Environment.new(provider: @provider).configure! } }
@@ -151,6 +153,14 @@ module RubyGemRelease
           raise 'Workflow must implement checkpoint! before publication' unless @workflow
 
           @workflow.checkpoint!(context('release:workflow:checkpoint'))
+        end
+      end
+    end
+
+    def install_verify_artifact_task
+      task(:verify_artifact) do
+        with_failure_capture('release:workflow:verify_artifact') do
+          Workflow::RecoveryArtifact.new(provider: @provider).verify!(id: @provider.fetch('RELEASE_ARTIFACT_ID', ''))
         end
       end
     end

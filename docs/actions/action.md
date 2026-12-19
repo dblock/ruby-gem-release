@@ -24,6 +24,7 @@ on:
         required: false
 
 permissions:
+  actions: read
   contents: write
   id-token: write
 
@@ -44,7 +45,7 @@ jobs:
           rubygems-owner: ${{ inputs.rubygems-owner }}
 ```
 
-The action checks out your repository with full history, sets up Ruby with Bundler caching, and runs the same steps as the [reusable workflow](release.md#execution): validate, prepare, test, checkpoint and preserve artifacts, publish, and bump. Each run uses only the current checkout and inputs, so commands must be safe to rerun. Conflicting tags and unrelated branch changes fail before publication. Use a GitHub-hosted Ubuntu runner, as the reusable workflow does.
+The action checks out your repository with full history, sets up Ruby with Bundler caching, and runs the same steps as the [reusable workflow](release.md#execution): validate, prepare, test, checkpoint, preserve and verify artifacts, publish, and bump. Each run uses only the current checkout and inputs, so commands must be safe to rerun. Conflicting tags and unrelated branch changes fail before publication. Use a GitHub-hosted Ubuntu runner, as the reusable workflow does.
 
 ## Inputs and Environment
 

@@ -51,7 +51,7 @@ jobs:
       dry-run: ${{ inputs.dry-run }}
 ```
 
-The full file also defines manual dispatch, the optional `version` and `dry-run` inputs, and the `contents: write` and `id-token: write` permissions. The timezone sets the release date and Git timestamp offsets, not registry timestamps. `RUBYGEMS_OWNER_ID` is a non-secret account ID needed only for a first release; it is not an API key.
+The full file also defines manual dispatch, the optional `version` and `dry-run` inputs, and the `actions: read`, `contents: write`, and `id-token: write` permissions. The timezone sets the release date and Git timestamp offsets, not registry timestamps. `RUBYGEMS_OWNER_ID` is a non-secret account ID needed only for a first release; it is not an API key.
 
 Other repositories should use a released workflow reference, as in the [default setup](../../README.md#usage), not this local `uses:` path. They still need the [normal setup](../../RELEASING.md) for Trusted Publishing, environment protection, and branch permissions.
 
