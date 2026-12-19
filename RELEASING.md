@@ -65,7 +65,7 @@ See [GitHub's requirements](https://docs.github.com/en/actions/how-tos/create-an
 
 ## Verify and Recover
 
-Check the RubyGems version, the tag commit, the GitHub Release and its gem, and the next development commit if enabled. Never overwrite a published version or move a release tag.
+Check the RubyGems version, the tag commit, the GitHub Release and its gem and any [release assets](docs/assets.md), and the next development commit if enabled. Never overwrite a published version or move a release tag.
 
 To recover, rerun with the same source commit and inputs, including the release date. Every release step is idempotent: it finishes only what is missing. There are no recovery flags, artifact discovery, restored state, or completion journal, and a new run never picks up an older unfinished release. On a rerun:
 
@@ -73,7 +73,8 @@ To recover, rerun with the same source commit and inputs, including the release 
 - **RubyGems** accepts an existing version only if its SHA256 matches.
 - **Git** reuses matching commits, never moves tags, and never rewinds newer remote commits.
 - **Bump** calculates from the release version, so it never bumps twice.
-- **GitHub Release** replaces differing metadata, changelog notes, and assets. GitHub-generated notes, used when there are no notes, are kept. With [`GitHubReleaseNotes`](docs/changelog/github_release_notes.md), a rerun generates the notes again and replaces them if they differ.
+- **Release assets** are built again on a new runner. A hosted asset with the same SHA-256 is kept, and a differing one stops the run instead of being replaced. Make the package command reproducible, for example with `SOURCE_DATE_EPOCH`; otherwise delete the differing hosted asset by hand before rerunning.
+- **GitHub Release** replaces differing metadata, changelog notes, and gem archives. GitHub-generated notes, used when there are no notes, are kept. With [`GitHubReleaseNotes`](docs/changelog/github_release_notes.md), a rerun generates the notes again and replaces them if they differ.
 
 Before publishing, the workflow uploads [recovery artifacts](docs/actions/release.md#recovery-artifacts) for manual inspection; nothing restores them. Investigate conflicting checksums or tags and unexpected branch changes. If the default branch moved during publication, follow [the manual recovery](docs/actions/release.md#default-branch-advanced-during-publication).
 

@@ -179,7 +179,7 @@ GitHub also sets variables such as `GITHUB_REPOSITORY` and `RUNNER_TEMP`. See [E
 
 ## Recovery Artifacts
 
-Before publishing, the workflow must upload `release.gem` (the built gem), `release.json` (its name, version, and digest), and `release.bundle` (the release commit and tag), kept 30 days as `release-gem-VERSION-RUN_ID-RUN_ATTEMPT`. They are for manual inspection; nothing restores them automatically. See [RELEASING.md](../../RELEASING.md#verify-and-recover).
+Before publishing, the workflow must upload `release.gem` (the built gem), `release.json` (its name, version, and digest), `release.bundle` (the release commit and tag), and `release-assets/` (any [release assets](../assets.md) and their inventory), kept 30 days as `release-gem-VERSION-RUN_ID-RUN_ATTEMPT`. They are for manual inspection; nothing restores them automatically. See [RELEASING.md](../../RELEASING.md#verify-and-recover).
 
 To release patches from a maintenance branch with the same steps, list it in [`branches:`](../workflow/ruby_gem.md#branches).
 

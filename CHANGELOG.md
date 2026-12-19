@@ -3,6 +3,7 @@
 ## 0.11.0 (Next)
 
 - [#104](https://github.com/dblock/ruby-gem-release/pull/104): Add `Changelog::GitHubReleaseNotes`, which publishes GitHub's generated notes from merged pull requests instead of a changelog file, generated once during preparation and reused by every later step of the release - [@dblock](https://github.com/dblock).
+- [#105](https://github.com/dblock/ruby-gem-release/pull/105): Attach project-built files and a SHA-256 inventory to the GitHub Release with `assets:` and `RubyGemRelease::Assets` - [@dblock](https://github.com/dblock).
 - Your contribution here.
 
 ## 0.10.0 (2026/12/16)

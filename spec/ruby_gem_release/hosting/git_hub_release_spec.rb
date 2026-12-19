@@ -2,6 +2,8 @@
 
 require 'spec_helper'
 require 'ruby-gem-release/hosting/github_release'
+require 'ruby-gem-release/assets'
+require 'ruby-gem-release/package/ruby_gem'
 require 'tmpdir'
 
 RSpec.describe RubyGemRelease::Hosting::GitHubRelease do
@@ -102,6 +104,26 @@ RSpec.describe RubyGemRelease::Hosting::GitHubRelease do
     expect(Open3).to have_received(:capture3).with('gh', 'release', 'create', 'v1.2.3', '--repo', 'example/gem', '--verify-tag', '--title', 'v1.2.3', '--generate-notes', artifact, second)
   end
 
+  it 'attaches release assets and their inventory next to the package archives' do
+    asset = File.join(directory, 'tool.tar.gz')
+    File.write(asset, 'tool')
+    assets = instance_double(RubyGemRelease::Assets, artifacts: [asset])
+    publisher.publish!(release, package: instance_double(RubyGemRelease::Package::RubyGem, artifact: artifact), assets: assets)
+    expect(Open3).to have_received(:capture3).with('gh', 'release', 'create', 'v1.2.3', '--repo', 'example/gem', '--verify-tag', '--title', 'v1.2.3', '--generate-notes', artifact, asset)
+  end
+
+  it 'rejects release assets named like a package archive before invoking gh', :aggregate_failures do
+    other = Dir.mktmpdir
+    asset = File.join(other, File.basename(artifact))
+    File.write(asset, 'not the gem')
+    assets = instance_double(RubyGemRelease::Assets, artifacts: [asset])
+    expect { publisher.publish!(release, package: instance_double(RubyGemRelease::Package::RubyGem, artifact: artifact), assets: assets) }
+      .to raise_error(/collide with package file names/)
+    expect(Open3).not_to have_received(:capture3)
+  ensure
+    FileUtils.remove_entry(other)
+  end
+
   it 'rejects invalid versions before invoking gh', :aggregate_failures do
     invalid = release.with_version('1.2.03')
     expect { publisher.publish!(invalid) }.to raise_error(ArgumentError, /MAJOR.MINOR.PATCH/)
@@ -143,6 +165,37 @@ RSpec.describe RubyGemRelease::Hosting::GitHubRelease do
       expect { configured.publish!(release, artifacts: [artifact]) }.not_to raise_error
       expect(Open3).to have_received(:capture3).with('gh', 'release', 'edit', any_args).once
       expect(Open3).not_to have_received(:capture3).with('gh', 'release', 'create', any_args)
+    end
+
+    context 'with release assets' do
+      def assets
+        instance_double(RubyGemRelease::Assets, artifacts: [asset])
+      end
+
+      def asset
+        File.join(directory, 'tool.tar.gz')
+      end
+
+      before { File.write(asset, 'tool') }
+
+      it 'uploads missing release assets without replacement' do
+        publisher.publish!(release, artifacts: [artifact], assets: assets)
+        expect(Open3).to have_received(:capture3).with('gh', 'release', 'upload', 'v1.2.3', '--repo', 'example/gem', asset)
+        expect(Open3).not_to have_received(:capture3).with('gh', 'release', 'upload', 'v1.2.3', '--clobber', any_args)
+      end
+
+      it 'reuses a hosted release asset with the same digest' do
+        metadata[:assets] << { name: 'tool.tar.gz', digest: "sha256:#{Digest::SHA256.hexdigest('tool')}" }
+        publisher.publish!(release, artifacts: [artifact], assets: assets)
+        expect(Open3).not_to have_received(:capture3).with('gh', 'release', any_args)
+      end
+
+      it 'refuses to replace a differing hosted release asset before uploading anything' do
+        metadata[:assets] = [{ name: 'tool.tar.gz', digest: "sha256:#{'0' * 64}" }]
+        expect { publisher.publish!(release, artifacts: [artifact], assets: assets) }
+          .to raise_error(/asset tool.tar.gz differs from the retained file; refusing to replace it/)
+        expect(Open3).not_to have_received(:capture3).with('gh', 'release', any_args)
+      end
     end
 
     it 'uploads missing assets with replacement enabled for retry-safe publication' do

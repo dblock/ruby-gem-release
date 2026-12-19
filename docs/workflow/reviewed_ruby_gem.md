@@ -41,6 +41,8 @@ A valid signature does not prove review. Put merged-PR, maintainer, backport, or
 
 `notes:` optionally takes a [read-only notes reader](../changelog/notes.md). Invalid or empty notes fail validation, before anything is published.
 
+`assets:` optionally takes [release assets](../assets.md). Their package command runs on the tagged commit after the package build and before the bundle is saved, so it must leave the checkout clean, and the hosted release attaches them with an inventory.
+
 ## Package Sets and Retained Inputs
 
 To publish Ruby and Java archives together, pass a [package collection](../package/collection.md) as `package:`. Packages built during the release need separate directories. Prebuilt packages need explicit paths, reviewed SHA256 digests, and expected identities; they are verified, not rebuilt. [Content auditing](../package/ruby_gem.md#content-audit) checks archive contents against Git source, with listed exceptions for generated files.

@@ -197,6 +197,7 @@ jobs:
             ${{ runner.temp }}/release.gem
             ${{ runner.temp }}/release.json
             ${{ runner.temp }}/release.bundle
+            ${{ runner.temp }}/release-assets/
           if-no-files-found: error
           retention-days: 30
       - name: Publish Release
