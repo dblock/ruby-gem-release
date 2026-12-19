@@ -124,10 +124,18 @@ RSpec.describe RubyGemRelease::Hosting::GitHubRelease do
     FileUtils.remove_entry(other)
   end
 
-  it 'rejects invalid versions before invoking gh', :aggregate_failures do
-    invalid = release.with_version('1.2.03')
-    expect { publisher.publish!(invalid) }.to raise_error(ArgumentError, /MAJOR.MINOR.PATCH/)
+  it 'rejects invalid versions, including SemVer prerelease syntax, before invoking gh', :aggregate_failures do
+    %w[1.2.03 1.2.3-rc.1].each do |version|
+      expect { publisher.publish!(release.with_version(version)) }.to raise_error(ArgumentError, /MAJOR.MINOR.PATCH/)
+    end
     expect(Open3).not_to have_received(:capture3)
+  end
+
+  it 'marks a prerelease as one and never as the latest release, whatever the latest policy' do
+    prerelease = release.with_version('1.3.0.rc1')
+    [nil, true, false].each { |latest| described_class.new(repository: 'example/gem', latest: latest).publish!(prerelease) }
+    expect(Open3).to have_received(:capture3).with('gh', 'release', 'create', 'v1.3.0.rc1', '--repo', 'example/gem', '--verify-tag', '--title', 'v1.3.0.rc1',
+                                                   '--prerelease', '--latest=false', '--generate-notes').exactly(3).times
   end
 
   context 'with an existing release' do
@@ -165,6 +173,20 @@ RSpec.describe RubyGemRelease::Hosting::GitHubRelease do
       expect { configured.publish!(release, artifacts: [artifact]) }.not_to raise_error
       expect(Open3).to have_received(:capture3).with('gh', 'release', 'edit', any_args).once
       expect(Open3).not_to have_received(:capture3).with('gh', 'release', 'create', any_args)
+    end
+
+    it 'accepts an existing prerelease and corrects one that is not marked as a prerelease', :aggregate_failures do
+      prerelease = release.with_version('1.3.0.rc1')
+      metadata.merge!(tag_name: 'v1.3.0.rc1', name: 'v1.3.0.rc1', prerelease: true)
+      allow(Open3).to receive(:capture3).with('gh', 'api', '--include', 'repos/example/gem/releases/latest') do
+        ["HTTP/2.0 200 OK\n\n#{JSON.generate(tag_name: 'v1.2.3')}", '', status]
+      end
+      publisher.publish!(prerelease, artifacts: [artifact])
+      expect(Open3).not_to have_received(:capture3).with('gh', 'release', any_args)
+      metadata[:prerelease] = false
+      publisher.publish!(prerelease, artifacts: [artifact])
+      expect(Open3).to have_received(:capture3).with('gh', 'release', 'edit', 'v1.3.0.rc1', '--title', 'v1.3.0.rc1', '--draft=false', '--prerelease=true', '--latest=false',
+                                                     '--repo', 'example/gem')
     end
 
     context 'with release assets' do

@@ -112,7 +112,7 @@ module RubyGemRelease
       end
 
       def comparison(url)
-        match = %r{\A(https?://[^\s<>]+/compare/)([^/\s]*?)(\d+\.\d+\.\d+)\.\.\.([^\s<>]+)\z}.match(url)
+        match = %r{\A(https?://[^\s<>]+/compare/)([^/\s]*?)(\d+\.\d+\.\d+(?:\.#{Version::Components::PRERELEASE.source})?)\.\.\.([^\s<>]+)\z}.match(url)
         raise ArgumentError, 'Unreleased reference must be a comparison URL ending in VERSION...BRANCH' unless match
 
         match

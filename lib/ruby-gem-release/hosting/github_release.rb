@@ -3,6 +3,7 @@
 require 'open3'
 require 'tempfile'
 require_relative 'github_release/existing'
+require_relative '../version/components'
 
 module RubyGemRelease
   module Hosting
@@ -20,11 +21,11 @@ module RubyGemRelease
       def publish!(release, package: nil, artifacts: [], assets: nil)
         paths = release_paths(release, package, artifacts)
         asset_paths = asset_paths(release, assets, paths)
-        existing = Existing.new(repository: @repository, latest: @latest)
+        existing = Existing.new(repository: @repository, latest: latest(release))
         missing = [existing.missing(release, paths), existing.missing(release, asset_paths, replace: false)]
         return upload_missing(release, existing, *missing) if existing.exists?
 
-        output, error, status = create_release("v#{release.version}", paths + asset_paths, release.notes)
+        output, error, status = create_release(release, paths + asset_paths)
         raise "GitHub Release creation failed: #{error.strip}" unless status.success?
 
         output.strip
@@ -34,7 +35,7 @@ module RubyGemRelease
 
       def release_paths(release, package, artifacts)
         version = release.version
-        raise ArgumentError, 'release version must be MAJOR.MINOR.PATCH' unless version.is_a?(String) && /\A(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)\z/.match?(version)
+        raise ArgumentError, 'release version must be MAJOR.MINOR.PATCH or a prerelease' unless version.is_a?(String) && Version::Components::WITH_PRERELEASE.match?(version)
         raise ArgumentError, 'release notes must not be empty' if release.notes && release.notes.strip.empty?
 
         artifact_paths(package ? package_paths(package, release) : artifacts)
@@ -72,10 +73,19 @@ module RubyGemRelease
         raise "GitHub asset upload failed: #{error.strip}" unless status.success?
       end
 
-      def create_release(tag, paths, notes)
-        arguments = command(tag)
-        arguments << '--generate-notes' if notes.nil?
-        run_with_notes(arguments, notes, paths)
+      # A prerelease is marked as one and never becomes the latest release.
+      def prerelease?(release)
+        Version::Components.prerelease?(release.version)
+      end
+
+      def latest(release)
+        prerelease?(release) ? false : @latest
+      end
+
+      def create_release(release, paths)
+        arguments = command(release)
+        arguments << '--generate-notes' if release.notes.nil?
+        run_with_notes(arguments, release.notes, paths)
       end
 
       def run_with_notes(arguments, notes, paths = [])
@@ -90,18 +100,20 @@ module RubyGemRelease
 
       def edit_release(release)
         tag = "v#{release.version}"
-        arguments = ['gh', 'release', 'edit', tag, '--title', tag, '--draft=false', '--prerelease=false']
-        arguments.push("--latest=#{@latest}") unless @latest.nil?
+        arguments = ['gh', 'release', 'edit', tag, '--title', tag, '--draft=false', "--prerelease=#{prerelease?(release)}"]
+        arguments.push("--latest=#{latest(release)}") unless latest(release).nil?
         arguments.push('--repo', @repository) if @repository
         _output, error, status = run_with_notes(arguments, release.notes)
         raise "GitHub Release update failed: #{error.strip}" unless status.success?
       end
 
-      def command(tag)
+      def command(release)
+        tag = "v#{release.version}"
         arguments = ['gh', 'release', 'create', tag]
         arguments.push('--repo', @repository) if @repository
         arguments.push('--verify-tag', '--title', tag)
-        arguments.push("--latest=#{@latest}") unless @latest.nil?
+        arguments << '--prerelease' if prerelease?(release)
+        arguments.push("--latest=#{latest(release)}") unless latest(release).nil?
         arguments
       end
 

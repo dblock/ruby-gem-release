@@ -49,8 +49,23 @@ RSpec.describe RubyGemRelease::Version::RubyConstant do
     expect(version.increment!).to eq('1.2.4')
   end
 
-  it 'rejects unknown bump parts' do
+  it 'rejects unknown bump parts, also from a prerelease', :aggregate_failures do
     expect { version.increment!(part: 'prerelease') }.to raise_error(ArgumentError, /bump part/)
+    expect { version.next_version(part: 'prerelease', from: '1.2.0.rc1') }.to raise_error(ArgumentError, /bump part/)
+  end
+
+  it 'moves from a prerelease to the next prerelease of the same version for every part', :aggregate_failures do
+    version.set!('1.2.0.rc1')
+    expect(version.read).to eq('1.2.0.rc1')
+    expect(%i[major minor patch].map { |part| version.next_version(part: part) }).to all(eq('1.2.0.rc2'))
+    expect(version.increment!).to eq('1.2.0.rc2')
+    expect(File.read(version_file)).to include("VERSION = '1.2.0.rc2'")
+  end
+
+  it 'tells stable versions from prereleases', :aggregate_failures do
+    expect(%w[1.2.0 1.2.0.rc1 1.2.0.beta.2 1.2.0.RC1].map { |value| RubyGemRelease::Version::Components.prerelease?(value) }).to eq([false, true, true, true])
+    expect { RubyGemRelease::Version::Components.prerelease?('1.2.0-rc.1') }.to raise_error(ArgumentError, /invalid version/)
+    expect { RubyGemRelease::Version::Components.prerelease?(nil) }.to raise_error(ArgumentError, /invalid version/)
   end
 
   it 'rejects ambiguous assignments without changing the file', :aggregate_failures do

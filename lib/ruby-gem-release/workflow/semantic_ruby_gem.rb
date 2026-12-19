@@ -40,11 +40,21 @@ module RubyGemRelease
       end
 
       def validate_release(ctx)
+        check_stable!(ctx.release)
         decision = ctx.analysis || @semantic_release.analyze(head: @provider.fetch('SOURCE_COMMIT'), explicit_version: @provider.fetch('INPUT_VERSION', ''))
         ctx.record_analysis!(decision) unless ctx.analysis
         raise ArgumentError, 'Nothing to release: no release-eligible commits' unless decision.release?
 
         @validate&.call(ctx)
+      end
+
+      # Versions come from stable release tags, so a prerelease is rejected before analysis.
+      def check_stable!(release)
+        versions = [release.gemspec_version, @provider.fetch('INPUT_VERSION', '')].reject(&:empty?)
+        prerelease = versions.find { |value| Version::Components.prerelease?(value) }
+        return unless prerelease
+
+        raise ArgumentError, "semantic releases do not support prerelease versions such as #{prerelease}; release prereleases with Workflow::RubyGem"
       end
 
       def checked_decision(ctx)

@@ -328,9 +328,9 @@ module RubyGemRelease
     end
 
     def validate_context_versions(*versions)
-      pattern = Version::RubyConstant::PATTERN
+      pattern = Version::Components::WITH_PRERELEASE
       versions.compact.each do |value|
-        raise ArgumentError, "invalid version: #{value.inspect}; expected MAJOR.MINOR.PATCH" unless value.is_a?(String) && pattern.match?(value)
+        raise ArgumentError, "invalid version: #{value.inspect}; #{Version::Components::MESSAGE}" unless value.is_a?(String) && pattern.match?(value)
       end
     end
   end

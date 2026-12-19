@@ -136,6 +136,15 @@ RSpec.describe RubyGemRelease::Workflow::SemanticRubyGem do
     expect { described_class.new(version: components.fetch(:version), bump: :patch) }.to raise_error(ArgumentError, /bump/)
   end
 
+  it 'rejects a prerelease development version or selected version before analysis', :aggregate_failures do
+    [{ 'GEMSPEC_VERSION' => '1.3.0.rc1' }, { 'INPUT_VERSION' => '1.3.0.beta.1' }].each do |changes|
+      Rake.application = Rake::Application.new
+      described_class.new(**components, semantic_release: semantic, provider: RubyGemRelease::ExecutionProvider.new(environment: values.merge(changes)), hosting: nil).install_tasks
+      expect { invoke('validate') }.to raise_error(ArgumentError, /semantic releases do not support prerelease versions such as #{Regexp.escape(changes.values.first)}/)
+    end
+    expect(semantic).not_to have_received(:analyze)
+  end
+
   it 'rejects release branches, because versions come from default-branch history' do
     expect { described_class.new(version: components.fetch(:version), branches: ['1-2-stable']) }
       .to raise_error(ArgumentError, 'semantic releases run only from the default branch and do not accept branches')

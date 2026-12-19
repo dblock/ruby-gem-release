@@ -50,6 +50,17 @@ RSpec.describe RubyGemRelease::Workflow::Environment do
     expect { described_class.new.capture! }.to raise_error(ArgumentError, 'unknown attestation kinds: true; use build-provenance')
   end
 
+  it 'captures and resolves RubyGems prerelease versions and rejects SemVer prerelease syntax', :aggregate_failures do
+    File.write('version.rb', "VERSION = '1.3.0.rc1'\n")
+    ENV['INPUT_VERSION'] = '1.3.0.rc2'
+    described_class.new.capture!
+    File.write('version.rb', "VERSION = '1.3.0.rc2'\n")
+    described_class.new.resolve!
+    expect(File.read(environment_file)).to include("GEMSPEC_VERSION=1.3.0.rc1\n", "RELEASE_VERSION=1.3.0.rc2\n")
+    ENV['INPUT_VERSION'] = '1.3.0-rc.2'
+    expect { described_class.new.capture! }.to raise_error(ArgumentError, /RubyGems prerelease such as MAJOR.MINOR.PATCH.rc1/)
+  end
+
   it 'exports independent private state files for successive captures' do
     described_class.new.capture!
     first = File.readlines(environment_file, chomp: true).grep(/\ARELEASE_STATE_FILE=/).last.delete_prefix('RELEASE_STATE_FILE=')

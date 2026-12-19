@@ -55,6 +55,20 @@ The branch needs its own copy of the release workflow file and this Rakefile. St
 
 `:patch` calls `increment!(from:)`; the others call `increment!(from:, part:)`, which [`RubyConstant`](../version/ruby_constant.md), [`PlainText`](../version/plain_text.md), and [`References`](../version/references.md) support. Construction fails for other values, or for `:minor` and `:major` when your `increment!` does not accept `part:`.
 
+## Prereleases
+
+A version with a RubyGems prerelease suffix, such as `1.2.0.rc1` or `1.2.0.beta.2`, releases a prerelease. Set it in the version file, or pass it as the `version` input. Use RubyGems syntax with dots. The suffix's first segment starts with a letter, followed by letters and digits. Each later segment is like it, or a number without leading zeros. A hyphenated version such as `1.2.0-rc.1` fails at capture, because RubyGems would publish it as `1.2.0.pre.rc.1`.
+
+A prerelease runs the same steps as any release:
+
+- RubyGems publishes it as a prerelease, so `gem install` and version requirements skip it unless asked with `--pre` or an explicit version.
+- The default hosting marks the GitHub Release as a prerelease and never as latest, whatever `latest:` says.
+- The changelog gets its own heading for it, such as `## 1.2.0.rc1 (2026/12/19)`. The Next section continues after it.
+- `release_references` keep pointing at the latest stable release. `version_references` follow the prerelease.
+- With [`RubyConstant`](../version/ruby_constant.md#increment) or [`PlainText`](../version/plain_text.md), the next development version is the next prerelease, such as `1.2.0.rc2`, whatever `next_version:` says. Your own `increment!` receives the prerelease as `from:`.
+
+To release the final version, set the version to `1.2.0`, for example with the `version` input. The changelog replaces the Next heading with it as usual. The next development version after it follows `next_version:` again. [GitHub generated release notes](../changelog/github_release_notes.md) start at the highest stable tag below the version. So the notes of `1.2.0.rc2` repeat those of `1.2.0.rc1`, and the final notes cover every prerelease.
+
 ## Changelog
 
 The required `changelog:` object implements `release!(release)` and `prepare_next!(release)`. Choose [`KeepAChangelog`](../changelog/keep_a_changelog.md) or [`Intridea`](../changelog/intridea.md). Set `changelog: nil` to skip changelog updates; the version is still incremented.

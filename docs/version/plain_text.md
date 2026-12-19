@@ -1,6 +1,6 @@
 # `RubyGemRelease::Version::PlainText`
 
-Reads and updates a file, such as `VERSION`, that holds only a `MAJOR.MINOR.PATCH` version and an optional final line ending, which updates keep. Prereleases and `VERSION.yml` are not supported.
+Reads and updates a file, such as `VERSION`, that holds only a `MAJOR.MINOR.PATCH` version, or a prerelease such as `1.2.0.rc1`, and an optional final line ending, which updates keep. Prereleases increment like [`RubyConstant`](ruby_constant.md#increment). `VERSION.yml` is not supported.
 
 ```ruby
 require 'ruby-gem-release/version/plain_text'

@@ -17,6 +17,8 @@ github.publish!(release, package: package)
 
 `latest:` sets whether the release is marked latest when created or updated: `true`, `false`, or `nil` (default) to let GitHub decide and leave existing releases alone. Use `latest: false` on maintenance branches so an older release is never promoted, even briefly; the standard workflow does this by default on a [listed branch](../workflow/ruby_gem.md#branches). Existing releases are compared with GitHub's current latest first.
 
+A [prerelease](../workflow/ruby_gem.md#prereleases) version, such as `1.2.0.rc1`, creates a release marked as a prerelease and not latest, whatever `latest:` says. A rerun corrects an existing release whose prerelease flag differs.
+
 `publish!(release, package: nil, artifacts: [], assets: nil)` creates a release with tag and title `vVERSION` from the [Release](../release.md) version. The tag must already exist on GitHub; it is never created here. With `release.notes`, the nonempty notes are passed in a private temporary `--notes-file` that is then deleted; otherwise GitHub generates notes. The standard workflow passes the released changelog section when it can read it. It returns the release URL printed by `gh`.
 
 ## Package

@@ -26,6 +26,15 @@ RSpec.describe RubyGemRelease::Workflow::State do
     end
   end
 
+  it 'records a prerelease as the next development version and rejects SemVer prerelease syntax', :aggregate_failures do
+    Dir.mktmpdir do |directory|
+      state = described_class.new(path: described_class.create!(directory: directory))
+      state.record_next_version!('1.3.0.rc2')
+      expect(state.next_version).to eq('1.3.0.rc2')
+      expect { state.record_next_version!('1.3.0-rc.2') }.to raise_error(ArgumentError, /next version must be MAJOR.MINOR.PATCH or a prerelease/)
+    end
+  end
+
   it 'retains immutable process-local analysis and rejects unsupported payloads' do
     state = described_class.new
     expect { state.record_analysis!({}) }.to raise_error(ArgumentError, /semantic release decision/)

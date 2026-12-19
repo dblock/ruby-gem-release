@@ -3,6 +3,7 @@
 require 'date'
 require_relative '../markdown/source'
 require_relative 'notes'
+require_relative '../version/components'
 
 module RubyGemRelease
   module Changelog
@@ -85,7 +86,7 @@ module RubyGemRelease
       end
 
       def validate_version(version)
-        raise ArgumentError, "invalid version: #{version.inspect}" unless version.is_a?(String) && /\A(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)\z/.match?(version)
+        raise ArgumentError, "invalid version: #{version.inspect}" unless version.is_a?(String) && Version::Components::WITH_PRERELEASE.match?(version)
       end
 
       def validate_release(version, date)

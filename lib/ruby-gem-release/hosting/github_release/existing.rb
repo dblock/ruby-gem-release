@@ -2,6 +2,7 @@
 
 require 'digest'
 require_relative '../../github_api'
+require_relative '../../version/components'
 
 module RubyGemRelease
   module Hosting
@@ -31,7 +32,7 @@ module RubyGemRelease
         end
 
         def changed?(release)
-          expected = { 'name' => "v#{release.version}", 'draft' => false, 'prerelease' => false }
+          expected = { 'name' => "v#{release.version}", 'draft' => false, 'prerelease' => Version::Components.prerelease?(release.version) }
           expected['body'] = release.notes if release.notes
           expected.any? { |key, value| @attributes[key] != value } || latest_changed?(release)
         end

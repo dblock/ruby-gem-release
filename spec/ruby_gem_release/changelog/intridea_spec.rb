@@ -46,6 +46,19 @@ RSpec.describe RubyGemRelease::Changelog::Intridea do
     expect(File.read(path)).to eq(content)
   end
 
+  it 'releases a prerelease under its own heading and continues with the next prerelease, then the final release', :aggregate_failures do
+    history = "## 0.9.0 (2026/11/06)\n\n- Older change.\n"
+    File.write(path, "## 1.0.0.rc1 (Next)\n\n- Candidate.\n- Your contribution here.\n\n#{history}")
+    changelog = described_class.new(path: path)
+    changelog.release!(RubyGemRelease::Release.new(version: '1.0.0.rc1', gemspec_version: '1.0.0.rc1', date: date))
+    changelog.prepare_next!(RubyGemRelease::Release.new(version: '1.0.0.rc1', gemspec_version: '1.0.0.rc1', next_version: '1.0.0.rc2', date: date))
+    expect(File.read(path)).to eq("## 1.0.0.rc2 (Next)\n\n- Your contribution here.\n\n## 1.0.0.rc1 (2026/11/07)\n\n- Candidate.\n\n#{history}")
+    expect(changelog.pending?).to be(false)
+    File.write(path, File.read(path).sub('## 1.0.0.rc2 (Next)', '## 1.0.0 (Next)').sub("- Your contribution here.\n", "- Final.\n- Your contribution here.\n"))
+    changelog.release!(release)
+    expect(File.read(path)).to start_with("## 1.0.0 (2026/11/07)\n\n- Final.\n\n## 1.0.0.rc1 (2026/11/07)\n")
+  end
+
   [1, 3, 4, 5, 6].each do |level|
     it "preserves level #{level} headings across release and next-section preparation" do
       prefix = '#' * level

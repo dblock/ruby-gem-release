@@ -96,6 +96,15 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
       expect(File.read('README.md')).to eq("gem 'example', '~> 2.0.0'\n")
     end
 
+    it 'leaves release references at the latest release for a prerelease', :aggregate_failures do
+      allow(version).to receive(:read).and_return('2.0.0.rc1')
+      ENV.update('RELEASE_VERSION' => '2.0.0.rc1', 'GEMSPEC_VERSION' => '2.0.0.rc1')
+      install(**references)
+      Rake::Task['release:prepare'].invoke
+      expect(File.read('example.podspec')).to eq("s.version = '2.0.0.rc1'\n")
+      expect(File.read('README.md')).to eq("gem 'example', '~> 1.2.3'\n")
+    end
+
     it 'edits the files inside staged preparation' do
       allow(objects.fetch(:git)).to receive(:stage_changes!) do |&block|
         block.call
@@ -302,6 +311,20 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
       described_class.new(version: RubyGemRelease::Version::References.new(version: constant, references: {}), changelog: nil, **objects.except(:changelog), next_version: :minor).install_tasks
       Rake::Task['release:bump'].invoke
       expect(File.read(path)).to eq("VERSION = '2.1.0'\n")
+    end
+  end
+
+  it 'releases a prerelease and prepares the next prerelease, whatever the next version part', :aggregate_failures do
+    Dir.mktmpdir do |directory|
+      path = File.join(directory, 'version.rb')
+      File.write(path, "VERSION = '2.0.0.rc1'\n")
+      ENV.update('RELEASE_VERSION' => '2.0.0.rc1', 'GEMSPEC_VERSION' => '2.0.0.rc1')
+      constant = RubyGemRelease::Version::RubyConstant.new(path: path, constant: 'VERSION')
+      described_class.new(version: constant, changelog: objects.fetch(:changelog), **objects.except(:changelog), next_version: :minor).install_tasks
+      run_callbacks
+      expect(objects.fetch(:hosting)).to have_received(:publish!).with(have_attributes(version: '2.0.0.rc1'), package: objects.fetch(:package))
+      expect(objects.fetch(:changelog)).to have_received(:prepare_next!).with(have_attributes(version: '2.0.0.rc1', next_version: '2.0.0.rc2'))
+      expect(File.read(path)).to eq("VERSION = '2.0.0.rc2'\n")
     end
   end
 

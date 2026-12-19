@@ -110,7 +110,9 @@ module RubyGemRelease
       end
 
       def validate_version(version)
-        raise ArgumentError, 'Version must be MAJOR.MINOR.PATCH without leading zeros' unless Version::RubyConstant::PATTERN.match?(version)
+        return if Version::Components::WITH_PRERELEASE.match?(version)
+
+        raise ArgumentError, 'Version must be MAJOR.MINOR.PATCH without leading zeros, or a RubyGems prerelease such as MAJOR.MINOR.PATCH.rc1'
       end
     end
   end
