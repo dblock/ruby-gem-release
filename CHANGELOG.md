@@ -8,6 +8,7 @@
 - [#108](https://github.com/dblock/ruby-gem-release/pull/108): Add `runs-on`, `container`, and `system-setup` inputs to the reusable workflow to release on a pinned runner or in a container - [@dblock](https://github.com/dblock).
 - [#109](https://github.com/dblock/ruby-gem-release/pull/109): Download the recovery artifact again through the GitHub REST API and verify its run, attempt, digest, and bytes before publication; callers need `actions: read` - [@dblock](https://github.com/dblock).
 - [#110](https://github.com/dblock/ruby-gem-release/pull/110): Check last that RubyGems shows the published gem, with `verification_attempts:` and `verification_delay:` on `Destination::RubyGems`, and warn instead of failing when it is still not visible - [@dblock](https://github.com/dblock).
+- [#111](https://github.com/dblock/ruby-gem-release/pull/111): Keep generated release notes in the message of an annotated release tag, so reruns reuse them instead of generating them again - [@dblock](https://github.com/dblock).
 - Your contribution here.
 
 ## 0.10.0 (2026/12/16)

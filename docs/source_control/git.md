@@ -32,6 +32,8 @@ Handles the Git side of a release: clean and current checks, staging, the releas
 
 `tag!(release)` raises if the build changed the checkout or the branch moved, reuses a tag only when it points at the release commit, and writes `release.bundle`. A tag on another commit raises.
 
+`tag!(release, notes:)` creates an annotated tag instead, with the message `Release VERSION.`, an empty line, and the notes without surrounding blank space and with Unix line endings. Other lines, such as ones that start with `#`, are kept. An existing tag is reused only when it keeps the same notes, and a tag that keeps notes is not reused without them. `release_notes(version)` reads them back from an annotated tag in that form, without any signature, and returns `nil` when there is no tag, a lightweight tag, or another message. [Generated release notes](../changelog/github_release_notes.md) use both.
+
 ## Commit Next
 
 `commit_next!(release)` commits staged edits for a nonempty `next_version`, as `Prepare next development iteration, 0.5.1` for `0.5.1`. There must be changes. A rerun reuses a commit right after the release only when its version and full tree match; anything else raises.

@@ -242,7 +242,7 @@ git push origin release-1.2.3
 gh pr create --head release-1.2.3 --title 'Release 1.2.3'
 ```
 
-**Step 4.** Create the GitHub Release with the preserved archive under its gem file name, as normal releases attach it. Write the released changelog section to `NOTES.md`, or replace `--notes-file NOTES.md` with `--generate-notes`:
+**Step 4.** Create the GitHub Release with the preserved archive under its gem file name, as normal releases attach it. Write the released changelog section to `NOTES.md`, or replace `--notes-file NOTES.md` with `--generate-notes`. With [generated release notes](../changelog/github_release_notes.md), the imported tag keeps them: `git tag -l --format='%(contents:body)' v1.2.3 > NOTES.md` writes them.
 
 ```sh
 cp release-artifacts/release.gem example-1.2.3.gem

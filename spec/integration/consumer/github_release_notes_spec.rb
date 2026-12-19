@@ -17,7 +17,7 @@ RSpec.describe 'GitHub release notes integration' do
                                      "spec.files = ['lib/example/version.rb']\nend\n")
   end
 
-  it 'generates notes once during preparation and publishes the recorded text on retries without a changelog file', :aggregate_failures do
+  it 'generates notes once during preparation, keeps them in the tag, and publishes the recorded text on retries without a changelog file', :aggregate_failures do
     with_release_project do |project|
       write_project(project)
       project.commit!('Initial release')
@@ -37,8 +37,9 @@ RSpec.describe 'GitHub release notes integration' do
       project.environment['CONSUMER_NOTES'] = 'Different notes after preparation.'
       %w[release:prepare release:publish release:publish release:bump release:success].each { |name| project.run_task(name) }
       expect(requests.call.size).to eq(1)
-      expect(File.readlines(File.join(artifacts, 'hosted-notes.jsonl')).map { |line| JSON.parse(line) }).to eq([notes, notes])
+      expect(File.readlines(File.join(artifacts, 'hosted-notes.jsonl')).map { |line| JSON.parse(line) }).to eq([notes.strip, notes.strip])
       expect(project.git('--git-dir', project.remote, 'tag')).to eq("v0.1.0\nv0.2.0")
+      expect(project.git('--git-dir', project.remote, 'tag', '-l', '--format=%(contents:subject)%0a%(contents:body)', 'v0.2.0')).to eq("Release 0.2.0.\n#{notes.strip}")
       expect(project.remote_file('master', 'lib/example/version.rb')).to include("VERSION = '0.2.1'")
       expect(project.git('--git-dir', project.remote, 'ls-tree', '-r', '--name-only', 'master')).not_to include('CHANGELOG')
       expect(project.git('status', '--porcelain')).to eq('')

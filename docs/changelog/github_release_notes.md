@@ -28,7 +28,9 @@ The call creates no tag or release. An API error stops preparation. Empty notes 
 
 The notes are saved in the [release state](../execution_context.md#state) before any edit. Later steps, and any rerun of `release:prepare` or `release:publish` with the same state, use the saved text without calling GitHub again, even if pull requests, labels, or tags change in between. The GitHub Release gets these exact notes.
 
-Publication never generates notes. A state without them fails before anything is published; run preparation again. A state with notes fails when the workflow's changelog does not generate them. A new release job, including an Actions rerun, captures a new state and generates the notes again. If GitHub's notes changed in between, for example because pull request labels changed, the rerun replaces the GitHub Release notes with the new text.
+Publication never generates notes. A state without them fails before anything is published; run preparation again. A state with notes fails when the workflow's changelog does not generate them.
+
+The release tag keeps the notes. It is an annotated tag whose message is `Release VERSION.`, an empty line, and the notes, without surrounding blank space and with Unix line endings, which is also how the state records them, so every run publishes the same text. A new release job, including an Actions rerun, captures a new state. When the release tag already exists, preparation reads the notes from its message and doesn't call GitHub, so a rerun publishes the same notes even if pull request labels changed. A release tag without notes in that form stops preparation, and an existing tag with different notes stops the checkpoint, instead of mixing sources. A tag signature, for example from `tag.gpgSign`, is not part of the notes.
 
 ## Options
 

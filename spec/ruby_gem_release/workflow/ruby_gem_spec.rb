@@ -648,6 +648,7 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
         events << %i[git stage_changes!]
         block.call
       end
+      allow(objects.fetch(:git)).to receive_messages(tag_commit: nil, release_notes: nil)
     end
 
     attr_reader :directory, :api
@@ -675,11 +676,38 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
       expect(api.requests).to eq([{ 'path' => 'releases/generate-notes', 'parameters' => { 'tag_name' => 'v2.0.0', 'target_commitish' => 'b' * 40 } }])
       expect(history).to have_received(:tag).with(head: 'b' * 40, below: '2.0.0').once
       expect(events.first).to eq(%i[git stage_changes!])
-      expect(state.release_notes).to eq(notes)
+      expect(state.release_notes).to eq(notes.strip)
       invoke('prepare', 'publish', 'publish', 'bump')
       expect(api.requests.size).to eq(1)
-      expect(objects.fetch(:hosting)).to have_received(:publish!).with(have_attributes(version: '2.0.0', notes: notes), package: objects.fetch(:package)).twice
-      expect(state.snapshot).to eq(next_version: '2.0.1', analysis: nil, release_notes: notes)
+      expect(objects.fetch(:hosting)).to have_received(:publish!).with(have_attributes(version: '2.0.0', notes: notes.strip), package: objects.fetch(:package)).twice
+      expect(state.snapshot).to eq(next_version: '2.0.1', analysis: nil, release_notes: notes.strip)
+      expect(objects.fetch(:git)).to have_received(:tag!).with(have_attributes(version: '2.0.0'), notes: notes.strip).twice
+    end
+
+    it 'reads the notes from the pushed release tag on a rerun instead of generating them', :aggregate_failures do
+      allow(objects.fetch(:git)).to receive_messages(tag_commit: 'a' * 40, release_notes: 'Notes from the tag.')
+      described_class.new(version: version, changelog: generator).install_tasks
+      invoke('prepare', 'publish')
+      expect(api.requests).to be_empty
+      expect(state.release_notes).to eq('Notes from the tag.')
+      expect(objects.fetch(:git)).to have_received(:release_notes).with('2.0.0')
+      expect(objects.fetch(:hosting)).to have_received(:publish!).with(have_attributes(notes: 'Notes from the tag.'), package: objects.fetch(:package))
+    end
+
+    it 'records generated notes as the tag keeps them, so every run publishes the same text', :aggregate_failures do
+      api = RubyGemRelease::RSpec::ReleaseNotesAPI.new(body: "\r\n* Change\r\n\r\n", directory: directory)
+      described_class.new(version: version, changelog: RubyGemRelease::Changelog::GitHubReleaseNotes.new(api: api, history: history)).install_tasks
+      invoke('prepare', 'publish')
+      expect(state.release_notes).to eq('* Change')
+      expect(objects.fetch(:git)).to have_received(:tag!).with(anything, notes: '* Change')
+    end
+
+    it 'rejects a pushed release tag without notes instead of generating different ones', :aggregate_failures do
+      allow(objects.fetch(:git)).to receive(:tag_commit).and_return('a' * 40)
+      described_class.new(version: version, changelog: generator).install_tasks
+      expect { invoke('prepare') }.to raise_error(ArgumentError, 'Release tag v2.0.0 has no generated release notes in its message')
+      expect(api.requests).to be_empty
+      expect(events).to be_empty
     end
 
     it 'stops preparation without edits or recorded notes when generation fails' do

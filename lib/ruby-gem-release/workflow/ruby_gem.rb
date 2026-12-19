@@ -115,16 +115,24 @@ module RubyGemRelease
         download_files(ctx)
         run_stage(:build_package, ctx) { @package.build!(ctx.release) }
         build_assets(ctx)
-        run_stage(:tag_release, ctx) { @git.tag!(ctx.release) }
+        run_stage(:tag_release, ctx) { notes_generator? ? @git.tag!(ctx.release, notes: ctx.release_notes) : @git.tag!(ctx.release) }
       end
 
-      # Generates notes once, before any edits; later steps and reruns with the same state reuse the recorded text.
+      # Generates notes once, before any edits; later steps reuse the recorded text, and a rerun after the
+      # tag was pushed reads them from the tag's message instead of generating them again.
       def record_generated_notes(ctx)
         check_recorded_notes!(ctx)
         return ctx if ctx.release_notes || !notes_generator?
 
-        ctx.record_release_notes!(@changelog.generate_notes(ctx.release, source_commit: @provider.fetch('SOURCE_COMMIT')))
+        notes = tagged_notes(ctx.release.version) || @changelog.generate_notes(ctx.release, source_commit: @provider.fetch('SOURCE_COMMIT'))
+        ctx.record_release_notes!(SourceControl::Git.normalized_notes(notes))
         ctx.refresh
+      end
+
+      def tagged_notes(version)
+        return unless @git.respond_to?(:release_notes) && @git.tag_commit(version)
+
+        @git.release_notes(version) || raise(ArgumentError, "Release tag v#{version} has no generated release notes in its message")
       end
 
       def check_recorded_notes!(ctx)

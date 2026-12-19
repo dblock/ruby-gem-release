@@ -8,6 +8,11 @@ require_relative 'git/preparation'
 module RubyGemRelease
   module SourceControl
     class Git
+      # Release notes as a tag keeps them: without surrounding blank space and with Unix line endings.
+      def self.normalized_notes(notes)
+        notes.gsub("\r\n", "\n").strip
+      end
+
       def self.command(*)
         output, error, status = Open3.capture3('git', *)
         raise "Git command failed: #{error.strip}\n#{output.strip}" unless status.success?
@@ -72,7 +77,8 @@ module RubyGemRelease
         commit_changes("Prepare next development iteration, #{release.next_version}", required: true)
       end
 
-      def tag!(release)
+      # With notes, the tag is annotated and its message keeps the notes after a `Release X.Y.Z.` subject, so reruns reuse them.
+      def tag!(release, notes: nil)
         @release = release
         ensure_clean!
         fetch!
@@ -81,8 +87,18 @@ module RubyGemRelease
 
         raise advanced unless release_current?(existing)
 
-        run('tag', "v#{release.version}") unless existing
+        existing ? check_tag_notes!(release.version, notes) : create_tag(release.version, notes)
         write_bundle(release)
+      end
+
+      # The release notes kept in the message of an annotated release tag, without any signature,
+      # or nil when there is no such tag or message.
+      def release_notes(version)
+        ref = "refs/tags/v#{version}"
+        return unless tag_commit(version) && tag_field(ref, 'objecttype') == 'tag' && tag_field(ref, 'contents:subject') == tag_subject(version)
+
+        notes = tag_field(ref, 'contents:body')
+        notes unless notes.empty?
       end
 
       def push!(release = @release)
@@ -123,6 +139,33 @@ module RubyGemRelease
       end
 
       private
+
+      def tag_subject(version)
+        "Release #{version}."
+      end
+
+      def tag_field(ref, field)
+        run('for-each-ref', "--format=%(#{field})", ref).strip
+      end
+
+      def create_tag(version, notes)
+        return run('tag', "v#{version}") if notes.nil?
+        raise ArgumentError, 'release notes for the tag must be a nonempty string' unless notes.is_a?(String) && notes.match?(/\S/)
+
+        Dir.mktmpdir('ruby-gem-release-tag-') do |temporary|
+          path = File.join(temporary, 'message')
+          File.binwrite(path, "#{tag_subject(version)}\n\n#{self.class.normalized_notes(notes)}\n")
+          run('tag', '--annotate', '--cleanup=verbatim', '--file', path, "v#{version}")
+        end
+      end
+
+      def check_tag_notes!(version, notes)
+        tagged = release_notes(version)
+        return if tagged.nil? && notes.nil?
+        raise "Release tag v#{version} keeps release notes, but this release has none to keep" if notes.nil?
+        raise "Release tag v#{version} keeps no release notes" if tagged.nil?
+        raise "Release tag v#{version} keeps different release notes" unless tagged == self.class.normalized_notes(notes)
+      end
 
       def reuse_release!(existing)
         preparation.verify!
