@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.1 (Next)
+
+- Your contribution here.
+
 ## 0.11.0 (2026/12/19)
 
 - [#104](https://github.com/dblock/ruby-gem-release/pull/104): Add `Changelog::GitHubReleaseNotes`, which publishes GitHub's generated notes from merged pull requests instead of a changelog file, generated once during preparation and reused by every later step of the release - [@dblock](https://github.com/dblock).
