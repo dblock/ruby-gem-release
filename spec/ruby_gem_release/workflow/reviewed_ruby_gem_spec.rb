@@ -59,6 +59,15 @@ RSpec.describe RubyGemRelease::Workflow::ReviewedRubyGem do
     expect(workflow.attestation_subjects(have_attributes(version: '1.2.3'))).to eq(%w[java/example-1.2.3-java.gem example-1.2.3.gem example.tar.gz example-1.2.3.assets.json])
   end
 
+  it 'publishes a signed prerelease tag without bumping' do
+    values.update('RELEASE_VERSION' => '1.3.0.rc1', 'GEMSPEC_VERSION' => '1.3.0.rc1')
+    workflow.install_tasks
+    %w[validate prepare workflow:checkpoint publish bump].each { |phase| Rake::Task["release:#{phase}"].invoke }
+    expect(objects.fetch(:git)).to have_received(:verify!).with(have_attributes(version: '1.3.0.rc1'), expected: 'a' * 40).at_least(:once)
+    expect(objects.fetch(:destination)).to have_received(:publish!).with(have_attributes(version: '1.3.0.rc1'), package: objects.fetch(:package))
+    expect(objects.fetch(:hosting)).to have_received(:publish!).with(have_attributes(version: '1.3.0.rc1'), package: objects.fetch(:package))
+  end
+
   it 'downloads on the reviewed commit before building the package' do
     events = []
     download = instance_double(RubyGemRelease::Downloads)

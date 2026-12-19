@@ -117,9 +117,9 @@ module RubyGemRelease
       end
 
       def validate_version(version)
-        return if version.is_a?(String) && Version::RubyConstant::PATTERN.match?(version)
+        return if version.is_a?(String) && Version::Components::WITH_PRERELEASE.match?(version)
 
-        raise ArgumentError, 'next version must be MAJOR.MINOR.PATCH'
+        raise ArgumentError, 'next version must be MAJOR.MINOR.PATCH or a prerelease'
       end
 
       def validate_release_notes(notes)

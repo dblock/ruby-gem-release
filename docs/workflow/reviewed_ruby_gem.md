@@ -39,6 +39,8 @@ A valid signature does not prove review. Put merged-PR, maintainer, backport, or
 
 `release:prepare` only verifies the source, and `release:bump` does nothing. The workflow accepts no `version:` or `changelog:` and shares only hooks and task installation with `Workflow::RubyGem`. Build hooks must leave the checkout clean. A verified Git bundle is kept for inspection.
 
+A signed prerelease tag, such as `v1.2.0.rc1`, publishes a [prerelease](ruby_gem.md#prereleases) when the package version matches it. RubyGems publishes it as a prerelease, and the default hosting marks the GitHub Release as a prerelease and not latest. Nothing is bumped, as for any reviewed release.
+
 `notes:` optionally takes a [read-only notes reader](../changelog/notes.md). Invalid or empty notes fail validation, before anything is published.
 
 `download:` optionally takes [downloads](../download.md), made on the tagged commit before the package build. `assets:` optionally takes [release assets](../assets.md). Their package command runs on the tagged commit after the package build and before the bundle is saved, so it must leave the checkout clean, and the hosted release attaches them with an inventory.

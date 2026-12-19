@@ -29,16 +29,27 @@ RSpec.describe RubyGemRelease::Version::PlainText do
     expect { version.increment!(part: :other) }.to raise_error(ArgumentError, /bump part/)
   end
 
-  it 'rejects malformed or prerelease versions without modifying the file' do
+  it 'reads, writes, and increments RubyGems prerelease versions', :aggregate_failures do
+    File.write('VERSION', "1.2.0.rc1\n")
+    version = described_class.new
+    expect(version.read).to eq('1.2.0.rc1')
+    expect(version.increment!).to eq('1.2.0.rc2')
+    expect(File.read('VERSION')).to eq("1.2.0.rc2\n")
+    expect(version.increment!(part: :minor, from: '1.2.0.beta.9')).to eq('1.2.0.beta.10')
+    expect(version.next_version(from: '1.2.0.pre')).to eq('1.2.0.pre1')
+    expect(version.set!('1.2.0')).to eq('1.2.0')
+  end
+
+  it 'rejects malformed versions, including SemVer prerelease syntax, without modifying the file' do
     version = described_class.new(path: 'VERSION')
-    ['01.2.3', '1.2.3.pre', "1.2.3\nextra", "1.2.3\r"].each do |content|
+    ['01.2.3', '1.2.3-pre', '1.2.3.1', '1.2.3.rc.01', '1.2.3.', "1.2.3\nextra", "1.2.3\r"].each do |content|
       File.write('VERSION', content)
       expect { version.read }.to raise_error(ArgumentError, /invalid version/)
       expect { version.set!('1.2.4') }.to raise_error(ArgumentError, /invalid version/)
       expect(File.read('VERSION')).to eq(content)
     end
     File.write('VERSION', '1.2.3')
-    expect { version.set!('1.2.3.pre') }.to raise_error(ArgumentError, /invalid version/)
+    expect { version.set!('1.2.3-rc.1') }.to raise_error(ArgumentError, /invalid version.*MAJOR.MINOR.PATCH.rc1/)
     expect(File.read('VERSION')).to eq('1.2.3')
   end
 end

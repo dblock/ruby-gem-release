@@ -206,10 +206,21 @@ RSpec.describe RubyGemRelease::Tasks do
     end.not_to raise_error
   end
 
-  it 'rejects invalid version arguments' do
+  it 'rejects invalid version arguments, including hyphenated prereleases', :aggregate_failures do
     described_class.install
     ENV['GEMSPEC_VERSION'] = 'invalid'
     expect { Rake::Task['release:prepare'].invoke }.to raise_error(ArgumentError, /invalid version/)
+    Rake::Task['release:prepare'].reenable
+    ENV['GEMSPEC_VERSION'] = '2.0.0-rc.1'
+    expect { Rake::Task['release:prepare'].invoke }.to raise_error(ArgumentError, /invalid version: "2.0.0-rc.1"; expected MAJOR.MINOR.PATCH or a prerelease/)
+  end
+
+  it 'gives callbacks a prerelease release context' do
+    ENV.update('RELEASE_VERSION' => '2.0.0.rc1', 'GEMSPEC_VERSION' => '2.0.0.rc1')
+    versions = []
+    described_class.install { |tasks| tasks.publish { |ctx| versions << ctx.release.version } }
+    Rake::Task['release:publish'].invoke
+    expect(versions).to eq(['2.0.0.rc1'])
   end
 
   it 'rejects missing and malformed dates' do

@@ -133,6 +133,20 @@ RSpec.describe RubyGemRelease::Changelog::KeepAChangelog do
     expect(File.read(path)).to include("## [Unreleased]\n\n## [1.0.0] - 2026-11-07")
   end
 
+  it 'releases a prerelease under its own heading and comparison, then the final release after it', :aggregate_failures do
+    File.write(path, "## [Unreleased]\n\n- Candidate.\n\n[Unreleased]: https://github.com/example/gem/compare/v0.9.0...master\n")
+    updater = described_class.new(path: path)
+    candidate = RubyGemRelease::Release.new(version: '1.0.0.rc1', gemspec_version: '1.0.0.rc1', next_version: '1.0.0.rc2', date: date)
+    updater.release!(candidate)
+    updater.prepare_next!(candidate)
+    expect(updater.released?('1.0.0.rc1')).to be(true)
+    File.write(path, File.read(path).sub("## [Unreleased]\n", "## [Unreleased]\n\n- Final.\n"))
+    updater.release!(release)
+    expect(File.read(path)).to eq("## [1.0.0] - 2026-11-07\n\n- Final.\n\n## [1.0.0.rc1] - 2026-11-07\n\n- Candidate.\n\n" \
+                                  "[Unreleased]: https://github.com/example/gem/compare/v1.0.0...master\n[1.0.0]: https://github.com/example/gem/compare/v1.0.0.rc1...v1.0.0\n" \
+                                  "[1.0.0.rc1]: https://github.com/example/gem/compare/v0.9.0...v1.0.0.rc1\n")
+  end
+
   it 'preserves unprefixed tags and CRLF comparison references' do
     File.write(path, "## [Unreleased]\r\n\r\n- Change.\r\n\r\n[Unreleased]: https://example.com/compare/0.9.0...HEAD\r\n")
     described_class.new(path: path).release!(release)

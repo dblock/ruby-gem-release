@@ -4,6 +4,7 @@ require 'open3'
 require 'tmpdir'
 require 'fileutils'
 require_relative 'git/preparation'
+require_relative '../version/components'
 
 module RubyGemRelease
   module SourceControl
@@ -129,7 +130,7 @@ module RubyGemRelease
         candidate = iteration_after(released)
         return unless candidate
 
-        version = run('log', '-1', '--format=%s', candidate)[/\APrepare next development iteration, (\d+\.\d+\.\d+)\n?\z/, 1]
+        version = run('log', '-1', '--format=%s', candidate)[/\APrepare next development iteration, (\d+\.\d+\.\d+(?:\.#{Version::Components::PRERELEASE.source})?)\n?\z/, 1]
         { commit: candidate, version: version, tree: run('rev-parse', "#{candidate}^{tree}").strip } if version
       end
 

@@ -242,6 +242,23 @@ RSpec.describe RubyGemRelease::SourceControl::Git do
     expect(command('rev-parse', 'v1.2.3')).to eq(released)
   end
 
+  it 'reuses a pushed development commit for the next prerelease' do
+    candidate = release.with_version('1.3.0.rc1')
+    prepare_tag(candidate)
+    released = git.head
+    git.push!
+    next_release = candidate.with_next_version('1.3.0.rc2')
+    git.stage_changes! { File.write('version', '1.3.0.rc2') }
+    git.commit_next!(next_release)
+    iteration = git.head
+    git.push!
+    command('switch', '--detach', released)
+    resumed = described_class.new(branch: 'master', directory: directory)
+    resumed.stage_changes! { File.write('version', '1.3.0.rc2') }
+    resumed.commit_next!(next_release)
+    expect(resumed.head).to eq(iteration)
+  end
+
   it 'reuses a pushed development commit only when the intended version and entire tree match' do
     prepare_tag
     released = git.head

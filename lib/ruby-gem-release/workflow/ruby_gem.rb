@@ -112,9 +112,14 @@ module RubyGemRelease
         @git.stage_changes! do
           run_stage(:prepare_release, ctx) do
             prepare_release_files(ctx.release)
-            @release_references&.update!(@version.read)
+            update_release_references(@version.read) if @release_references
           end
         end
+      end
+
+      # Release references point at the latest release, so a prerelease updates only version references.
+      def update_release_references(version)
+        (Version::Components.prerelease?(version) ? @version_references : @release_references)&.update!(version)
       end
 
       def prepare_release_files(release)

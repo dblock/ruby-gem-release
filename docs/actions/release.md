@@ -13,7 +13,7 @@ Set these under `with:`. Only `ruby-version` is required.
 | Input               | Type    | Default                                        | Behavior                                                                                                                                                |
 | ---                 | ---     | ---                                            | ---                                                                                                                                                     |
 | `ruby-version`      | String  | Required                                       | Ruby version used to validate and build.                                                                                                                |
-| `version`           | String  | Empty                                          | Release version, as `MAJOR.MINOR.PATCH` without leading zeros. Overrides the checked-in version. See [Release Version](#release-version).               |
+| `version`           | String  | Empty                                          | Release version, as `MAJOR.MINOR.PATCH` or a prerelease such as `1.2.0.beta1`, no leading zeros. See [Release Version](#release-version).               |
 | `gemspec`           | String  | Empty                                          | Gemspec path. Defaults to the only gemspec in the root; fails if there are none or several.                                                             |
 | `gemfile`           | String  | `Gemfile`                                      | Gemfile for Bundler and every release step. See [Release Gemfile](#release-gemfile).                                                                    |
 | `rubygems-owner`    | String  | Empty                                          | Your numeric RubyGems account ID. Required only for a gem's first release.                                                                              |
@@ -80,7 +80,7 @@ A custom `validate` command fails by exiting nonzero. A Ruby callback fails by r
 
 ### Release Version
 
-Set `version: '1.2.3'` to release that version instead of the checked-in one; empty keeps the checked-in version. The standard workflow writes it with the version object's `set!` before updating the changelog. The release commit includes both changes, and the next development version is bumped from it. Callbacks still see the original gemspec version and the captured date.
+Set `version: '1.2.3'` to release that version instead of the checked-in one; empty keeps the checked-in version. A RubyGems prerelease such as `1.2.0.rc1` releases a [prerelease](../workflow/ruby_gem.md#prereleases). The standard workflow writes it with the version object's `set!` before updating the changelog. The release commit includes both changes, and the next development version is bumped from it. Callbacks still see the original gemspec version and the captured date.
 
 To pick the version at dispatch time, add a string `version` input to `workflow_dispatch` and pass `version: ${{ inputs.version }}`. Then use the GitHub form or `gh workflow run release.yml -f version=1.2.3`.
 

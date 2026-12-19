@@ -3,7 +3,7 @@
 module RubyGemRelease
   module Changelog
     class Intridea < Base
-      UNRELEASED = /\A\#{1,6} \d+\.\d+\.\d+ \(Next\)\z/
+      UNRELEASED = /\A\#{1,6} \d+\.\d+\.\d+(?:\.#{Version::Components::PRERELEASE.source})? \(Next\)\z/
       PLACEHOLDER = '- Your contribution here.'
       DATE_FORMAT = '%Y/%m/%d'
 
