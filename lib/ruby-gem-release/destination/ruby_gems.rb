@@ -12,6 +12,16 @@ require_relative '../workflow/ruby_gems_credentials'
 module RubyGemRelease
   class Destination
     class RubyGems < Destination
+      attr_reader :verification_attempts, :verification_delay
+
+      # `verify_visible!` looks for the exact gems on RubyGems up to `verification_attempts` times,
+      # `verification_delay` seconds apart, because the registry can serve a new version a little later.
+      def initialize(verification_attempts: 6, verification_delay: 5)
+        super()
+        @verification_attempts = checked_bound(verification_attempts, 'verification_attempts', 1..60)
+        @verification_delay = checked_bound(verification_delay, 'verification_delay', 0..60)
+      end
+
       def authenticate!(provider:)
         return unless provider.fetch('RELEASE_AUTH_MODE', '') == authentication
 
@@ -29,6 +39,19 @@ module RubyGemRelease
         return if published?(release, package: package)
 
         push(path, release: release, package: package)
+      end
+
+      # Runs last, after the Git push and hosting. Looks again only while a gem is missing, and warns
+      # instead of failing when it is still missing after the last look; a different checksum or a failed lookup raises.
+      def verify_visible!(release, package:)
+        visible = (1..verification_attempts).any? do |attempt|
+          Kernel.sleep(verification_delay) if attempt > 1
+          published?(release, package: package)
+        end
+        return puts("RubyGems shows version #{release.version}.") if visible
+
+        warn "#{'::warning::' if ENV['GITHUB_ACTIONS'] == 'true'}RubyGems doesn't show version #{release.version} after #{verification_attempts} checks. " \
+             'It may still be processing; check it later instead of publishing again.'
       end
 
       def published?(release, package:)
@@ -71,6 +94,12 @@ module RubyGemRelease
         raise "Destination command failed: #{error.strip}\n#{output.strip}" unless status.success? || published?(release, package: package)
 
         output
+      end
+
+      def checked_bound(value, name, range)
+        raise ArgumentError, "#{name} must be an integer from #{range.min} to #{range.max}" unless value.is_a?(Integer) && range.cover?(value)
+
+        value
       end
 
       def version_response(spec)

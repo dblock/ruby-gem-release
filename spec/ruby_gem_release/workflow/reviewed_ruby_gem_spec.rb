@@ -14,7 +14,7 @@ RSpec.describe RubyGemRelease::Workflow::ReviewedRubyGem do
   let(:objects) do
     {
       package: instance_double(RubyGemRelease::Package::RubyGem, built?: false, build!: 'release.gem'),
-      destination: instance_double(RubyGemRelease::Destination::RubyGems, authenticate!: nil, publish!: nil),
+      destination: instance_double(RubyGemRelease::Destination::RubyGems, authenticate!: nil, publish!: nil, verify_visible!: nil),
       git: instance_spy(RubyGemRelease::SourceControl::ReviewedGit, head: 'a' * 40, verify!: nil, preserve!: nil),
       hosting: instance_double(RubyGemRelease::Hosting::GitHubRelease, publish!: nil),
       notes: instance_double(RubyGemRelease::Changelog::Notes, read: '- Reviewed change.')
@@ -38,6 +38,7 @@ RSpec.describe RubyGemRelease::Workflow::ReviewedRubyGem do
     expect(objects.fetch(:package)).to have_received(:build!).twice
     expect(objects.fetch(:git)).to have_received(:preserve!).twice
     expect(objects.fetch(:hosting)).to have_received(:publish!).with(have_attributes(notes: '- Reviewed change.'), package: objects.fetch(:package))
+    expect(objects.fetch(:destination)).to have_received(:verify_visible!).with(have_attributes(version: '1.2.3'), package: objects.fetch(:package))
   end
 
   it 'builds assets from the reviewed commit before preserving it and attaches them' do

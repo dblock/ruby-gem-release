@@ -54,6 +54,54 @@ RSpec.describe RubyGemRelease::Destination::RubyGems do
     expect(Open3).to have_received(:capture3).once
   end
 
+  it 'checks 6 times, 5 seconds apart, by default' do
+    expect(described_class.new).to have_attributes(verification_attempts: 6, verification_delay: 5)
+  end
+
+  context 'when verifying that RubyGems shows the published gem' do
+    subject(:destination) { described_class.new(verification_attempts: 3, verification_delay: 2) }
+
+    before do
+      allow(Kernel).to receive(:sleep)
+      allow(ENV).to receive(:[]).and_call_original
+      allow(ENV).to receive(:[]).with('GITHUB_ACTIONS').and_return(nil)
+      allow(response).to receive(:body).and_return(JSON.generate('sha' => Digest::SHA256.file(package.build!(release)).hexdigest))
+    end
+
+    it 'waits between looks until the exact gem shows', :aggregate_failures do
+      allow(response).to receive(:code).and_return('404', '404', '200')
+      expect { destination.verify_visible!(release, package: package) }.to output("RubyGems shows version 1.2.3.\n").to_stdout
+      expect(Kernel).to have_received(:sleep).with(2).twice
+      expect(Net::HTTP).to have_received(:start).exactly(3).times
+    end
+
+    it 'warns without failing when the gem is still missing after the last look', :aggregate_failures do
+      expect { destination.verify_visible!(release, package: package) }
+        .to output("RubyGems doesn't show version 1.2.3 after 3 checks. It may still be processing; check it later instead of publishing again.\n").to_stderr
+      expect(Kernel).to have_received(:sleep).with(2).twice
+    end
+
+    it 'annotates the warning on GitHub Actions' do
+      allow(ENV).to receive(:[]).with('GITHUB_ACTIONS').and_return('true')
+      expect { destination.verify_visible!(release, package: package) }.to output(/\A::warning::RubyGems doesn't show version 1\.2\.3/).to_stderr
+    end
+
+    it 'stops looking when the registry shows a different checksum or fails', :aggregate_failures do
+      allow(response).to receive(:code).and_return('404', '503')
+      expect { destination.verify_visible!(release, package: package) }.to raise_error(/HTTP 503/)
+      expect(Kernel).to have_received(:sleep).once
+      allow(response).to receive_messages(code: '200', body: JSON.generate('sha' => '0' * 64))
+      expect { destination.verify_visible!(release, package: package) }.to raise_error(/checksum differs/)
+    end
+  end
+
+  it 'rejects verification bounds outside the allowed ranges', :aggregate_failures do
+    [{ verification_attempts: 0 }, { verification_attempts: 61 }, { verification_attempts: '6' }, { verification_delay: -1 }, { verification_delay: 61 }, { verification_delay: 1.5 }].each do |bounds|
+      expect { described_class.new(**bounds) }.to raise_error(ArgumentError, /must be an integer from/)
+    end
+    expect(described_class.new(verification_attempts: 1, verification_delay: 0)).to have_attributes(verification_attempts: 1, verification_delay: 0)
+  end
+
   it 'rejects unexpected responses rather than treating them as missing versions' do
     package.build!(release)
     allow(Open3).to receive(:capture3).and_raise('Unexpected uploader')

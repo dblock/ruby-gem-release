@@ -87,6 +87,11 @@ module RubyGemRelease
         @package.respond_to?(:artifacts) ? @package.artifacts(release) : [@package.artifact(release)]
       end
 
+      # Checks last, after the Git push and hosting, that the registry shows the published gems.
+      def verify_registry(ctx)
+        @destination.verify_visible!(ctx.release, package: @package) if @destination.respond_to?(:verify_visible!)
+      end
+
       # Custom hosting receives assets only when they are configured.
       def hosting_options
         @assets ? { assets: @assets } : {}
