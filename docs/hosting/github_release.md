@@ -31,6 +31,10 @@ Reruns are safe. For an existing release, `publish!` checks metadata and assets,
 
 `assets:` takes a configured [`Assets`](../assets.md) object, and attaches its verified retained files and inventory next to the package archives. Asset names must differ from the archive names. On an existing release, a hosted asset with the same SHA-256 is reused and a missing one is uploaded without `--clobber`. A hosted asset with the same name and different content raises instead of being replaced, unlike the gem archives above. The workflows pass `assets:` only when assets are configured.
 
+## Removing Old Prereleases
+
+`prune_prereleases!(channel:, keep:, current:)` deletes the GitHub prereleases of a [prerelease channel](../workflow/ruby_gem.md#keeping-channel-builds), and their tags, beyond the newest `keep`. It ranks builds by version, then by number. It never deletes the `current` tag or the highest build of a version that has no stable release. It only deletes releases marked as prereleases, including drafts, whose tags match the channel exactly, and channel tags without a release. It deletes the release first, then the tag, which is the order [immutable releases](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/immutable-releases) need. A release or tag that is already gone is skipped, and any other failure, such as a tag ruleset, raises. It returns the tags whose release or tag it deleted. `Workflow::RubyGem` calls it after publishing a build of a channel with `keep:`.
+
 ## Artifacts
 
 Without `package:`, `artifacts:` takes existing file paths and defaults to none. Spaces are fine; line breaks and `#` raise, because `gh` reads `#` as an asset label.

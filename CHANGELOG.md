@@ -13,6 +13,7 @@
 - [#113](https://github.com/dblock/ruby-gem-release/pull/113): Attest build provenance for the gems, release assets, and inventory before publication with `attestations: build-provenance`, which needs `attestations: write` - [@dblock](https://github.com/dblock).
 - [#114](https://github.com/dblock/ruby-gem-release/pull/114): Release RubyGems prereleases such as `1.2.0.rc1` with the standard and reviewed workflows, marked as GitHub prereleases - [@dblock](https://github.com/dblock).
 - [#115](https://github.com/dblock/ruby-gem-release/pull/115): Release a prerelease from each passing build to a channel, such as `next`, declared with `channels:` and selected by the `version` input - [@dblock](https://github.com/dblock).
+- [#116](https://github.com/dblock/ruby-gem-release/pull/116): Keep only the newest GitHub Releases of a prerelease channel with `Channel.new(keep:)` - [@dblock](https://github.com/dblock).
 - Your contribution here.
 
 ## 0.10.0 (2026/12/16)
