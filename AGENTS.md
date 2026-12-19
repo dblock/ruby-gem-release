@@ -9,7 +9,7 @@ Do not break these:
 - The reusable workflow lives in `.github/workflows/`, the gem API and Rake tasks in `lib/` and `tasks/`, and specs in `spec/`. The root `action.yml` exposes the same tasks as a composite action.
 - Support Ruby 3.3 and newer. Use only public RubyGems, Rake, GitHub Actions, and Trusted Publishing interfaces.
 - Keep orchestration reusable; calling repositories configure their own preparation and version bump commands.
-- Every release action and callback follows the [rerun rules](RELEASING.md#verify-and-recover). Do not add recovery flags, artifact discovery, state restoration, or a completion journal.
+- Every release action and callback follows the [rerun rules](RELEASING.md#verify-and-recover). Do not add recovery flags, state restoration, or a completion journal. Never discover artifacts of other runs or the workflow's own `release-gem-*` recovery artifacts; [downloads](docs/download.md) fetch only the artifacts a project names, from the current run.
 - Keep semantic releases opt-in. Versions come from reachable release tags, not development versions. Record one immutable decision, keep it when recording the next version, and never reanalyze during preparation or publication.
 - Keep the manual workflow defaults and publication guards unchanged.
 - Keep the reusable workflow and composite action consistent. Pin every external action and reusable workflow to a full commit SHA with a trailing version comment, never a tag or branch.

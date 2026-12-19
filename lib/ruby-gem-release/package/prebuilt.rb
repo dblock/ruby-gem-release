@@ -23,7 +23,7 @@ module RubyGemRelease
 
       def initialize(path:, sha256:, name:, version:, platform: 'ruby', audit: nil)
         raise ArgumentError, 'sha256 must be a lowercase SHA256 digest' unless sha256.is_a?(String) && /\A[0-9a-f]{64}\z/.match?(sha256)
-        raise ArgumentError, 'path must name an existing archive' unless path.is_a?(String) && !path.empty? && File.file?(path)
+        raise ArgumentError, 'path must name an archive' unless path.is_a?(String) && !path.empty?
 
         @path = File.expand_path(path)
         @sha256 = sha256
@@ -33,8 +33,10 @@ module RubyGemRelease
         @audit = audit
       end
 
+      # The archive may be downloaded during the release, so it must exist only once it is used.
       def artifact(release)
         raise 'Package version does not match release' unless @version == release.version
+        raise "Prebuilt archive is missing: #{@path}" unless File.file?(@path)
 
         verify_checksum!
 
@@ -55,6 +57,8 @@ module RubyGemRelease
       end
 
       def built?(release)
+        return false unless File.file?(@path)
+
         artifact(release)
         true
       end

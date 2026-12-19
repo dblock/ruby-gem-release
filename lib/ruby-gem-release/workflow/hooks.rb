@@ -3,7 +3,7 @@
 module RubyGemRelease
   module Workflow
     class Hooks
-      STAGES = %i[capture resolve_version validate prepare_release authenticate checkpoint commit_release build_package build_assets tag_release
+      STAGES = %i[capture resolve_version validate prepare_release authenticate checkpoint commit_release download_files build_package build_assets tag_release
                   publish_registry push_release publish_hosted_release prepare_next commit_next push_next success failure].freeze
 
       def initialize

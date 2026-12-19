@@ -50,6 +50,16 @@ RSpec.describe RubyGemRelease::Workflow::ReviewedRubyGem do
     expect(objects.fetch(:hosting)).to have_received(:publish!).with(anything, package: objects.fetch(:package), assets: assets)
   end
 
+  it 'downloads on the reviewed commit before building the package' do
+    events = []
+    download = instance_double(RubyGemRelease::Downloads)
+    allow(download).to receive(:fetch!) { events << :download }
+    allow(objects.fetch(:package)).to receive(:build!) { events << :build }
+    described_class.new(branches: ['7-2-stable'], provider: RubyGemRelease::ExecutionProvider.new(environment: values), download: download, **objects).install_tasks
+    Rake::Task['release:workflow:checkpoint'].invoke
+    expect(events).to eq(%i[download build])
+  end
+
   it 'rejects invalid notes before building or publishing any package' do
     allow(objects.fetch(:notes)).to receive(:read).and_return(' ')
     workflow.install_tasks
