@@ -3,6 +3,18 @@ name: Release Gem
 on:
   workflow_call:
     inputs:
+      runs-on:
+        description: GitHub-hosted runner label for the release job.
+        type: string
+        default: ubuntu-latest
+      container:
+        description: Optional container image for the release job, such as an image pinned by digest.
+        type: string
+        default: ''
+      system-setup:
+        description: Optional trusted command run with sh before checkout, without the token or runner credentials, to install system packages.
+        type: string
+        default: ''
       version:
         description: Optional release version overriding the checked-in version in the standard workflow.
         type: string
@@ -80,7 +92,8 @@ concurrency:
 jobs:
   preflight:
     if: ${{ inputs.dry-run }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runs-on }}
+    container: ${{ inputs.container }}
     environment: release
     env:
       INPUT_VERSION: ${{ inputs.version }}
@@ -92,6 +105,28 @@ jobs:
       RUBYGEMS_OWNER_ID: ${{ inputs.rubygems-owner }}
       TZ: ${{ inputs.timezone }}
     steps:
+      - name: Require GitHub-Hosted Runner
+        if: ${{ runner.environment != 'github-hosted' }}
+        shell: sh
+        run: |
+          echo '::error::The release job runs only on GitHub-hosted runners; set runs-on to a GitHub-hosted runner label.'
+          exit 1
+      - name: Keep Container Search Path
+        if: ${{ inputs.container != '' }}
+        shell: sh
+        # GitHub replaces PATH in a container once a step adds to it, starting from the image's
+        # PATH. An image without one would then lose its system directories.
+        run: echo "$PATH" >> "$GITHUB_PATH"
+      - name: Set Up System
+        id: set_up_system
+        if: ${{ inputs.system-setup != '' }}
+        shell: sh
+        env:
+          RELEASE_SYSTEM_SETUP: ${{ inputs.system-setup }}
+        # The command gets no ACTIONS_* runner credentials, such as the OIDC request token.
+        run: |
+          for name in $(env | sed -n 's/^\(ACTIONS_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$name"; done
+          exec sh -euc "$RELEASE_SYSTEM_SETUP"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         id: checkout
         with:
@@ -114,7 +149,8 @@ jobs:
         run: bundle exec rake release:workflow:preflight
   release:
     if: ${{ !inputs.dry-run }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runs-on }}
+    container: ${{ inputs.container }}
     environment: release
     env:
       INPUT_VERSION: ${{ inputs.version }}
@@ -126,6 +162,28 @@ jobs:
       RUBYGEMS_OWNER_ID: ${{ inputs.rubygems-owner }}
       TZ: ${{ inputs.timezone }}
     steps:
+      - name: Require GitHub-Hosted Runner
+        if: ${{ runner.environment != 'github-hosted' }}
+        shell: sh
+        run: |
+          echo '::error::The release job runs only on GitHub-hosted runners; set runs-on to a GitHub-hosted runner label.'
+          exit 1
+      - name: Keep Container Search Path
+        if: ${{ inputs.container != '' }}
+        shell: sh
+        # GitHub replaces PATH in a container once a step adds to it, starting from the image's
+        # PATH. An image without one would then lose its system directories.
+        run: echo "$PATH" >> "$GITHUB_PATH"
+      - name: Set Up System
+        id: set_up_system
+        if: ${{ inputs.system-setup != '' }}
+        shell: sh
+        env:
+          RELEASE_SYSTEM_SETUP: ${{ inputs.system-setup }}
+        # The command gets no ACTIONS_* runner credentials, such as the OIDC request token.
+        run: |
+          for name in $(env | sed -n 's/^\(ACTIONS_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$name"; done
+          exec sh -euc "$RELEASE_SYSTEM_SETUP"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         id: checkout
         with:
