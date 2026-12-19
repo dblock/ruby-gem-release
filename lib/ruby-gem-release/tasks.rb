@@ -114,7 +114,7 @@ module RubyGemRelease
       task(:preflight) do
         with_failure_capture('release:workflow:preflight') do
           branch = @workflow.release_branch if @workflow.respond_to?(:release_branch)
-          Workflow::Preflight.new(destination: @destination, provider: @provider, branch: branch).check!
+          Workflow::Preflight.new(destination: @destination, provider: @provider, branch: branch, publish: publication).check!
         end
       end
     end
@@ -177,6 +177,23 @@ module RubyGemRelease
       end
     end
 
+    # Where the run publishes; a prerelease channel lists its own places.
+    def publication
+      @workflow.respond_to?(:publication) ? @workflow.publication : %i[hosting destination]
+    end
+
+    def registry_publication?
+      publication.include?(:destination)
+    end
+
+    # A channel run prepares the version capture computed; the channel is checked first, so an undeclared one names the declared ones.
+    def check_channel_version!(selected)
+      return unless selected.empty? && Version::Channel.name?(@provider.fetch('INPUT_VERSION', ''))
+
+      channel = workflow_environment.channel
+      raise ArgumentError, "version #{channel} names a prerelease channel, but capture computed no RELEASE_CHANNEL_VERSION"
+    end
+
     def workflow_environment
       @workflow.respond_to?(:environment) ? @workflow.environment : Workflow::Environment.new(provider: @provider)
     end
@@ -188,7 +205,7 @@ module RubyGemRelease
           next unless @publish
 
           ctx = context('release:publish')
-          lifecycle(:authenticate, ctx) { @destination.authenticate!(provider: @provider) } unless @workflow&.published?(ctx.release)
+          lifecycle(:authenticate, ctx) { @destination.authenticate!(provider: @provider) } if registry_publication? && !@workflow&.published?(ctx.release)
           @publish.call(ctx)
         end
       end
@@ -275,7 +292,9 @@ module RubyGemRelease
 
         raise ArgumentError, 'semantic analysis selected no release'
       end
-      selected = @provider.fetch('INPUT_VERSION', '')
+      selected = Workflow::Environment.selected_version(@provider)
+      check_channel_version!(selected)
+
       selected.empty? ? gemspec_version : selected
     end
 

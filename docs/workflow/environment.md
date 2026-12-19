@@ -4,7 +4,7 @@
 
 ## Configure
 
-`configure!` exports the composite action's inputs, including `TZ`, to `GITHUB_ENV` on Actions. It checks the timezone, checks that `INPUT_ATTESTATIONS` names only known attestation kinds, and rejects line breaks in all values before writing any. The reusable workflow sets these values in its job environment instead.
+`configure!` exports the composite action's inputs, including `TZ`, to `GITHUB_ENV` on Actions. It checks the timezone, checks that `INPUT_ATTESTATIONS` names only known attestation kinds, checks any channel name in `INPUT_VERSION`, and rejects line breaks in all values before writing any. The reusable workflow sets these values in its job environment instead.
 
 ## Capture
 
@@ -22,10 +22,13 @@ It exports:
 - `SOURCE_COMMIT`: the checkout commit before preparation, not the commit that is later tagged.
 - `SOURCE_DATE_EPOCH`: the committer time of `SOURCE_COMMIT` in Unix seconds, unless you set it. It sets package timestamps.
 - `RELEASE_STATE_FILE`: a new private state file when the provider has a directory; otherwise empty, and state stays in memory. See [Execution Context](../execution_context.md#state).
+- `RELEASE_CHANNEL_VERSION`: the gem version of a [prerelease channel](ruby_gem.md#prerelease-channels) run, such as `0.2.0.pre.next.14`, or empty for a real release.
+
+When `INPUT_VERSION` names a channel, `Environment.new(channels:)` must list it; without `channels:`, the workflow named by `unsupported:` rejects it. Capture then computes the channel version from the stable package version and the channel's tags, after fetching them.
 
 ## Resolve
 
-`resolve!(package:, destination:)` runs after preparation and before tests. It reads the prepared version and fails if it differs from `INPUT_VERSION` or the saved semantic decision. It then stages the prepared files, saves a snapshot of the Git index, and exports `RELEASE_VERSION` and `RELEASE_AUTH_MODE`. Direct calls default to the selected Ruby gem and RubyGems.
+`resolve!(package:, destination:)` runs after preparation and before tests. It reads the prepared version and fails if it differs from `INPUT_VERSION`, `RELEASE_CHANNEL_VERSION`, or the saved semantic decision. It then stages the prepared files, saves a snapshot of the Git index, and exports `RELEASE_VERSION` and `RELEASE_AUTH_MODE`. Direct calls default to the selected Ruby gem and RubyGems.
 
 Later changes to the working tree or index are rejected, never staged. An existing publication does not fail resolution; publishing tasks check checksums and Git refs. Standard preparation applies an explicit `version` with `set!`; custom callbacks must apply it themselves.
 

@@ -7,7 +7,7 @@ branding:
 
 inputs:
   version:
-    description: Optional release version overriding the checked-in version in the standard workflow.
+    description: Optional release version overriding the checked-in version in the standard workflow, or a declared prerelease channel such as next.
     default: ''
   gemspec:
     description: Optional gemspec path; defaults to the only root gemspec.
@@ -40,7 +40,7 @@ inputs:
     description: Command validating release preconditions; must exit nonzero on failure.
     default: bundle exec rake release:validate
   prepare:
-    description: Command to prepare release files; INPUT_VERSION is the selected release version.
+    description: Command to prepare release files; INPUT_VERSION is the selected release version, or for a prerelease channel, RELEASE_CHANNEL_VERSION is.
     default: bundle exec rake release:prepare
   test:
     description: Command to test the prepared release.
@@ -64,10 +64,19 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Check Channel Source
+      # A channel build from workflow_run runs only for a push to this repository, never for fork or pull request code.
+      if: ${{ inputs.version >= 'a' && github.event_name == 'workflow_run' && (github.event.workflow_run.event != 'push' || github.event.workflow_run.head_repository.full_name != github.repository) }}
+      shell: sh
+      run: |
+        echo '::error::A prerelease channel builds only a push to this repository; this workflow_run came from another event or repository.'
+        exit 1
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       id: checkout
       with:
         fetch-depth: 0
+        # A channel prerelease started by workflow_run builds the commit that CI tested.
+        ref: ${{ inputs.version >= 'a' && github.event.workflow_run.head_sha || '' }}
     - name: Select Gemfile
       id: select_gemfile
       if: ${{ inputs.gemfile != '' }}

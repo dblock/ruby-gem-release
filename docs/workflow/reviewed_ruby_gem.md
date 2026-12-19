@@ -39,7 +39,7 @@ A valid signature does not prove review. Put merged-PR, maintainer, backport, or
 
 `release:prepare` only verifies the source, and `release:bump` does nothing. The workflow accepts no `version:` or `changelog:` and shares only hooks and task installation with `Workflow::RubyGem`. Build hooks must leave the checkout clean. A verified Git bundle is kept for inspection.
 
-A signed prerelease tag, such as `v1.2.0.rc1`, publishes a [prerelease](ruby_gem.md#prereleases) when the package version matches it. RubyGems publishes it as a prerelease, and the default hosting marks the GitHub Release as a prerelease and not latest. Nothing is bumped, as for any reviewed release.
+A signed prerelease tag, such as `v1.2.0.rc1`, publishes a [prerelease](ruby_gem.md#prereleases) when the package version matches it. RubyGems publishes it as a prerelease, and the default hosting marks the GitHub Release as a prerelease and not latest. Nothing is bumped, as for any reviewed release. [Prerelease channels](ruby_gem.md#workflows-with-channels) need a new tag for each build, so the reviewed workflow rejects a `version` input that names a channel.
 
 `notes:` optionally takes a [read-only notes reader](../changelog/notes.md). Invalid or empty notes fail validation, before anything is published.
 

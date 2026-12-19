@@ -69,6 +69,110 @@ A prerelease runs the same steps as any release:
 
 To release the final version, set the version to `1.2.0`, for example with the `version` input. The changelog replaces the Next heading with it as usual. The next development version after it follows `next_version:` again. [GitHub generated release notes](../changelog/github_release_notes.md) start at the highest stable tag below the version. So the notes of `1.2.0.rc2` repeat those of `1.2.0.rc1`, and the final notes cover every prerelease.
 
+## Prerelease Channels
+
+Optional `channels:` declares prerelease channels, such as `next`, that publish a prerelease from each passing CI run of the default branch. They use the same release workflow as a real release. The `version` input selects the release: empty releases the version file, a version such as `1.2.0` releases that version, and a declared channel name such as `next` releases a build to that channel.
+
+```ruby
+RubyGemRelease::Workflow::RubyGem.new(
+  version: RubyGemRelease::Version::RubyConstant.new(path: 'lib/example/version.rb', constant: 'VERSION'),
+  changelog: RubyGemRelease::Changelog::KeepAChangelog.new,
+  channels: { next: RubyGemRelease::Channel.new }
+).install_tasks
+```
+
+Each key is a channel name, a Symbol or String, and each value is a `RubyGemRelease::Channel`. `Channel.new` takes `publish:`, the list of places each build goes: `:hosting`, the GitHub Release, and `:destination`, the registry. It defaults to `[:hosting]`, which needs hosting, so with `hosting: nil` a channel must use `publish: [:destination]`. See [Publishing Channel Gems](#publishing-channel-gems).
+
+A channel name uses lowercase letters, digits, and hyphens, and starts with a letter, so it never looks like a version. The hyphens become dots in the gem version, so each part between them must be nonempty, and a number must not have leading zeros. `major`, `minor`, and `patch` are reserved. A version input that starts with a letter but names no declared channel fails at capture and lists the declared channels.
+
+### Channel Version and Tag
+
+A channel release is the next stable version with the channel and a build number, `<version>-<channel>.<n>`. The version is the one in the version file, which is what the next real release would be. It must be stable, so a version such as `1.2.0.rc1` fails at capture. It must not be released yet: when its stable tag exists, the run fails until the next development iteration starts. The number is one more than the highest tag of the channel for that version, starting at 1, so gaps don't matter. Other channels, manual prereleases, and stable tags don't count.
+
+The Git tag and the GitHub Release keep Semantic Versioning syntax. The gem uses RubyGems syntax: `.pre.` replaces the hyphen before the channel, and every hyphen in the channel name becomes a dot.
+
+| Git Tag and GitHub Release | Gem Version            |
+| ---                        | ---                    |
+| `v0.2.0-next.14`           | `0.2.0.pre.next.14`    |
+| `v0.2.0-next-gen.3`        | `0.2.0.pre.next.gen.3` |
+
+RubyGems sorts `0.2.0.pre.next.14` below `0.2.0`, so the real release still supersedes every channel build. During a channel run, `INPUT_VERSION` holds the channel name, and `RELEASE_CHANNEL_VERSION` and later `RELEASE_VERSION` hold the gem version. A custom `prepare` command should use `RELEASE_CHANNEL_VERSION`.
+
+### What a Channel Release Does
+
+A channel run takes the same steps as a real release, with these differences:
+
+- Preparation sets the version file and `version_references` to the channel version, in the working tree only. It never edits the changelog or `release_references`. Default validation does not ask for pending changelog notes.
+- The checkpoint detaches the checkout and commits that change on a release commit whose parent is the CI commit, so no local branch moves. It builds the gem and any assets, and tags the release commit. Publication pushes only the tag, never a branch. There is no next development iteration, so nothing is committed back.
+- The default branch may move on during the run. The release fails only if the CI commit is no longer on it.
+- Tags never move. If another run pushed the same tag first, the push fails and names the tag; start a new run. If the stable version was released during the run, the tag is not pushed. A [concurrency group](#channel-caller-workflow) keeps runs from colliding.
+- A run for a commit that already has a tag of the channel for the version reuses that tag's number. So a rerun reconciles the same prerelease like any [rerun](../../RELEASING.md#verify-and-recover), reusing matching assets and never replacing different ones. A run for an older commit that the newest build already includes fails instead of taking a higher number.
+- The release notes come from a changelog that generates them, such as [`GitHubReleaseNotes`](../changelog/github_release_notes.md). Otherwise they list the subjects of the first-parent commits since the highest stable release tag, up to 250. The annotated tag keeps them, as it does generated notes.
+- The default hosting creates a GitHub Release marked as a prerelease and never as latest. It attaches the same gem, [assets](../assets.md), and inventory as a real release, after any [downloads](../download.md) and [attestation](../actions/release.md#build-provenance).
+- By default, the gem goes only to the GitHub Release. [Preflight](../tasks.md#workflow-credentials) checks push access to the tag and its rulesets, not the branch, and skips Trusted Publishing. On a rerun whose tag is already pushed, it reports the tag instead.
+
+A channel run follows `branches:` like a real release, so it may also run from a listed maintenance branch, building that branch's next version. Old channel releases are kept.
+
+### Publishing Channel Gems
+
+`Channel.new(publish: %i[hosting destination])` also pushes each channel gem to RubyGems as a prerelease version. `gem install` and version requirements skip prerelease versions unless asked for with `--pre` or the exact version, so a channel gem never becomes the default. It authenticates with Trusted Publishing like a real release, and preflight checks it. `publish: [:destination]` publishes only to RubyGems, without a GitHub Release.
+
+### Using Prerelease Builds
+
+With `:destination` in `publish:`, users install the newest prerelease from RubyGems with `gem install example --pre`. In a Gemfile, a prerelease requirement allows prereleases from that version on, as well as later stable releases. An exact version pins one build:
+
+```ruby
+gem 'example', '>= 0.2.0.pre.next' # or '0.2.0.pre.next.14' for one build
+```
+
+Without it, the builds are only on GitHub. `releases/latest` skips prereleases, so find the newest build of the channel with `gh`, then download and install its gem:
+
+```sh
+tag=$(gh release list --repo owner/example --json tagName --jq '[.[].tagName | select(test("-next\\.[0-9]+$"))][0]')
+gh release download "$tag" --repo owner/example --pattern '*.gem'
+gem install ./example-*.gem
+```
+
+RubyGems versions are permanent: yanking only hides a version. So publishing every build to RubyGems adds a version for each passing commit, and nothing removes them.
+
+### Channel Caller Workflow
+
+Start the channel from a separate workflow that runs after CI passes on a push to the default branch. This `.github/workflows/next.yml` runs after the `Test` workflow:
+
+```yaml
+name: Next
+
+on:
+  workflow_run:
+    workflows: [Test]
+    types: [completed]
+    branches: [main]
+
+concurrency:
+  group: next-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  next:
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' }}
+    permissions:
+      contents: write
+      actions: read
+    uses: dblock/ruby-gem-release/.github/workflows/release.yml@v0.11.0
+    with:
+      ruby-version: '3.4'
+      version: next
+```
+
+- The reusable workflow checks out `github.event.workflow_run.head_sha` when the version names a channel, so it builds the commit that CI tested, not a later one. The composite action does the same. Both fail a channel run started by `workflow_run` unless that run was a push to this repository, so fork and pull request code never runs with release credentials. The workflow files treat a version that sorts at or after `a` as a channel, and Ruby then checks the name.
+- `contents: write` pushes the tag and creates the GitHub Release, and `actions: read` verifies the [recovery artifact](../actions/release.md#recovery-artifacts). Add `id-token: write` when the channel publishes to `:destination`, and `id-token: write` and `attestations: write` with `attestations: build-provenance`.
+- The concurrency group runs one build at a time. GitHub keeps only the newest waiting run in a group, so a burst of pushes releases the latest commit. The reusable workflow also queues channel runs in their own group, apart from real releases, so a waiting real release is never replaced by a channel run.
+- The job runs in the `release` environment, so its protection rules apply to every build. Allow the default branch there. Required reviewers would have to approve each build.
+
+### Workflows with Channels
+
+Only `Workflow::RubyGem` supports channels, through either the reusable workflow or the composite action. The [reviewed workflow](reviewed_ruby_gem.md) publishes a tag you signed, and never creates tags or commits, so it rejects a channel version. [`Workflow::SemanticRubyGem`](semantic_ruby_gem.md) rejects `channels:` and a channel version, because its versions come from analyzing commits since the last stable tag.
+
 ## Changelog
 
 The required `changelog:` object implements `release!(release)` and `prepare_next!(release)`. Choose [`KeepAChangelog`](../changelog/keep_a_changelog.md) or [`Intridea`](../changelog/intridea.md). Set `changelog: nil` to skip changelog updates; the version is still incremented.

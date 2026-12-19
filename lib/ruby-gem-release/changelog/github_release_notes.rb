@@ -4,6 +4,7 @@ require_relative '../github_api'
 require 'open3'
 require 'rubygems/version'
 require_relative '../version/ruby_constant'
+require_relative '../version/channel'
 
 module RubyGemRelease
   module Changelog
@@ -26,12 +27,12 @@ module RubyGemRelease
       # Calls the generate-notes API once, bounded by the source commit and the last reachable stable release tag.
       def generate_notes(release, source_commit:)
         previous = @history.tag(head: source_commit, below: release.version)
-        parameters = { 'tag_name' => "v#{release.version}", 'target_commitish' => source_commit }
+        parameters = { 'tag_name' => Version::Channel.tag(release.version), 'target_commitish' => source_commit }
         parameters['previous_tag_name'] = previous if previous
         response = @api.post('releases/generate-notes', parameters)
         notes = response['body'] if response.is_a?(Hash)
         raise ArgumentError, 'GitHub release notes response has no body' unless notes.is_a?(String)
-        raise ArgumentError, "GitHub generated empty release notes for v#{release.version}" unless meaningful?(notes)
+        raise ArgumentError, "GitHub generated empty release notes for #{Version::Channel.tag(release.version)}" unless meaningful?(notes)
 
         notes
       end

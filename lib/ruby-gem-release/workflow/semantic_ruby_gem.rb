@@ -9,14 +9,19 @@ module RubyGemRelease
     class SemanticRubyGem < RubyGem
       attr_reader :semantic_release
 
-      def initialize(semantic_release: SemanticRelease.new, changelog: Changelog::Generated.new, bump: false, branches: nil, **)
+      def initialize(semantic_release: SemanticRelease.new, changelog: Changelog::Generated.new, bump: false, branches: nil, **options)
         raise ArgumentError, 'bump must be true or false' unless [true, false].include?(bump)
         raise ArgumentError, 'semantic releases run only from the default branch and do not accept branches' unless branches.nil?
         raise ArgumentError, 'semantic releases generate their own notes and do not accept a release notes generator' if changelog.respond_to?(:generate_notes)
+        raise ArgumentError, 'semantic releases do not support prerelease channels; use Workflow::RubyGem' if options.key?(:channels)
 
         @semantic_release = semantic_release
         @bump = bump
-        super(changelog: changelog, **)
+        super(changelog: changelog, **options)
+      end
+
+      def environment
+        Environment.new(provider: @provider, unsupported: 'Workflow::SemanticRubyGem')
       end
 
       private

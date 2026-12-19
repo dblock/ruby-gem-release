@@ -4,6 +4,7 @@ require 'open3'
 require 'tempfile'
 require_relative 'github_release/existing'
 require_relative '../version/components'
+require_relative '../version/channel'
 
 module RubyGemRelease
   module Hosting
@@ -66,7 +67,7 @@ module RubyGemRelease
       def upload(release, paths, clobber:)
         return if paths.empty?
 
-        command = ['gh', 'release', 'upload', "v#{release.version}"]
+        command = ['gh', 'release', 'upload', Version::Channel.tag(release.version)]
         command << '--clobber' if clobber
         command.push('--repo', @repository) if @repository
         _output, error, status = Open3.capture3(*command, *paths)
@@ -99,7 +100,7 @@ module RubyGemRelease
       end
 
       def edit_release(release)
-        tag = "v#{release.version}"
+        tag = Version::Channel.tag(release.version)
         arguments = ['gh', 'release', 'edit', tag, '--title', tag, '--draft=false', "--prerelease=#{prerelease?(release)}"]
         arguments.push("--latest=#{latest(release)}") unless latest(release).nil?
         arguments.push('--repo', @repository) if @repository
@@ -108,7 +109,7 @@ module RubyGemRelease
       end
 
       def command(release)
-        tag = "v#{release.version}"
+        tag = Version::Channel.tag(release.version)
         arguments = ['gh', 'release', 'create', tag]
         arguments.push('--repo', @repository) if @repository
         arguments.push('--verify-tag', '--title', tag)

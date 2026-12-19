@@ -57,6 +57,7 @@ Inputs, defaults, callbacks, and environment variables match the [workflow refer
 - `gemfile` defaults to empty, which keeps any `BUNDLE_GEMFILE` your job already sets. A value is exported for all later steps before Ruby setup.
 - Inputs are exported through `GITHUB_ENV`, so they stay set for later steps in your job. `release:workflow:configure` rejects line breaks before exporting anything.
 - `timezone` exports `TZ`, which also affects your later steps. See [Timezone](release.md#timezone).
+- A `version` that names a [prerelease channel](../workflow/ruby_gem.md#prerelease-channels), such as `next`, releases a channel build. The action checks out `github.event.workflow_run.head_sha` for it, so a `workflow_run` caller builds the commit that CI tested. It fails unless that `workflow_run` was a push to this repository. Your job owns the concurrency group.
 - `failure` only sees failures inside the action, not in your own steps. See [Success and Failure Callbacks](release.md#success-and-failure-callbacks).
 
 Dispatching the sample workflow starts a real release once environment protection rules pass. Command overrides run with release credentials and must be trusted. For `validate` and `version`, see [Release Validation](release.md#release-validation) and [Release Version](release.md#release-version).

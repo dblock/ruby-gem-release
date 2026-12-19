@@ -12,29 +12,44 @@ module RubyGemRelease
       TAG_BLOCKERS = %w[creation required_signatures].freeze
       BYPASS = %w[always exempt].freeze
 
-      def initialize(branch:, tag: nil, api: GitHubAPI.new, remote: 'origin')
+      PUSHES = %i[branch tag].freeze
+
+      # push: :branch checks the branch and any tag; push: :tag, as for a prerelease channel run, checks only the tag.
+      def initialize(branch:, tag: nil, api: GitHubAPI.new, remote: 'origin', push: :branch)
         raise ArgumentError, 'a default branch is required to check GitHub permissions' if branch.to_s.empty?
+        raise ArgumentError, 'push must be :branch or :tag' unless PUSHES.include?(push)
+        raise ArgumentError, 'a tag is required to check tag-only permissions' if push == :tag && tag.to_s.empty?
 
         @branch = branch
         @tag = tag
+        @tag_only = push == :tag
         @api = api
         @remote = remote
       end
 
       def check!
+        return ["Tag #{@tag} is already pushed; a rerun reuses it"] if @tag_only && pushed_tag?
+
         check_push!
-        failures = blocked_branch_rules + blocked_tag_rules
+        failures = (@tag_only ? [] : blocked_branch_rules) + blocked_tag_rules
         raise "GitHub rules would reject the release push: #{failures.join('; ')}" unless failures.empty?
+        return ["Verified GitHub push access to tag #{@tag}"] if @tag_only
 
         ["Verified GitHub push access to #{@branch}#{" and tag #{@tag}" if @tag}", *warnings]
       end
 
       private
 
+      # A rerun of a channel build finds its tag already pushed, and pushes nothing new.
+      def pushed_tag?
+        !SourceControl::Git.command('ls-remote', '--tags', @remote, "refs/tags/#{@tag}").strip.empty?
+      end
+
       def check_push!
-        SourceControl::Git.command('push', '--dry-run', '--porcelain', @remote, "HEAD:refs/heads/#{@branch}")
+        target = @tag_only ? "tag #{@tag}" : @branch
+        SourceControl::Git.command('push', '--dry-run', '--porcelain', @remote, @tag_only ? "HEAD:refs/tags/#{@tag}" : "HEAD:refs/heads/#{@branch}")
       rescue RuntimeError => e
-        raise "GitHub token cannot push to #{@branch}; grant contents: write. #{e.message}"
+        raise "GitHub token cannot push to #{target}; grant contents: write. #{e.message}"
       end
 
       def blocked_branch_rules
