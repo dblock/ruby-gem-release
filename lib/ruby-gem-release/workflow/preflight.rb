@@ -4,13 +4,19 @@ require_relative '../execution_provider'
 require_relative '../execution_provider/github'
 require_relative 'ruby_gems_credentials'
 require_relative 'github_permissions'
+require_relative 'environment'
+require_relative '../version/channel'
 
 module RubyGemRelease
   module Workflow
     # Checks release prerequisites without editing files, pushing, or publishing.
     class Preflight
-      def initialize(destination:, provider: ExecutionProvider.current, output: $stdout, github: nil, branch: nil)
+      # publish: lists where the run publishes, :hosting and :destination; without :destination, Trusted Publishing is not checked.
+      def initialize(destination:, provider: ExecutionProvider.current, output: $stdout, github: nil, branch: nil, publish: %i[hosting destination])
         @branch = branch
+        raise ArgumentError, 'publish must be a list of :hosting and :destination' unless publish.is_a?(Array) && (publish - %i[hosting destination]).empty?
+
+        @registry = publish.include?(:destination)
         @destination = destination
         @provider = provider
         @output = output
@@ -27,17 +33,22 @@ module RubyGemRelease
       def github_permissions
         return 'Skipped GitHub permissions: not running on GitHub Actions' unless @github || @provider.is_a?(ExecutionProvider::GitHub)
 
-        (@github || GitHubPermissions.new(branch: @branch || @provider.fetch('DEFAULT_BRANCH', ''), tag: release_tag,
+        (@github || GitHubPermissions.new(branch: @branch || @provider.fetch('DEFAULT_BRANCH', ''), tag: release_tag, push: channel ? :tag : :branch,
                                           api: GitHubAPI.new(repository: @provider.fetch('GITHUB_REPOSITORY', nil)))).check!
       end
 
       def release_tag
-        version = [@provider.fetch('INPUT_VERSION', ''), @provider.fetch('GEMSPEC_VERSION', '')].find { |value| !value.empty? }
-        "v#{version}" if version
+        version = [Environment.selected_version(@provider), @provider.fetch('GEMSPEC_VERSION', '')].find { |value| !value.empty? }
+        Version::Channel.tag(version, name: channel) if version
+      end
+
+      def channel
+        Version::Channel.current(@provider)
       end
 
       def trusted_publishing
         return 'Skipped RubyGems Trusted Publishing: the destination does not use RubyGems authentication' unless @destination.authentication == 'rubygems'
+        return "Skipped RubyGems Trusted Publishing: the #{channel} prerelease is published only to GitHub" unless @registry
 
         summary = RubyGemsCredentials.new(owner: @provider.fetch('RUBYGEMS_OWNER_ID', ''), provider: @provider).check!
         details = summary.except('scopes').map { |name, value| "#{name} #{value}" }

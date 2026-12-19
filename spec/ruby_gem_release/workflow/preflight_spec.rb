@@ -34,6 +34,15 @@ RSpec.describe RubyGemRelease::Workflow::Preflight do
     expect(output.string).to eq('')
   end
 
+  it 'skips RubyGems Trusted Publishing when a channel prerelease is published only to GitHub' do
+    allow(RubyGemRelease::Workflow::RubyGemsCredentials).to receive(:new)
+    channel = RubyGemRelease::ExecutionProvider.new(environment: { 'INPUT_VERSION' => 'next' })
+    expect { described_class.new(destination: RubyGemRelease::Destination::RubyGems.new, publish: true) }.to raise_error(ArgumentError, 'publish must be a list of :hosting and :destination')
+    described_class.new(destination: RubyGemRelease::Destination::RubyGems.new, provider: channel, output: output, publish: %i[hosting]).check!
+    expect(output.string.lines.first).to eq("Skipped RubyGems Trusted Publishing: the next prerelease is published only to GitHub\n")
+    expect(RubyGemRelease::Workflow::RubyGemsCredentials).not_to have_received(:new)
+  end
+
   context 'with GitHub Actions' do
     let(:environment) { { 'GITHUB_ACTIONS' => 'true', 'DEFAULT_BRANCH' => 'main', 'GITHUB_REPOSITORY' => 'owner/example', 'GEMSPEC_VERSION' => '1.2.3', 'INPUT_VERSION' => '' } }
     let(:provider) { RubyGemRelease::ExecutionProvider::GitHub.new(environment: environment) }
@@ -43,8 +52,14 @@ RSpec.describe RubyGemRelease::Workflow::Preflight do
 
     it 'checks the default branch and the captured release tag' do
       described_class.new(destination: RubyGemRelease::Destination.new, provider: provider, output: output).check!
-      expect(RubyGemRelease::Workflow::GitHubPermissions).to have_received(:new).with(branch: 'main', tag: 'v1.2.3', api: an_instance_of(RubyGemRelease::GitHubAPI))
+      expect(RubyGemRelease::Workflow::GitHubPermissions).to have_received(:new).with(branch: 'main', tag: 'v1.2.3', push: :branch, api: an_instance_of(RubyGemRelease::GitHubAPI))
       expect(output.string.lines.last).to eq("Verified GitHub push access to main and tag v1.2.3\n")
+    end
+
+    it 'checks only the push of the computed channel tag for a prerelease channel run' do
+      environment.merge!('INPUT_VERSION' => 'next', 'RELEASE_CHANNEL_VERSION' => '1.2.3.pre.next.4')
+      described_class.new(destination: RubyGemRelease::Destination.new, provider: provider, output: output).check!
+      expect(RubyGemRelease::Workflow::GitHubPermissions).to have_received(:new).with(hash_including(branch: 'main', tag: 'v1.2.3-next.4', push: :tag))
     end
 
     it 'checks the release branch in place of the default branch when one is given' do

@@ -20,6 +20,8 @@ RSpec.describe RubyGemRelease::SourceControl::Git do
   around do |example|
     original = ENV.to_h
     ENV.delete('SOURCE_COMMIT')
+    # Background maintenance and automatic garbage collection in any repository here can race the temporary directory cleanup.
+    ENV.update('GIT_CONFIG_COUNT' => '2', 'GIT_CONFIG_KEY_0' => 'maintenance.auto', 'GIT_CONFIG_VALUE_0' => 'false', 'GIT_CONFIG_KEY_1' => 'gc.auto', 'GIT_CONFIG_VALUE_1' => '0')
     command('init', '--bare', '--quiet', '-b', 'master', remote)
     command('init', '--quiet', '-b', 'master', checkout)
     Dir.chdir(checkout) { example.run }
@@ -151,6 +153,95 @@ RSpec.describe RubyGemRelease::SourceControl::Git do
     git.push!
     expect(command('--git-dir', remote, 'rev-parse', 'v1.2.3')).to eq(released)
     expect(Open3).not_to have_received(:capture3).with('git', 'push', any_args)
+  end
+
+  context 'with a prerelease channel' do
+    def channel_release
+      release.with_version('1.2.3.pre.next.1')
+    end
+
+    before { ENV.update('INPUT_VERSION' => 'next', 'SOURCE_COMMIT' => initial) }
+
+    it 'tags in SemVer form and pushes only the tag, never the branch, even after the branch moved on', :aggregate_failures do
+      advance_remote
+      allow(Open3).to receive(:capture3).and_call_original
+      prepare_tag(channel_release)
+      released = git.head
+      git.push!(channel_release)
+      expect(Open3).to have_received(:capture3).with('git', 'push', 'origin', 'refs/tags/v1.2.3-next.1')
+      expect(Open3).not_to have_received(:capture3).with('git', 'push', any_args, including('HEAD:refs/heads/master'))
+      expect(command('--git-dir', remote, 'rev-parse', 'v1.2.3-next.1^{commit}')).to eq(released)
+      expect(command('--git-dir', remote, 'log', '--format=%s', '-1', 'master')).to eq('Concurrent')
+      expect(git.parents(released)).to eq([initial])
+      expect(git.tag_commits('v1.2.3-next.*')).to eq('v1.2.3-next.1' => released)
+    end
+
+    it 'commits the build-only change detached, leaving the checked-out branch where it was', :aggregate_failures do
+      prepare_tag(channel_release)
+      expect(command('rev-parse', 'master')).to eq(initial)
+      _output, _error, status = Open3.capture3('git', 'symbolic-ref', '-q', 'HEAD')
+      expect(status.exitstatus).to eq(1)
+      expect(git.parents(git.head)).to eq([initial])
+    end
+
+    it 'does not push again on a rerun and reuses the tagged release commit for the same tree', :aggregate_failures do
+      prepare_tag(channel_release)
+      released = git.head
+      git.push!(channel_release)
+      command('switch', '--detach', initial)
+      git.stage_changes! { File.write('version', 'release files') }
+      git.commit!(channel_release)
+      git.tag!(channel_release)
+      allow(Open3).to receive(:capture3).and_call_original
+      git.push!(channel_release)
+      expect(git.head).to eq(released)
+      expect(Open3).not_to have_received(:capture3).with('git', 'push', any_args)
+    end
+
+    it 'finds whether a build includes a commit, and refuses to push a version that is not of the channel', :aggregate_failures do
+      prepare_tag(channel_release)
+      expect([git.contains?(git.head, initial), git.contains?(initial, git.head)]).to eq([true, false])
+      expect { git.push!(release) }.to raise_error(ArgumentError, 'version 1.2.3 is not a next prerelease version')
+    end
+
+    it 'does not push the prerelease tag when the stable version was released meanwhile', :aggregate_failures do
+      prepare_tag(channel_release)
+      command('push', '--quiet', 'origin', "#{initial}:refs/tags/v1.2.3")
+      expect { git.push!(channel_release) }.to raise_error('Version 1.2.3 was released meanwhile as v1.2.3, so the v1.2.3-next.1 prerelease is stale and was not published')
+      expect(command('ls-remote', '--tags', 'origin', 'v1.2.3-next.1')).to eq('')
+    end
+
+    it 'fails clearly when another run pushed the same tag first, leaving it unchanged', :aggregate_failures do
+      prepare_tag(channel_release)
+      other = File.join(directory, 'other')
+      command('clone', '--quiet', remote, other)
+      Dir.chdir(other) do
+        command('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', 'commit', '--quiet', '--allow-empty', '-m', 'Other build')
+        command('tag', 'v1.2.3-next.1')
+        command('push', '--quiet', 'origin', 'v1.2.3-next.1')
+      end
+      taken = command('--git-dir', remote, 'rev-parse', 'v1.2.3-next.1')
+      expect { git.push!(channel_release) }.to raise_error(/Prerelease tag v1.2.3-next.1 already exists at another commit; another run took this number, so start a new run/)
+      expect(command('--git-dir', remote, 'rev-parse', 'v1.2.3-next.1')).to eq(taken)
+    end
+
+    it 'explains a rejected tag push' do
+      prepare_tag(channel_release)
+      allow(Open3).to receive(:capture3).and_call_original
+      allow(Open3).to receive(:capture3).with('git', 'push', 'origin', 'refs/tags/v1.2.3-next.1').and_return(['', '! [rejected] (already exists)', instance_double(Process::Status, success?: false)])
+      expect { git.push!(channel_release) }.to raise_error(/Pushing prerelease tag v1.2.3-next.1 was rejected; if another run created it meanwhile, start a new run. .*already exists/)
+    end
+
+    it 'fails when the source commit is no longer on the branch' do
+      prepare_tag(channel_release)
+      other = File.join(directory, 'other')
+      command('clone', '--quiet', remote, other)
+      Dir.chdir(other) do
+        command('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', 'commit', '--quiet', '--amend', '--allow-empty', '-m', 'Rewritten')
+        command('push', '--quiet', '--force', 'origin', 'master')
+      end
+      expect { git.push!(channel_release) }.to raise_error('The source commit is no longer on master; start a new prerelease')
+    end
   end
 
   context 'with release notes for the tag' do

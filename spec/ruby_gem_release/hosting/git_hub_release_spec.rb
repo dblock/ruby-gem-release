@@ -138,6 +138,16 @@ RSpec.describe RubyGemRelease::Hosting::GitHubRelease do
                                                    '--prerelease', '--latest=false', '--generate-notes').exactly(3).times
   end
 
+  it 'names a channel prerelease by its SemVer tag and never makes it the latest release', :aggregate_failures do
+    ENV['INPUT_VERSION'] = 'next'
+    described_class.new(repository: 'example/gem', latest: true).publish!(release.with_version('1.3.0.pre.next.2'))
+    expect(Open3).to have_received(:capture3).with('gh', 'api', '--include', 'repos/example/gem/releases/tags/v1.3.0-next.2')
+    expect(Open3).to have_received(:capture3).with('gh', 'release', 'create', 'v1.3.0-next.2', '--repo', 'example/gem', '--verify-tag', '--title', 'v1.3.0-next.2',
+                                                   '--prerelease', '--latest=false', '--generate-notes')
+  ensure
+    ENV.delete('INPUT_VERSION')
+  end
+
   context 'with an existing release' do
     let(:metadata) do
       {

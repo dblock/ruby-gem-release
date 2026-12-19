@@ -79,7 +79,7 @@ Each callback needs a block and can be registered only once. An exception fails 
 
 ## Publish
 
-`tasks.publish` registers publication, which runs before `bump`. The default command runs `bundle exec rake release:publish`. It authenticates through the destination unless the exact package is already published, and reports authentication errors as publication failures. Without a callback, nothing is authenticated or published.
+`tasks.publish` registers publication, which runs before `bump`. The default command runs `bundle exec rake release:publish`. It authenticates through the destination unless the exact package is already published, or a [prerelease channel](workflow/ruby_gem.md#prerelease-channels) run does not publish to the registry, and reports authentication errors as publication failures. Without a callback, nothing is authenticated or published.
 
 The [Detailed Usage example](usage.md#custom-callbacks) commits, builds, tags, publishes to RubyGems, pushes commit and tag together, and creates a GitHub Release. To skip only the GitHub Release, leave out `github.publish!`.
 
@@ -88,7 +88,7 @@ The [Detailed Usage example](usage.md#custom-callbacks) commits, builds, tags, p
 `release:workflow:preflight` checks prerequisites without editing, pushing, or publishing:
 
 - With a RubyGems destination, it checks Trusted Publishing through [`Workflow::RubyGemsCredentials#check!`](workflow/ruby_gems_credentials.md#check), using optional `RUBYGEMS_OWNER_ID`. Other destinations skip this check.
-- On GitHub Actions, it checks that the token can push to `DEFAULT_BRANCH`, or to the [listed branch](workflow/ruby_gem.md#branches) the release runs from, and that no repository rule it cannot bypass would reject the release commit or the `vVERSION` tag. The version is `INPUT_VERSION` or the captured `GEMSPEC_VERSION`. Elsewhere this check is skipped.
+- On GitHub Actions, it checks that the token can push to `DEFAULT_BRANCH`, or to the [listed branch](workflow/ruby_gem.md#branches) the release runs from, and that no repository rule it cannot bypass would reject the release commit or the `vVERSION` tag. The version is `INPUT_VERSION` or the captured `GEMSPEC_VERSION`. A prerelease channel run checks only the push of its channel tag and the rules for that tag, and skips the Trusted Publishing check unless it publishes to RubyGems. On a rerun whose channel tag is already pushed, it reports the tag instead. Elsewhere this check is skipped.
 
 Both Actions interfaces run preflight after capture; [dry runs](actions/release.md#dry-run) of the reusable workflow run only preflight.
 

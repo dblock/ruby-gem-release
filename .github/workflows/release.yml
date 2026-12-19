@@ -16,7 +16,7 @@ on:
         type: string
         default: ''
       version:
-        description: Optional release version overriding the checked-in version in the standard workflow.
+        description: Optional release version overriding the checked-in version in the standard workflow, or a declared prerelease channel such as next.
         type: string
       gemspec:
         description: Optional gemspec path; defaults to the only root gemspec.
@@ -57,7 +57,7 @@ on:
         type: string
         default: bundle exec rake release:validate
       prepare:
-        description: Command to prepare release files; INPUT_VERSION is the selected release version.
+        description: Command to prepare release files; INPUT_VERSION is the selected release version, or for a prerelease channel, RELEASE_CHANNEL_VERSION is.
         type: string
         default: bundle exec rake release:prepare
       test:
@@ -90,7 +90,9 @@ on:
         default: false
 
 concurrency:
-  group: ruby-gem-release-${{ github.repository }}
+  # A version that starts with a letter names a channel; string comparison ignores case, and digits sort before letters.
+  # Channel prereleases queue apart, so a waiting real release is never replaced by one.
+  group: ruby-gem-release-${{ github.repository }}${{ inputs.version >= 'a' && format('-{0}', inputs.version) || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -132,10 +134,19 @@ jobs:
         run: |
           for name in $(env | sed -n 's/^\(ACTIONS_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$name"; done
           exec sh -euc "$RELEASE_SYSTEM_SETUP"
+      - name: Check Channel Source
+        # A channel build from workflow_run runs only for a push to this repository, never for fork or pull request code.
+        if: ${{ inputs.version >= 'a' && github.event_name == 'workflow_run' && (github.event.workflow_run.event != 'push' || github.event.workflow_run.head_repository.full_name != github.repository) }}
+        shell: sh
+        run: |
+          echo '::error::A prerelease channel builds only a push to this repository; this workflow_run came from another event or repository.'
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         id: checkout
         with:
           fetch-depth: 0
+          # A channel prerelease started by workflow_run builds the commit that CI tested.
+          ref: ${{ inputs.version >= 'a' && github.event.workflow_run.head_sha || '' }}
       - uses: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0
         id: setup_ruby
         with:
@@ -190,10 +201,19 @@ jobs:
         run: |
           for name in $(env | sed -n 's/^\(ACTIONS_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$name"; done
           exec sh -euc "$RELEASE_SYSTEM_SETUP"
+      - name: Check Channel Source
+        # A channel build from workflow_run runs only for a push to this repository, never for fork or pull request code.
+        if: ${{ inputs.version >= 'a' && github.event_name == 'workflow_run' && (github.event.workflow_run.event != 'push' || github.event.workflow_run.head_repository.full_name != github.repository) }}
+        shell: sh
+        run: |
+          echo '::error::A prerelease channel builds only a push to this repository; this workflow_run came from another event or repository.'
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         id: checkout
         with:
           fetch-depth: 0
+          # A channel prerelease started by workflow_run builds the commit that CI tested.
+          ref: ${{ inputs.version >= 'a' && github.event.workflow_run.head_sha || '' }}
       - uses: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0
         id: setup_ruby
         with:

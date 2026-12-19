@@ -1,0 +1,82 @@
+# frozen_string_literal: true
+
+require 'spec_helper'
+require 'ruby-gem-release/rspec'
+require 'rubygems/package'
+
+RSpec.describe 'Prerelease channel integration' do
+  include RubyGemRelease::RSpec
+
+  let(:changelog) { "# Changelog\n\n## [Unreleased]\n\n### Added\n\n- A feature.\n\n## [0.1.0] - 2026-01-01\n\n### Added\n\n- First release.\n" }
+
+  def write_project(project)
+    project.environment.update('RELEASE_TEST_LIB' => ENV.fetch('RELEASE_CONSUMER_LIB', File.expand_path('lib')))
+    project.write('Rakefile', File.read('spec/fixtures/prerelease_channel_consumer.rb'))
+    project.write('CHANGELOG.md', changelog)
+    project.write('lib/example/version.rb', "module Example\n  VERSION = '0.2.0'\nend\n")
+    project.write('example.gemspec', "require_relative 'lib/example/version'\nGem::Specification.new do |spec|\n  spec.name = 'example'\n  " \
+                                     "spec.version = Example::VERSION\n  spec.authors = ['Fixture']\n  spec.summary = 'Prerelease channel fixture'\n  " \
+                                     "spec.files = ['lib/example/version.rb']\nend\n")
+    project.commit!('Initial release')
+    project.git('tag', 'v0.1.0')
+    project.git('push', '--quiet', 'origin', 'v0.1.0')
+  end
+
+  # A new run starts from the tip of the branch, as on a new runner.
+  def build(project, message)
+    project.git('switch', '--quiet', 'master')
+    if message
+      project.write('lib/example.rb', "# #{message}\n")
+      project.commit!(message)
+    end
+    project.release!(version: 'next')
+    project.git('rev-parse', 'origin/master')
+  end
+
+  def remote(project, *arguments)
+    project.git('--git-dir', project.remote, *arguments)
+  end
+
+  it 'tags each build in SemVer form, hosts the RubyGems prerelease, and commits nothing back', :aggregate_failures do
+    with_release_project do |project|
+      write_project(project)
+      artifacts = project.environment.fetch('RELEASE_DATA_DIR')
+      source = build(project, 'Add a feature (#7)')
+
+      expect(remote(project, 'tag')).to eq("v0.1.0\nv0.2.0-next.1")
+      expect(remote(project, 'rev-parse', 'master')).to eq(source)
+      expect(project.git('rev-parse', 'master')).to eq(source)
+      expect(remote(project, 'rev-parse', 'v0.2.0-next.1^{commit}^')).to eq(source)
+      expect(project.remote_file('v0.2.0-next.1', 'lib/example/version.rb')).to include("VERSION = '0.2.0.pre.next.1'")
+      expect(project.remote_file('v0.2.0-next.1', 'CHANGELOG.md')).to eq(changelog.strip)
+      expect(project.remote_file('master', 'lib/example/version.rb')).to include("VERSION = '0.2.0'")
+      expect(remote(project, 'tag', '-l', '--format=%(contents)', 'v0.2.0-next.1'))
+        .to eq("Release 0.2.0.pre.next.1.\n\nChanges since v0.1.0:\n\n- Add a feature (#7)")
+      hosted = File.join(artifacts, 'hosting', '0.2.0.pre.next.1.gem')
+      expect(Gem::Package.new(hosted).spec.version.to_s).to eq('0.2.0.pre.next.1')
+      expect(Gem::Package.new(hosted).spec.version).to be_prerelease
+      expect(File).not_to exist(File.join(artifacts, 'registry'))
+
+      expect(build(project, 'Fix a bug (#8)')).not_to eq(source)
+      expect(remote(project, 'tag')).to eq("v0.1.0\nv0.2.0-next.1\nv0.2.0-next.2")
+      expect(project.remote_file('v0.2.0-next.2', 'lib/example/version.rb')).to include("VERSION = '0.2.0.pre.next.2'")
+
+      second = remote(project, 'rev-parse', 'v0.2.0-next.2^{commit}')
+      build(project, nil)
+      expect(remote(project, 'tag')).to eq("v0.1.0\nv0.2.0-next.1\nv0.2.0-next.2")
+      expect(remote(project, 'rev-parse', 'v0.2.0-next.2^{commit}')).to eq(second)
+      expect(Dir.children(File.join(artifacts, 'hosting')).grep(/\.gem\z/).sort).to eq(%w[0.2.0.pre.next.1.gem 0.2.0.pre.next.2.gem])
+    end
+  end
+
+  it 'publishes the RubyGems prerelease to a channel that lists the destination, and still pushes no branch', :aggregate_failures do
+    with_release_project do |project|
+      write_project(project)
+      project.environment['CONSUMER_PUBLISH'] = 'hosting destination'
+      source = build(project, 'Add a feature (#7)')
+      archive = File.join(project.environment.fetch('RELEASE_DATA_DIR'), 'registry', '0.2.0.pre.next.1.gem')
+      expect(Gem::Package.new(archive).spec.version.to_s).to eq('0.2.0.pre.next.1')
+      expect(remote(project, 'rev-parse', 'master')).to eq(source)
+    end
+  end
+end

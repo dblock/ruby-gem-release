@@ -42,6 +42,8 @@ Handles the Git side of a release: clean and current checks, staging, the releas
 
 `push!(release)` rechecks the remote branch, then pushes the release commit and tag in one atomic push. After `commit_next!`, it pushes only the next-version commit. It never force-pushes or moves tags.
 
+In a [prerelease channel](../workflow/ruby_gem.md#prerelease-channels) run, when `INPUT_VERSION` names the channel, a channel version such as `0.2.0.pre.next.14` gets the tag `v0.2.0-next.14`. Later fetches skip tags, so a tag that another run pushed does not replace the local one. `commit!` detaches the checkout first, so no local branch moves. `tag!` and `push!` require only that the source commit is still on the branch, which may have moved on. `push!` pushes only the tag, never the branch, and fails, naming the tag, when another run pushed it first. `tag_commits(pattern)` lists the tags matching a pattern with their commits, and `parents(commit)` lists the parents of a commit; capture uses them to number the build.
+
 Reruns are safe: matching remote refs are skipped and a branch that already contains the release is never rewound. `tag_commit(version)` and `next_iteration(release)` read back existing commits; no state or artifact is restored. Unrelated new commits still raise before publication.
 
 ## Errors

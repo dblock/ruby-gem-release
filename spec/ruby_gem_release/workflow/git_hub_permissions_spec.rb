@@ -52,6 +52,27 @@ RSpec.describe RubyGemRelease::Workflow::GitHubPermissions do
     expect { permissions.check! }.to raise_error('GitHub rules would reject the release push: tag v1.2.3: ruleset "Rules 1" requires creation')
   end
 
+  it 'checks only the tag of a prerelease channel run, which never pushes the branch', :aggregate_failures do
+    responses['rules/branches/main'] = [{ 'type' => 'pull_request', 'ruleset_id' => 1 }]
+    responses['branches/main'] = { 'protected' => true }
+    ruleset(1)
+    channel = described_class.new(branch: 'main', tag: 'v1.2.3-next.4', api: api, push: :tag)
+    expect(channel.check!).to eq(['Verified GitHub push access to tag v1.2.3-next.4'])
+    expect(RubyGemRelease::SourceControl::Git).to have_received(:command).with('push', '--dry-run', '--porcelain', 'origin', 'HEAD:refs/tags/v1.2.3-next.4')
+    expect(api).not_to have_received(:get).with('rules/branches/main')
+    allow(RubyGemRelease::SourceControl::Git).to receive(:command).with('push', any_args).and_raise(RuntimeError, 'Git command failed: Permission denied (403)')
+    expect { channel.check! }.to raise_error(/cannot push to tag v1.2.3-next.4; grant contents: write/)
+    expect { described_class.new(branch: 'main', api: api, push: :tag) }.to raise_error(ArgumentError, 'a tag is required to check tag-only permissions')
+    expect { described_class.new(branch: 'main', api: api, push: true) }.to raise_error(ArgumentError, 'push must be :branch or :tag')
+  end
+
+  it 'reports an already pushed channel tag on a rerun instead of probing a push that would be rejected', :aggregate_failures do
+    allow(RubyGemRelease::SourceControl::Git).to receive(:command).with('ls-remote', '--tags', 'origin', 'refs/tags/v1.2.3-next.4').and_return("#{'a' * 40}\trefs/tags/v1.2.3-next.4\n")
+    channel = described_class.new(branch: 'main', tag: 'v1.2.3-next.4', api: api, push: :tag)
+    expect(channel.check!).to eq(['Tag v1.2.3-next.4 is already pushed; a rerun reuses it'])
+    expect(RubyGemRelease::SourceControl::Git).not_to have_received(:command).with('push', any_args)
+  end
+
   it 'skips tag rules when the release tag is unknown' do
     expect(described_class.new(branch: 'main', api: api).check!).to eq(['Verified GitHub push access to main'])
     expect(api).not_to have_received(:get).with('rulesets?includes_parents=true&targets=tag')

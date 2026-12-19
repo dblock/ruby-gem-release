@@ -162,6 +162,20 @@ RSpec.describe 'Release interface contracts' do
       %w[preflight release].each { |job| expect(workflow.dig('jobs', job, 'env', 'INPUT_ATTESTATIONS')).to eq('${{ inputs.attestations }}') }
     end
 
+    it 'releases a channel named by the version in its own concurrency group, from the commit CI tested', :aggregate_failures do
+      expect(workflow.dig(true, 'workflow_call', 'inputs', 'version', 'description')).to include('declared prerelease channel such as next')
+      expect(workflow.dig(true, 'workflow_call', 'inputs').keys).not_to include('prerelease-channel')
+      expect(workflow.dig('concurrency', 'group')).to eq("ruby-gem-release-${{ github.repository }}${{ inputs.version >= 'a' && format('-{0}', inputs.version) || '' }}")
+      %w[preflight release].each do |job|
+        steps = workflow.dig('jobs', job, 'steps')
+        source = steps[steps.index { |step| step['id'] == 'checkout' } - 1]
+        expect(source).to include('name' => 'Check Channel Source')
+        expect(source.fetch('if')).to include("inputs.version >= 'a' && github.event_name == 'workflow_run'", "github.event.workflow_run.event != 'push' || github.event.workflow_run.head_repository.full_name != github.repository")
+        checkout = workflow.dig('jobs', job, 'steps').find { |step| step['id'] == 'checkout' }
+        expect(checkout.fetch('with')).to include('fetch-depth' => 0, 'ref' => "${{ inputs.version >= 'a' && github.event.workflow_run.head_sha || '' }}")
+      end
+    end
+
     it 'passes the configured timezone to the release job' do
       expect(workflow.dig('jobs', 'release', 'env', 'TZ')).to eq('${{ inputs.timezone }}')
     end
@@ -179,7 +193,7 @@ RSpec.describe 'Release interface contracts' do
       preflight = workflow.dig('jobs', 'preflight')
       expect(preflight).to include('if' => '${{ inputs.dry-run }}', 'environment' => 'release')
       expect(preflight.dig('env', 'RUBYGEMS_OWNER_ID')).to eq('${{ inputs.rubygems-owner }}')
-      tasks = preflight.fetch('steps').drop(3).map { |step| step['run'] }.compact
+      tasks = preflight.fetch('steps').drop(5).map { |step| step['run'] }.compact
       expect(tasks).to eq(['bundle exec rake release:workflow:capture', 'bundle exec rake release:workflow:preflight'])
       expect(preflight.fetch('env')).to eq(workflow.dig('jobs', 'release', 'env'))
       expect(preflight.fetch('steps').last).to eq(steps.find { |step| step['id'] == 'check_release_prerequisites' })
@@ -205,12 +219,13 @@ RSpec.describe 'Release interface contracts' do
 
       it 'refuses self-hosted runners, keeps the container search path, and sets up the system before checkout in both jobs', :aggregate_failures do
         %w[preflight release].each do |job|
-          first = workflow.dig('jobs', job, 'steps').first(4)
+          first = workflow.dig('jobs', job, 'steps').first(5)
           expect(first[0]).to include('if' => "${{ runner.environment != 'github-hosted' }}", 'shell' => 'sh')
           expect(first[0].fetch('run')).to include('exit 1')
           expect(first[1]).to include('if' => "${{ inputs.container != '' }}", 'shell' => 'sh', 'run' => 'echo "$PATH" >> "$GITHUB_PATH"')
           expect(first[2]).to eq(system_setup)
-          expect(first[3].fetch('uses')).to start_with('actions/checkout@')
+          expect(first[3]).to include('name' => 'Check Channel Source', 'shell' => 'sh')
+          expect(first[4].fetch('uses')).to start_with('actions/checkout@')
         end
         expect(system_setup).to include('if' => "${{ inputs.system-setup != '' }}", 'shell' => 'sh')
         expect(system_setup.fetch('env')).to eq('RELEASE_SYSTEM_SETUP' => '${{ inputs.system-setup }}')
@@ -250,6 +265,14 @@ RSpec.describe 'Release interface contracts' do
     it 'keeps build provenance attestation off by default and checks the input value', :aggregate_failures do
       expect(workflow.dig('inputs', 'attestations', 'default')).to eq('')
       expect(steps.find { |step| step['id'] == 'configure_release_inputs' }.dig('env', 'INPUT_ATTESTATIONS')).to eq('${{ inputs.attestations }}')
+    end
+
+    it 'checks out the commit CI tested for a channel named by the version', :aggregate_failures do
+      expect(workflow.fetch('inputs').keys).not_to include('prerelease-channel')
+      expect(steps.find { |step| step['id'] == 'checkout' }.dig('with', 'ref')).to eq("${{ inputs.version >= 'a' && github.event.workflow_run.head_sha || '' }}")
+      expect(steps.first).to include('name' => 'Check Channel Source')
+      expect(steps.first.fetch('if')).to include("github.event.workflow_run.event != 'push' || github.event.workflow_run.head_repository.full_name != github.repository")
+      expect(steps[1]['id']).to eq('checkout')
     end
 
     it 'passes the configured timezone to input configuration' do

@@ -67,7 +67,7 @@ See [GitHub's requirements](https://docs.github.com/en/actions/how-tos/create-an
 
 Check the RubyGems version, the tag commit, the GitHub Release and its gem and any [release assets](docs/assets.md), and the next development commit if enabled. Never overwrite a published version or move a release tag.
 
-To recover, rerun with the same source commit and inputs, including the release date. Every release step is idempotent: it finishes only what is missing. There are no recovery flags, artifact discovery, restored state, or completion journal, and a new run never picks up an older unfinished release. On a rerun:
+To recover, rerun with the same source commit and inputs, including the release date. Every release step is idempotent: it finishes only what is missing. There are no recovery flags, artifact discovery, restored state, or completion journal, and a new run never picks up an older unfinished release. A [prerelease channel](docs/workflow/ruby_gem.md#prerelease-channels) run is numbered from the existing tags, so a run for a source commit that already has a channel tag finishes that build. On a rerun:
 
 - **Build** produces the same gem. `SOURCE_DATE_EPOCH` defaults to the committer time of the source commit and sets the gemspec date and archive timestamps. You keep toolchains, gemspecs, generated files, and signing inputs stable.
 - **RubyGems** accepts an existing version only if its SHA256 matches. If the release warns that RubyGems doesn't show the version yet, wait and check it; don't publish again.

@@ -3,6 +3,7 @@
 require 'spec_helper'
 require 'ruby-gem-release/workflow/semantic_ruby_gem'
 require 'ruby-gem-release/workflow/ruby_gem'
+require 'ruby-gem-release/workflow/reviewed_ruby_gem'
 require 'ruby-gem-release/changelog'
 require 'ruby-gem-release/version/references'
 require 'ruby-gem-release/rspec'
@@ -724,12 +725,158 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
       allow(RubyGemRelease::Workflow::Preflight).to receive(:new).and_return(preflight)
       workflow.install_tasks
       Rake::Task['release:workflow:preflight'].invoke
-      expect(RubyGemRelease::Workflow::Preflight).to have_received(:new).with(destination: objects.fetch(:destination), provider: provider, branch: '1-2-stable')
+      expect(RubyGemRelease::Workflow::Preflight).to have_received(:new).with(destination: objects.fetch(:destination), provider: provider, branch: '1-2-stable', publish: %i[hosting destination])
       expect(preflight).to have_received(:check!)
     end
 
     it 'rejects invalid branches at construction' do
       expect { described_class.new(version: version, changelog: nil, branches: []) }.to raise_error(ArgumentError, /nonempty array/)
+    end
+  end
+
+  context 'with a prerelease channel' do
+    def git(*arguments)
+      output, error, status = Open3.capture3('git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', *arguments)
+      raise error unless status.success?
+
+      output.strip
+    end
+
+    def invoke(*phases)
+      phases.each do |phase|
+        Rake::Task["release:#{phase}"].reenable
+        Rake::Task["release:#{phase}"].invoke
+      end
+    end
+
+    def state
+      RubyGemRelease::Workflow::State.new(path: ENV.fetch('RELEASE_STATE_FILE'))
+    end
+
+    around do |example|
+      Dir.mktmpdir do |directory|
+        Dir.chdir(directory) do
+          git('init', '--quiet', '-b', 'master')
+          git('commit', '--quiet', '--allow-empty', '-m', 'Initial')
+          git('tag', 'v1.2.2')
+          git('commit', '--quiet', '--allow-empty', '-m', 'Prepare next development iteration, 1.2.3')
+          git('commit', '--quiet', '--allow-empty', '-m', 'Add a feature (#7)')
+          ENV.update('RELEASE_STATE_FILE' => RubyGemRelease::Workflow::State.create!(directory: directory), 'GEMSPEC_VERSION' => '1.2.3', 'RELEASE_VERSION' => '1.2.3.pre.next.4',
+                     'RELEASE_CHANNEL_VERSION' => '1.2.3.pre.next.4', 'INPUT_VERSION' => 'next', 'SOURCE_COMMIT' => git('rev-parse', 'HEAD'))
+          example.run
+        end
+      end
+    end
+
+    before { allow(objects.fetch(:git)).to receive_messages(tag_commit: nil, release_notes: nil, check_prerelease_tag!: :new) }
+
+    let(:notes) { "Changes since v1.2.2:\n\n- Add a feature (#7)\n- Prepare next development iteration, 1.2.3" }
+
+    it 'sets only the version, tags with commit notes, publishes only a GitHub prerelease, and commits nothing back', :aggregate_failures do
+      allow(objects.fetch(:changelog)).to receive(:notes)
+      install(channels: { next: RubyGemRelease::Channel.new })
+      expect { invoke('validate', 'prepare', 'publish', 'bump') }.to output(/The next prerelease commits nothing back, so there is no next development iteration/).to_stdout
+      expect(version).to have_received(:set!).with('1.2.3.pre.next.4')
+      expect(objects.fetch(:changelog)).not_to have_received(:pending?)
+      expect(events).to eq([%i[git commit!], %i[package build!], %i[git tag!], %i[git push!], %i[hosting publish!]])
+      expect(objects.fetch(:git)).to have_received(:tag!).with(have_attributes(version: '1.2.3.pre.next.4'), notes: notes)
+      expect(objects.fetch(:hosting)).to have_received(:publish!).with(have_attributes(version: '1.2.3.pre.next.4', notes: notes), package: objects.fetch(:package))
+      expect(state.snapshot).to eq(next_version: nil, analysis: nil, release_notes: notes)
+    end
+
+    it 'publishes the RubyGems prerelease too when the channel lists the destination', :aggregate_failures do
+      install(channels: { next: RubyGemRelease::Channel.new(publish: %i[hosting destination]) })
+      invoke('prepare', 'publish')
+      expect(events).to eq([%i[destination authenticate!], %i[git commit!], %i[package build!], %i[git tag!], %i[destination publish!], %i[git push!],
+                            %i[hosting publish!], %i[destination verify_visible!]])
+    end
+
+    it 'lists the commits from the first one without a stable tag, up to a limit', :aggregate_failures do
+      git('tag', '-d', 'v1.2.2')
+      stub_const("#{described_class}::CHANNEL_NOTES_LIMIT", 2)
+      install(channels: { next: RubyGemRelease::Channel.new })
+      invoke('prepare')
+      expect(state.release_notes).to eq("Changes:\n\n- Add a feature (#7)\n- Prepare next development iteration, 1.2.3\n- And earlier commits.")
+    end
+
+    it 'uses a changelog that generates notes', :aggregate_failures do
+      api = RubyGemRelease::RSpec::ReleaseNotesAPI.new(body: '* Generated', directory: Dir.pwd)
+      history = instance_double(RubyGemRelease::Changelog::GitHubReleaseNotes::PreviousRelease, tag: 'v1.2.2')
+      described_class.new(version: version, changelog: RubyGemRelease::Changelog::GitHubReleaseNotes.new(api: api, history: history), channels: { 'next' => RubyGemRelease::Channel.new }).install_tasks
+      invoke('prepare')
+      expect(api.requests.first.fetch('parameters')).to include('tag_name' => 'v1.2.3-next.4', 'previous_tag_name' => 'v1.2.2')
+      expect(state.release_notes).to eq('* Generated')
+    end
+
+    it 'runs a real release without a channel version, and rejects a channel the workflow does not declare', :aggregate_failures do
+      ENV.update('INPUT_VERSION' => '', 'RELEASE_CHANNEL_VERSION' => '', 'RELEASE_VERSION' => '1.2.3')
+      install(channels: { next: RubyGemRelease::Channel.new })
+      invoke('validate', 'prepare', 'publish', 'bump')
+      expect(objects.fetch(:changelog)).to have_received(:release!)
+      expect(objects.fetch(:git)).to have_received(:commit_next!)
+      Rake.application = Rake::Application.new
+      ENV['INPUT_VERSION'] = 'beta'
+      install(channels: { next: RubyGemRelease::Channel.new })
+      expect { invoke('prepare') }.to raise_error(ArgumentError, 'version beta names no declared prerelease channel; declared channels: next')
+    end
+
+    it 'skips RubyGems Trusted Publishing in preflight unless the prerelease is published there', :aggregate_failures do
+      allow(RubyGemRelease::Workflow::Preflight).to receive(:new).and_return(instance_double(RubyGemRelease::Workflow::Preflight, check!: nil))
+      install(channels: { next: RubyGemRelease::Channel.new })
+      invoke('workflow:preflight')
+      Rake.application = Rake::Application.new
+      install(channels: { next: RubyGemRelease::Channel.new(publish: %i[hosting destination]) })
+      invoke('workflow:preflight')
+      expect(RubyGemRelease::Workflow::Preflight).to have_received(:new).with(hash_including(publish: %i[hosting])).ordered
+      expect(RubyGemRelease::Workflow::Preflight).to have_received(:new).with(hash_including(publish: %i[hosting destination])).ordered
+    end
+
+    it 'publishes only to the registry when the channel lists only the destination', :aggregate_failures do
+      install(channels: { next: RubyGemRelease::Channel.new(publish: [:destination]) })
+      invoke('prepare', 'publish')
+      expect(objects.fetch(:git)).to have_received(:check_prerelease_tag!).with(have_attributes(version: '1.2.3.pre.next.4'))
+      expect(events).to eq([%i[destination authenticate!], %i[git commit!], %i[package build!], %i[git tag!], %i[destination publish!], %i[git push!],
+                            %i[destination verify_visible!]])
+    end
+
+    it 'publishes nothing when the channel tag check fails before publication' do
+      allow(objects.fetch(:git)).to receive(:check_prerelease_tag!).and_raise(RuntimeError, 'Version 1.2.3 was released meanwhile')
+      install(channels: { next: RubyGemRelease::Channel.new(publish: %i[hosting destination]) })
+      invoke('prepare')
+      expect { invoke('publish') }.to raise_error(RuntimeError, /released meanwhile/)
+      expect(events).not_to include(%i[destination publish!], %i[git push!], %i[hosting publish!])
+    end
+
+    it 'refuses to prepare a channel run without the channel version from capture' do
+      ENV['RELEASE_CHANNEL_VERSION'] = ''
+      install(channels: { next: RubyGemRelease::Channel.new })
+      expect { invoke('prepare') }.to raise_error(ArgumentError, 'version next names a prerelease channel, but capture computed no RELEASE_CHANNEL_VERSION')
+    end
+
+    it 'rejects invalid channels at construction', :aggregate_failures do
+      expect { described_class.new(version: version, changelog: nil, hosting: nil, channels: { next: RubyGemRelease::Channel.new }) }
+        .to raise_error(ArgumentError, 'channels next publish to :hosting, but hosting is nil; use publish: [:destination]')
+      expect(described_class.new(version: version, changelog: nil, hosting: nil, channels: { next: RubyGemRelease::Channel.new(publish: [:destination]) })).to be_a(described_class)
+      expect { described_class.new(version: version, changelog: nil, channels: { Next: RubyGemRelease::Channel.new }) }.to raise_error(ArgumentError, /invalid prerelease channel "Next"/)
+      expect { described_class.new(version: version, changelog: nil, channels: { minor: RubyGemRelease::Channel.new }) }.to raise_error(ArgumentError, /reserved version words/)
+      expect { described_class.new(version: version, changelog: nil, channels: { :next => RubyGemRelease::Channel.new, 'next' => RubyGemRelease::Channel.new }) }
+        .to raise_error(ArgumentError, 'channels must have unique names: next')
+      [{ next: nil }, { next: {} }, ['next']].each do |channels|
+        expect { described_class.new(version: version, changelog: nil, channels: channels) }
+          .to raise_error(ArgumentError, 'channels must map channel names to RubyGemRelease::Channel objects')
+      end
+      [[], [:github], %i[hosting hosting], 'hosting'].each do |publish|
+        expect { RubyGemRelease::Channel.new(publish: publish) }.to raise_error(ArgumentError, 'channel publish must be a nonempty list of :hosting and :destination')
+      end
+      expect { RubyGemRelease::Workflow::SemanticRubyGem.new(version: version, channels: { next: RubyGemRelease::Channel.new }) }
+        .to raise_error(ArgumentError, 'semantic releases do not support prerelease channels; use Workflow::RubyGem')
+    end
+
+    it 'rejects a channel in the semantic and reviewed workflows at capture', :aggregate_failures do
+      [RubyGemRelease::Workflow::SemanticRubyGem.new(version: version, hosting: nil),
+       RubyGemRelease::Workflow::ReviewedRubyGem.new(package: objects.fetch(:package), branches: ['master'], provider: RubyGemRelease::ExecutionProvider.new(environment: ENV.to_h.merge('SOURCE_REF' => 'refs/heads/master')))].each do |workflow|
+        expect { workflow.environment.capture! }.to raise_error(ArgumentError, /Workflow::(Semantic|Reviewed)RubyGem does not support prerelease channels, such as version next/)
+      end
     end
   end
 

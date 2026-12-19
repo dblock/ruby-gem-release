@@ -236,6 +236,80 @@ RSpec.describe RubyGemRelease::Workflow::Environment do
     end
   end
 
+  context 'with a prerelease channel' do
+    def capture(channels = %w[next], **)
+      described_class.new(channels: channels, **).capture!
+      File.readlines(environment_file, chomp: true).grep(/\ARELEASE_CHANNEL_VERSION=/).last.delete_prefix('RELEASE_CHANNEL_VERSION=')
+    end
+
+    def tags(commits)
+      allow(git).to receive(:tag_commits).with('v1.2.3-next.*').and_return(commits)
+    end
+
+    before do
+      ENV['INPUT_VERSION'] = 'next'
+      allow(git).to receive(:parents) { |commit| ["parent-of-#{commit}"] }
+      allow(git).to receive_messages(tag_commit: nil, contains?: false)
+    end
+
+    it 'starts at 1 without tags of the channel for the version', :aggregate_failures do
+      tags({})
+      expect(capture).to eq('1.2.3.pre.next.1')
+      expect(File.read(environment_file)).to include("GEMSPEC_VERSION=1.2.3\n")
+    end
+
+    it 'takes one more than the highest number, across gaps, ignoring other channels, prereleases, and stable tags' do
+      tags('v1.2.3-next.1' => 'a', 'v1.2.3-next.9' => 'b', 'v1.2.3-next.10' => 'c', 'v1.2.3-next.x' => 'd', 'v1.2.3-next.1.1' => 'e', 'v1.2.3-next.010' => 'f')
+      expect(capture).to eq('1.2.3.pre.next.11')
+    end
+
+    it 'reuses the number of a tag made from the source commit, so a rerun completes the same prerelease', :aggregate_failures do
+      tags('v1.2.3-next.4' => 'release-commit', 'v1.2.3-next.5' => 'later-commit')
+      allow(git).to receive(:parents).with('release-commit').and_return(['initial-commit'])
+      expect(capture).to eq('1.2.3.pre.next.4')
+      tags('v1.2.3-next.2' => 'initial-commit')
+      expect(capture).to eq('1.2.3.pre.next.2')
+    end
+
+    it 'refuses a new number for a source commit that the newest build already includes', :aggregate_failures do
+      tags('v1.2.3-next.1' => 'old-release', 'v1.2.3-next.2' => 'new-release')
+      allow(git).to receive(:parents).with('new-release').and_return(['newer-commit'])
+      allow(git).to receive(:contains?).with('newer-commit', git.head).and_return(true)
+      expect { capture }.to raise_error(ArgumentError, "build v1.2.3-next.2 already includes source commit #{git.head}; start a new run from a newer commit")
+      allow(git).to receive(:contains?).with('newer-commit', git.head).and_return(false)
+      expect(capture).to eq('1.2.3.pre.next.3')
+    end
+
+    it 'exports no channel version for a version or an empty version input', :aggregate_failures do
+      ['', '1.2.4'].each do |version|
+        ENV['INPUT_VERSION'] = version
+        expect(capture).to eq('')
+      end
+    end
+
+    it 'needs a declared channel, a supporting workflow, a stable version, and an unreleased version', :aggregate_failures do
+      tags({})
+      expect { capture([]) }.to raise_error(ArgumentError, /version next names no declared prerelease channel; declared channels: none/)
+      expect { capture(%w[beta]) }.to raise_error(ArgumentError, 'version next names no declared prerelease channel; declared channels: beta')
+      expect { capture(nil, unsupported: 'Workflow::SemanticRubyGem') }.to raise_error(ArgumentError, 'Workflow::SemanticRubyGem does not support prerelease channels, such as version next')
+      allow(git).to receive(:tag_commit).with('1.2.3').and_return('released-commit')
+      expect { capture }.to raise_error(ArgumentError, /version 1.2.3 is already released as v1.2.3; a channel builds the next version/)
+      File.write('version.rb', "VERSION = '1.3.0.rc1'\n")
+      expect { capture }.to raise_error(ArgumentError, /build on the next stable version, but the version is the prerelease 1.3.0.rc1; set a stable version such as 1.3.0/)
+      expect(File.read(environment_file)).to eq('')
+    end
+
+    it 'resolves the prepared channel version and rejects a different one', :aggregate_failures do
+      tags({})
+      capture
+      File.write('version.rb', "VERSION = '1.2.3.pre.next.1'\n")
+      described_class.new.resolve!
+      expect(File.read(environment_file)).to include("RELEASE_VERSION=1.2.3.pre.next.1\n")
+      File.write('version.rb', "VERSION = '1.2.3'\n")
+      expect { described_class.new.resolve! }.to raise_error(/Prepared version 1.2.3 does not match selected version 1.2.3.pre.next.1/)
+    end
+  end
+
   context 'when configuring composite action inputs' do
     before do
       ENV.update('INPUT_GEMSPEC_PATH' => 'fixture.gemspec', 'DEFAULT_BRANCH' => 'master',
@@ -269,6 +343,16 @@ RSpec.describe RubyGemRelease::Workflow::Environment do
         ENV['INPUT_ATTESTATIONS'] = value
         expect { described_class.new.configure! }.to raise_error(ArgumentError, /unknown attestation kinds: (true|sbom); use build-provenance/)
       end
+      expect(File.read(environment_file)).to eq('')
+    end
+
+    it 'checks a channel named by the version input before exporting inputs', :aggregate_failures do
+      ENV['INPUT_VERSION'] = 'next'
+      described_class.new.configure!
+      expect(File.read(environment_file)).to include("INPUT_VERSION=next\n")
+      File.write(environment_file, '')
+      ENV['INPUT_VERSION'] = 'Next'
+      expect { described_class.new.configure! }.to raise_error(ArgumentError, /invalid prerelease channel "Next"/)
       expect(File.read(environment_file)).to eq('')
     end
 

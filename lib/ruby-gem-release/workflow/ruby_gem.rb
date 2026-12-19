@@ -7,6 +7,9 @@ require_relative '../source_control/git'
 require_relative '../hosting/github_release'
 require_relative '../version/interface'
 require_relative '../version/reference_set'
+require_relative '../version/channel'
+require_relative '../channel'
+require_relative '../changelog/github_release_notes'
 require_relative 'release_branch'
 
 module RubyGemRelease
@@ -15,6 +18,7 @@ module RubyGemRelease
       include Lifecycle
 
       NEXT_VERSIONS = %i[major minor patch].freeze
+      CHANNEL_NOTES_LIMIT = 250
       DEFAULT_HOSTING = Object.new.freeze
       private_constant :DEFAULT_HOSTING
 
@@ -24,21 +28,31 @@ module RubyGemRelease
                      package: Package::RubyGem.new(gemspec: provider.fetch('GEMSPEC_PATH', provider.fetch('INPUT_GEMSPEC_PATH', '')) || '', directory: provider.directory),
                      destination: Destination::RubyGems.new,
                      git: nil, hosting: DEFAULT_HOSTING, branches: nil, assets: nil, download: nil,
-                     validate: nil, success: nil, failure: nil, next_version: :patch, version_references: nil, release_references: nil)
+                     validate: nil, success: nil, failure: nil, next_version: :patch, version_references: nil, release_references: nil,
+                     channels: {})
         configure_version!(version, next_version, version_references, release_references)
+        configure_channels!(channels)
         @changelog = changelog
         @package = package
         @destination = destination
         @provider = provider
         configure_branch!(branches, git, hosting)
+        check_channel_hosting!
         configure_files!(assets, download)
-        @validate = validate
-        @success = success
-        @failure = failure
+        configure_callbacks!(validate, success, failure)
       end
 
       def environment
-        Environment.new(provider: @provider, branches: @branches)
+        Environment.new(provider: @provider, branches: @branches, channels: @channels.keys)
+      end
+
+      # Where the run publishes: :hosting and :destination, or for a prerelease channel, what the channel lists.
+      def publication
+        channel.nil? ? %i[hosting destination] : @channels.fetch(channel).publish
+      end
+
+      def registry_publication?
+        publication.include?(:destination)
       end
 
       # The allowed non-default branch this run releases from, or nil on the default branch.
@@ -47,6 +61,40 @@ module RubyGemRelease
       end
 
       private
+
+      def configure_callbacks!(validate, success, failure)
+        @validate = validate
+        @success = success
+        @failure = failure
+      end
+
+      def configure_channels!(channels)
+        raise ArgumentError, 'channels must map channel names to RubyGemRelease::Channel objects' unless channels.is_a?(Hash) && channels.values.all?(Channel)
+
+        @channels = channel_names(channels.keys).zip(channels.values).to_h.freeze
+      end
+
+      def check_channel_hosting!
+        missing = @channels.select { |_, settings| settings.publish?(:hosting) }.keys
+        raise ArgumentError, "channels #{missing.join(', ')} publish to :hosting, but hosting is nil; use publish: [:destination]" if @hosting.nil? && !missing.empty?
+      end
+
+      def channel_names(keys)
+        names = keys.map { |name| Version::Channel.check!(name.to_s) }
+        duplicates = names.tally.select { |_, count| count > 1 }.keys
+        raise ArgumentError, "channels must have unique names: #{duplicates.join(', ')}" unless duplicates.empty?
+
+        names
+      end
+
+      # The prerelease channel this run releases to, or nil for any other release.
+      def channel
+        Version::Channel.requested(@provider, channels: @channels.keys)
+      end
+
+      def hosted_publication?
+        @hosting && publication.include?(:hosting)
+      end
 
       def configure_branch!(branches, git, hosting)
         @branches = branches
@@ -97,7 +145,7 @@ module RubyGemRelease
       def validate_release(ctx)
         return @validate.call(ctx) if @validate
 
-        return if @changelog.nil? || notes_generator? || @changelog.released?(ctx.release.version) || @changelog.pending?
+        return if @changelog.nil? || generated_notes? || @changelog.released?(ctx.release.version) || @changelog.pending?
 
         raise ArgumentError, 'Nothing to release: no pending changelog notes'
       end
@@ -107,14 +155,25 @@ module RubyGemRelease
         @changelog.respond_to?(:generate_notes)
       end
 
+      # A prerelease channel run never edits the changelog, so it always generates its notes.
+      def generated_notes?
+        notes_generator? || !channel.nil?
+      end
+
       def prepare_release(ctx)
         ctx = record_generated_notes(ctx)
         @git.stage_changes! do
           run_stage(:prepare_release, ctx) do
-            prepare_release_files(ctx.release)
-            update_release_references(@version.read) if @release_references
+            channel ? prepare_channel_files(ctx.release) : prepare_release_files(ctx.release)
+            update_release_references(@version.read) if @release_references && !channel
           end
         end
+      end
+
+      # The build-only version change of a channel release: the version and version references, never the changelog.
+      def prepare_channel_files(release)
+        @version.set!(release.version)
+        @version_references&.update!(release.version)
       end
 
       # Release references point at the latest release, so a prerelease updates only version references.
@@ -123,7 +182,7 @@ module RubyGemRelease
       end
 
       def prepare_release_files(release)
-        @version.set!(release.version) unless @provider.fetch('INPUT_VERSION', '').empty?
+        @version.set!(release.version) unless Environment.selected_version(@provider).empty?
         @changelog&.release!(release.with_version(@version.read))
       end
 
@@ -132,16 +191,16 @@ module RubyGemRelease
         download_files(ctx)
         run_stage(:build_package, ctx) { @package.build!(ctx.release) }
         build_assets(ctx)
-        run_stage(:tag_release, ctx) { notes_generator? ? @git.tag!(ctx.release, notes: ctx.release_notes) : @git.tag!(ctx.release) }
+        run_stage(:tag_release, ctx) { generated_notes? ? @git.tag!(ctx.release, notes: ctx.release_notes) : @git.tag!(ctx.release) }
       end
 
       # Generates notes once, before any edits; later steps reuse the recorded text, and a rerun after the
       # tag was pushed reads them from the tag's message instead of generating them again.
       def record_generated_notes(ctx)
         check_recorded_notes!(ctx)
-        return ctx if ctx.release_notes || !notes_generator?
+        return ctx if ctx.release_notes || !generated_notes?
 
-        notes = tagged_notes(ctx.release.version) || @changelog.generate_notes(ctx.release, source_commit: @provider.fetch('SOURCE_COMMIT'))
+        notes = tagged_notes(ctx.release.version) || generate_notes(ctx.release, source_commit: @provider.fetch('SOURCE_COMMIT'))
         ctx.record_release_notes!(SourceControl::Git.normalized_notes(notes))
         ctx.refresh
       end
@@ -149,17 +208,29 @@ module RubyGemRelease
       def tagged_notes(version)
         return unless @git.respond_to?(:release_notes) && @git.tag_commit(version)
 
-        @git.release_notes(version) || raise(ArgumentError, "Release tag v#{version} has no generated release notes in its message")
+        @git.release_notes(version) || raise(ArgumentError, "Release tag #{Version::Channel.tag(version)} has no generated release notes in its message")
+      end
+
+      # A channel run uses a changelog that generates notes, or else lists the commits since the last stable release tag.
+      def generate_notes(release, source_commit:)
+        return @changelog.generate_notes(release, source_commit: source_commit) if notes_generator?
+
+        previous = Changelog::GitHubReleaseNotes::PreviousRelease.new.tag(head: source_commit, below: release.version)
+        subjects = SourceControl::Git.command('log', '--first-parent', '--format=%s', "--max-count=#{CHANNEL_NOTES_LIMIT + 1}",
+                                              previous ? "#{previous}..#{source_commit}" : source_commit).lines(chomp: true)
+        lines = subjects.first(CHANNEL_NOTES_LIMIT).map { |subject| "- #{subject}" }
+        lines << '- And earlier commits.' if subjects.size > CHANNEL_NOTES_LIMIT
+        "#{previous ? "Changes since #{previous}:" : 'Changes:'}\n\n#{lines.join("\n")}"
       end
 
       def check_recorded_notes!(ctx)
-        raise ArgumentError, 'recorded release notes require a changelog that generates them' if ctx.release_notes && !notes_generator?
+        raise ArgumentError, 'recorded release notes require a changelog that generates them' if ctx.release_notes && !generated_notes?
       end
 
       # Publication never generates notes, so a state without them fails before anything is published.
       def check_generated_notes!(ctx)
         check_recorded_notes!(ctx)
-        raise ArgumentError, 'release state has no generated release notes; rerun preparation' if notes_generator? && ctx.release_notes.nil?
+        raise ArgumentError, 'release state has no generated release notes; rerun preparation' if generated_notes? && ctx.release_notes.nil?
       end
 
       def publish(ctx)
@@ -167,10 +238,16 @@ module RubyGemRelease
         hosted = hosted_release(ctx.release) if @hosting
         prepare_publication(ctx)
         check_attestation!(ctx)
-        run_stage(:publish_registry, ctx) { @destination.publish!(ctx.release, package: @package) }
+        publish_registry(ctx)
         run_stage(:push_release, ctx) { @git.push!(ctx.release) }
-        run_stage(:publish_hosted_release, ctx) { @hosting.publish!(hosted, package: @package, **hosting_options) } if @hosting
-        verify_registry(ctx)
+        run_stage(:publish_hosted_release, ctx) { @hosting.publish!(hosted, package: @package, **hosting_options) } if hosted_publication?
+        verify_registry(ctx) if registry_publication?
+      end
+
+      # A channel tag that is taken, or a stable version released meanwhile, stops the run before the registry gets the gem.
+      def publish_registry(ctx)
+        @git.check_prerelease_tag!(ctx.release) if channel
+        run_stage(:publish_registry, ctx) { @destination.publish!(ctx.release, package: @package) } if registry_publication?
       end
 
       # Reads changelog notes before any publication, so a missing section fails before the gem is pushed.
@@ -180,7 +257,10 @@ module RubyGemRelease
         release.with_notes(@changelog.notes(release.version))
       end
 
+      # A channel release commits nothing back, so there is no next development iteration.
       def prepare_next(ctx)
+        return puts("The #{channel} prerelease commits nothing back, so there is no next development iteration.") if channel
+
         next_ctx = stage_next!(ctx)
         run_stage(:commit_next, next_ctx) { @git.commit_next!(next_ctx.release) }
         run_stage(:push_next, next_ctx) { @git.push! }

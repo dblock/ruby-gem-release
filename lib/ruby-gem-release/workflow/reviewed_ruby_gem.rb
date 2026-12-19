@@ -28,7 +28,7 @@ module RubyGemRelease
       end
 
       def environment
-        Environment.new(provider: @provider, source: @git)
+        Environment.new(provider: @provider, source: @git, unsupported: 'Workflow::ReviewedRubyGem')
       end
 
       private
