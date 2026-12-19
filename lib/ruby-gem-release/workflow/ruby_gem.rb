@@ -77,6 +77,9 @@ module RubyGemRelease
       def check_channel_hosting!
         missing = @channels.select { |_, settings| settings.publish?(:hosting) }.keys
         raise ArgumentError, "channels #{missing.join(', ')} publish to :hosting, but hosting is nil; use publish: [:destination]" if @hosting.nil? && !missing.empty?
+
+        kept = @channels.select { |_, settings| settings.keep }.keys
+        raise ArgumentError, "channels #{kept.join(', ')} use keep:, but hosting does not implement prune_prereleases!" unless kept.empty? || @hosting.respond_to?(:prune_prereleases!)
       end
 
       def channel_names(keys)
@@ -242,6 +245,22 @@ module RubyGemRelease
         run_stage(:push_release, ctx) { @git.push!(ctx.release) }
         run_stage(:publish_hosted_release, ctx) { @hosting.publish!(hosted, package: @package, **hosting_options) } if hosted_publication?
         verify_registry(ctx) if registry_publication?
+        prune_channel(ctx)
+      end
+
+      # Removes the channel's old GitHub prereleases after this one is published; RubyGems versions stay.
+      def prune_channel(ctx)
+        keep = channel && @channels.fetch(channel).keep
+        return unless keep
+
+        removed = prune_prereleases(Version::Channel.tag(ctx.release.version), keep)
+        puts(removed.empty? ? "Removed no old #{channel} prereleases." : "Removed old #{channel} prereleases: #{removed.join(', ')}.")
+      end
+
+      def prune_prereleases(tag, keep)
+        @hosting.prune_prereleases!(channel: channel, keep: keep, current: tag)
+      rescue StandardError => e
+        raise "#{tag} is published, but removing old #{channel} prereleases failed; rerun to finish. #{e.message}"
       end
 
       # A channel tag that is taken, or a stable version released meanwhile, stops the run before the registry gets the gem.

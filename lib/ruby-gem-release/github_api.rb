@@ -29,6 +29,26 @@ module RubyGemRelease
       JSON.parse(body)
     end
 
+    # Returns every item of a list endpoint, following pages of 100.
+    def list(path)
+      (1..).each_with_object([]) do |page, items|
+        batch = get("#{path}#{path.include?('?') ? '&' : '?'}per_page=100&page=#{page}") || []
+        items.concat(batch)
+        break items if batch.size < 100
+      end
+    end
+
+    # Deletes a resource and returns :deleted, or :missing for one that is already gone: a 404, or a 422 for a reference
+    # that does not exist. Any other 422, such as a ruleset that protects a tag, raises.
+    def delete(path)
+      output, error, status = Open3.capture3('gh', 'api', '--include', '--method', 'DELETE', endpoint(path))
+      code = output.to_s[%r{\AHTTP/[\d.]+ (\d{3})}, 1]
+      return :missing if code == '404' || (code == '422' && "#{output}#{error}".include?('Reference does not exist'))
+      raise "GitHub API request failed (HTTP #{code || 'unknown'}): #{error.strip}" unless status.success? && code == '204'
+
+      :deleted
+    end
+
     # Returns the raw response body, following redirects; release assets need the octet-stream type.
     def download(path, accept: 'application/octet-stream')
       output, error, status = Open3.capture3('gh', 'api', endpoint(path), '--header', "Accept: #{accept}")

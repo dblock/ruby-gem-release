@@ -734,6 +734,13 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
     end
   end
 
+  it 'removes no prereleases on a real release, even with a channel that keeps a few' do
+    allow(objects.fetch(:hosting)).to receive(:prune_prereleases!)
+    install(channels: { next: RubyGemRelease::Channel.new(keep: 1) })
+    Rake::Task['release:publish'].invoke
+    expect(objects.fetch(:hosting)).not_to have_received(:prune_prereleases!)
+  end
+
   context 'with a prerelease channel' do
     def git(*arguments)
       output, error, status = Open3.capture3('git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', *arguments)
@@ -789,6 +796,29 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
       invoke('prepare', 'publish')
       expect(events).to eq([%i[destination authenticate!], %i[git commit!], %i[package build!], %i[git tag!], %i[destination publish!], %i[git push!],
                             %i[hosting publish!], %i[destination verify_visible!]])
+    end
+
+    it 'removes old GitHub prereleases of the channel after publishing, keeping the newest', :aggregate_failures do
+      allow(objects.fetch(:hosting)).to receive(:prune_prereleases!) do
+        events << %i[hosting prune_prereleases!]
+        %w[v1.2.3-next.1]
+      end
+      install(channels: { next: RubyGemRelease::Channel.new(keep: 3) })
+      invoke('prepare')
+      expect { invoke('publish') }.to output("Removed old next prereleases: v1.2.3-next.1.\n").to_stdout
+      expect(events.last(2)).to eq([%i[hosting publish!], %i[hosting prune_prereleases!]])
+      expect(objects.fetch(:hosting)).to have_received(:prune_prereleases!).with(channel: 'next', keep: 3, current: 'v1.2.3-next.4')
+      allow(objects.fetch(:hosting)).to receive(:prune_prereleases!).and_return([])
+      expect { invoke('publish') }.to output("Removed no old next prereleases.\n").to_stdout
+      allow(objects.fetch(:hosting)).to receive(:prune_prereleases!).and_raise(RuntimeError, 'GitHub API request failed (HTTP 422)')
+      expect { invoke('publish') }.to raise_error(RuntimeError, 'v1.2.3-next.4 is published, but removing old next prereleases failed; rerun to finish. GitHub API request failed (HTTP 422)')
+    end
+
+    it 'keeps every prerelease without keep:' do
+      allow(objects.fetch(:hosting)).to receive(:prune_prereleases!)
+      install(channels: { next: RubyGemRelease::Channel.new })
+      invoke('prepare', 'publish')
+      expect(objects.fetch(:hosting)).not_to have_received(:prune_prereleases!)
     end
 
     it 'lists the commits from the first one without a stable tag, up to a limit', :aggregate_failures do
@@ -865,6 +895,13 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
         expect { described_class.new(version: version, changelog: nil, channels: channels) }
           .to raise_error(ArgumentError, 'channels must map channel names to RubyGemRelease::Channel objects')
       end
+      [0, -1, 1.5, '3'].each do |keep|
+        expect { RubyGemRelease::Channel.new(keep: keep) }.to raise_error(ArgumentError, 'channel keep must be a positive Integer or nil')
+      end
+      expect { RubyGemRelease::Channel.new(publish: [:destination], keep: 3) }.to raise_error(ArgumentError, 'channel keep removes GitHub Releases, so publish must include :hosting')
+      expect(RubyGemRelease::Channel.new(keep: 3)).to have_attributes(keep: 3, publish: [:hosting])
+      expect { described_class.new(version: version, changelog: nil, hosting: Object.new, channels: { next: RubyGemRelease::Channel.new(keep: 3) }) }
+        .to raise_error(ArgumentError, 'channels next use keep:, but hosting does not implement prune_prereleases!')
       [[], [:github], %i[hosting hosting], 'hosting'].each do |publish|
         expect { RubyGemRelease::Channel.new(publish: publish) }.to raise_error(ArgumentError, 'channel publish must be a nonempty list of :hosting and :destination')
       end

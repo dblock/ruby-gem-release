@@ -148,6 +148,61 @@ RSpec.describe RubyGemRelease::Hosting::GitHubRelease do
     ENV.delete('INPUT_VERSION')
   end
 
+  context 'when removing old channel prereleases' do
+    def releases
+      [{ 'id' => 1, 'tag_name' => 'v0.2.0-next.9', 'prerelease' => true }, { 'id' => 2, 'tag_name' => 'v0.2.0-next.10', 'prerelease' => true },
+       { 'id' => 3, 'tag_name' => 'v0.3.0-next.1', 'prerelease' => true }, { 'id' => 4, 'tag_name' => 'v0.2.0-next.2', 'prerelease' => true },
+       { 'id' => 10, 'tag_name' => 'v0.3.0-next.2', 'prerelease' => true }, { 'id' => 11, 'tag_name' => 'v0.3.0-next.3', 'prerelease' => true },
+       { 'id' => 5, 'tag_name' => 'v0.1.0', 'prerelease' => false }, { 'id' => 6, 'tag_name' => 'v0.2.0-beta.1', 'prerelease' => true },
+       { 'id' => 7, 'tag_name' => 'v0.2.0-next.1', 'prerelease' => false }, { 'id' => 8, 'tag_name' => 'v0.2.0-next-gen.1', 'prerelease' => true },
+       { 'id' => 9, 'tag_name' => 'v0.2.0.rc1', 'prerelease' => true }]
+    end
+    let(:api) { instance_double(RubyGemRelease::GitHubAPI, list: releases, get: releases.map { |item| { 'ref' => "refs/tags/#{item['tag_name']}" } }) }
+
+    def deleted
+      @deleted ||= []
+    end
+
+    before do
+      allow(api).to receive(:delete) do |path|
+        deleted << path
+        :deleted
+      end
+    end
+
+    it 'removes releases and then tags beyond the newest kept, keeping the highest build of each version and the current one', :aggregate_failures do
+      expect(publisher.prune_prereleases!(channel: 'next', keep: 2, current: 'v0.3.0-next.3', api: api)).to eq(%w[v0.3.0-next.1 v0.2.0-next.9 v0.2.0-next.2])
+      expect(api).to have_received(:list).with('releases')
+      expect(api).to have_received(:get).with('git/matching-refs/tags/v')
+      expect(deleted).to eq(%w[releases/3 git/refs/tags/v0.3.0-next.1 releases/1 git/refs/tags/v0.2.0-next.9 releases/4 git/refs/tags/v0.2.0-next.2])
+      deleted.clear
+      expect(publisher.prune_prereleases!(channel: 'next', keep: 1, current: 'v0.3.0-next.2', api: api)).to eq(%w[v0.3.0-next.1 v0.2.0-next.9 v0.2.0-next.2])
+      expect(publisher.prune_prereleases!(channel: 'next', keep: 6, current: 'v0.3.0-next.3', api: api)).to eq([])
+    end
+
+    it 'removes the highest build of a version once that version is released, but never the release itself', :aggregate_failures do
+      allow(api).to receive(:list).and_return(releases + [{ 'id' => 12, 'tag_name' => 'v0.2.0', 'prerelease' => false }])
+      expect(publisher.prune_prereleases!(channel: 'next', keep: 2, current: 'v0.3.0-next.3', api: api)).to eq(%w[v0.3.0-next.1 v0.2.0-next.10 v0.2.0-next.9 v0.2.0-next.2])
+      expect(deleted).not_to include('releases/12', 'git/refs/tags/v0.2.0')
+    end
+
+    it 'reports only builds it removed, and on a rerun removes a channel tag left without its release', :aggregate_failures do
+      allow(api).to receive(:delete).with('git/refs/tags/v0.3.0-next.1').and_raise(RuntimeError, 'GitHub API request failed (HTTP 422)')
+      expect { publisher.prune_prereleases!(channel: 'next', keep: 2, current: 'v0.3.0-next.3', api: api) }.to raise_error(/HTTP 422/)
+      expect(deleted).to eq(%w[releases/3])
+      allow(api).to receive_messages(list: releases.reject { |item| item['id'] == 3 }, get: [{ 'ref' => 'refs/tags/v0.3.0-next.1' }, { 'ref' => 'refs/tags/v0.3.0-next.3' }, { 'ref' => 'refs/tags/v0.2.0-beta.1' }])
+      allow(api).to receive(:delete).and_return(:missing)
+      allow(api).to receive(:delete).with('git/refs/tags/v0.3.0-next.1').and_return(:deleted)
+      expect(publisher.prune_prereleases!(channel: 'next', keep: 2, current: 'v0.3.0-next.3', api: api)).to eq(%w[v0.3.0-next.1])
+      expect(api).not_to have_received(:delete).with('git/refs/tags/v0.2.0-beta.1')
+      allow(api).to receive_messages(get: [{ 'ref' => 'refs/tags/v0.3.0-next.4' }])
+      expect(publisher.prune_prereleases!(channel: 'next', keep: 2, current: 'v0.3.0-next.3', api: api)).to eq([])
+      expect(api).not_to have_received(:delete).with('git/refs/tags/v0.3.0-next.4')
+      allow(api).to receive_messages(get: nil)
+      expect(publisher.prune_prereleases!(channel: 'next', keep: 2, current: 'v0.3.0-next.3', api: api)).to eq([])
+    end
+  end
+
   context 'with an existing release' do
     let(:metadata) do
       {

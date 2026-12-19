@@ -29,6 +29,37 @@ RSpec.describe RubyGemRelease::GitHubAPI do
     expect(Open3).to have_received(:capture3).with('gh', 'api', 'repos/owner/example/actions/artifacts/7/zip', '--header', 'Accept: application/vnd.github+json')
   end
 
+  it 'lists every page of a list endpoint', :aggregate_failures do
+    status = instance_double(Process::Status, success?: true)
+    pages = { 1 => (1..100).map { |id| { 'id' => id } }, 2 => [{ 'id' => 101 }] }
+    allow(Open3).to receive(:capture3) do |*arguments|
+      page = Integer(arguments.last[/page=(\d+)\z/, 1], 10)
+      ["HTTP/2.0 200 OK\r\n\r\n#{JSON.generate(pages.fetch(page))}", '', status]
+    end
+    expect(described_class.new(repository: 'owner/example').list('releases').map { |item| item['id'] }).to eq((1..101).to_a)
+    expect(Open3).to have_received(:capture3).with('gh', 'api', '--include', 'repos/owner/example/releases?per_page=100&page=2')
+    expect(described_class.new(repository: 'owner/example').list('releases?type=x').size).to eq(101)
+    pages[2] = []
+    expect(described_class.new(repository: 'owner/example').list('releases').size).to eq(100)
+    expect(Open3).to have_received(:capture3).with('gh', 'api', '--include', 'repos/owner/example/releases?type=x&per_page=100&page=1')
+  end
+
+  it 'deletes a resource, treating one that is already gone as deleted, and raises on other failures', :aggregate_failures do
+    api = described_class.new(repository: 'owner/example')
+    allow(Open3).to receive(:capture3).and_return(["HTTP/2.0 204 No Content\r\n\r\n", '', instance_double(Process::Status, success?: true)])
+    expect(api.delete('releases/7')).to eq(:deleted)
+    expect(Open3).to have_received(:capture3).with('gh', 'api', '--include', '--method', 'DELETE', 'repos/owner/example/releases/7')
+    [['404', 'Not Found'], ['422', 'Reference does not exist']].each do |code, message|
+      allow(Open3).to receive(:capture3).and_return(["HTTP/2.0 #{code}\r\n\r\n{\"message\":\"#{message}\"}", "gh: #{message} (HTTP #{code})", instance_double(Process::Status, success?: false)])
+      expect(api.delete('git/refs/tags/v1.2.3-next.1')).to eq(:missing)
+    end
+    allow(Open3).to receive(:capture3).and_return(["HTTP/2.0 422\r\n\r\n{\"message\":\"Repository rule violations found\"}", 'gh: Repository rule violations found (HTTP 422)',
+                                                   instance_double(Process::Status, success?: false)])
+    expect { api.delete('git/refs/tags/v1.2.3-next.1') }.to raise_error(RuntimeError, /HTTP 422.*Repository rule violations found/)
+    allow(Open3).to receive(:capture3).and_return(["HTTP/2.0 403 Forbidden\r\n\r\n{}", 'gh: Forbidden (HTTP 403)', instance_double(Process::Status, success?: false)])
+    expect { api.delete('releases/7') }.to raise_error(RuntimeError, /HTTP 403.*Forbidden/)
+  end
+
   it 'raises with the error when a download fails' do
     allow(Open3).to receive(:capture3).and_return(['', 'gh: Not Found (HTTP 404)', instance_double(Process::Status, success?: false)])
     expect { described_class.new.download('releases/assets/1') }.to raise_error(RuntimeError, 'GitHub download failed: gh: Not Found (HTTP 404)')

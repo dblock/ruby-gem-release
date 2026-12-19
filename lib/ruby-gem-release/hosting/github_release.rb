@@ -3,6 +3,7 @@
 require 'open3'
 require 'tempfile'
 require_relative 'github_release/existing'
+require_relative '../github_api'
 require_relative '../version/components'
 require_relative '../version/channel'
 
@@ -32,7 +33,49 @@ module RubyGemRelease
         output.strip
       end
 
+      # Removes the channel's GitHub prereleases and their tags beyond the newest keep. It never removes the current
+      # build, or the highest build of an unreleased version, which numbers that version's next build. Only releases
+      # marked as prereleases whose tags match the channel, and channel tags left without a release, are touched.
+      # Returns the tags it removed.
+      def prune_prereleases!(channel:, keep:, current:, api: GitHubAPI.new(repository: @repository))
+        releases = api.list('releases')
+        builds = channel_builds(releases, channel, api.get('git/matching-refs/tags/v') || [])
+        kept = numbering_builds(builds, releases.map { |item| item['tag_name'] }) + builds.first(keep)
+        (builds - kept).reject { |build| build[:tag] == current }.filter_map { |build| build[:tag] if removed?(api, build) }
+      end
+
       private
+
+      # The highest build of each version without a stable release, which the next build of that version counts from.
+      def numbering_builds(builds, tags)
+        builds.group_by { |build| build[:base] }.reject { |base, _| tags.include?("v#{base}") }.values.map(&:first)
+      end
+
+      # The channel's GitHub prereleases, including drafts, and its tags without a release, such as one left when
+      # deleting a tag failed after its release went. Newest first by version, then by number.
+      def channel_builds(releases, channel, refs)
+        pattern = Version::Channel.tag_pattern(channel)
+        builds = releases.filter_map { |item| channel_build(item, pattern) } + orphan_builds(releases, refs, pattern)
+        builds.sort_by { |build| [Gem::Version.new(build[:base]), build[:number]] }.reverse
+      end
+
+      def orphan_builds(releases, refs, pattern)
+        released = releases.to_set { |item| item['tag_name'] }
+        tags = refs.map { |ref| ref['ref'].to_s.delete_prefix('refs/tags/') }.reject { |tag| released.include?(tag) }
+        tags.filter_map { |tag| channel_build({ 'id' => nil, 'tag_name' => tag, 'prerelease' => true }, pattern) }
+      end
+
+      def channel_build(item, pattern)
+        match = item['prerelease'] && pattern.match(item['tag_name'].to_s)
+        { id: item.fetch('id'), tag: item['tag_name'], base: match[1], number: Integer(match[2], 10) } if match
+      end
+
+      # Deletes the release first, since an immutable release protects its tag until the release is gone.
+      # A tag left behind is found without a release on the next run.
+      def removed?(api, build)
+        results = [build[:id] && api.delete("releases/#{build[:id]}"), api.delete("git/refs/tags/#{build[:tag]}")]
+        results.include?(:deleted)
+      end
 
       def release_paths(release, package, artifacts)
         version = release.version
