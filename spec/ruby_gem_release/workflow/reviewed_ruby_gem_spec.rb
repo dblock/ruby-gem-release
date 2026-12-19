@@ -40,6 +40,16 @@ RSpec.describe RubyGemRelease::Workflow::ReviewedRubyGem do
     expect(objects.fetch(:hosting)).to have_received(:publish!).with(have_attributes(notes: '- Reviewed change.'), package: objects.fetch(:package))
   end
 
+  it 'builds assets from the reviewed commit before preserving it and attaches them' do
+    assets = instance_double(RubyGemRelease::Assets, package_command: ['make'], build!: nil, artifacts: [])
+    allow(objects.fetch(:package)).to receive(:artifact).and_return('example-1.2.3.gem')
+    allow(Gem::Package).to receive(:new).with('example-1.2.3.gem').and_return(instance_double(Gem::Package, spec: Gem::Specification.new('example', '1.2.3')))
+    described_class.new(branches: ['7-2-stable'], provider: RubyGemRelease::ExecutionProvider.new(environment: values), assets: assets, **objects).install_tasks
+    %w[workflow:checkpoint publish].each { |phase| Rake::Task["release:#{phase}"].invoke }
+    expect(assets).to have_received(:build!).with(anything, name: 'example', reserved: ['example-1.2.3.gem']).twice
+    expect(objects.fetch(:hosting)).to have_received(:publish!).with(anything, package: objects.fetch(:package), assets: assets)
+  end
+
   it 'rejects invalid notes before building or publishing any package' do
     allow(objects.fetch(:notes)).to receive(:read).and_return(' ')
     workflow.install_tasks

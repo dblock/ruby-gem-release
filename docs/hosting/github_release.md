@@ -17,13 +17,17 @@ github.publish!(release, package: package)
 
 `latest:` sets whether the release is marked latest when created or updated: `true`, `false`, or `nil` (default) to let GitHub decide and leave existing releases alone. Use `latest: false` on maintenance branches so an older release is never promoted, even briefly; the standard workflow does this by default on a [listed branch](../workflow/ruby_gem.md#branches). Existing releases are compared with GitHub's current latest first.
 
-`publish!(release, package: nil, artifacts: [])` creates a release with tag and title `vVERSION` from the [Release](../release.md) version. The tag must already exist on GitHub; it is never created here. With `release.notes`, the nonempty notes are passed in a private temporary `--notes-file` that is then deleted; otherwise GitHub generates notes. The standard workflow passes the released changelog section when it can read it. It returns the release URL printed by `gh`.
+`publish!(release, package: nil, artifacts: [], assets: nil)` creates a release with tag and title `vVERSION` from the [Release](../release.md) version. The tag must already exist on GitHub; it is never created here. With `release.notes`, the nonempty notes are passed in a private temporary `--notes-file` that is then deleted; otherwise GitHub generates notes. The standard workflow passes the released changelog section when it can read it. It returns the release URL printed by `gh`.
 
 ## Package
 
 Reruns are safe. For an existing release, `publish!` checks metadata and assets, updates a differing title, latest status, or explicit notes, and uploads missing or changed assets with `--clobber`. Matching output is left alone, and generated notes are kept when none were passed. Assets without a server digest are downloaded and hashed. Invalid responses and duplicate asset names raise.
 
 `package:` attaches the exact archives from [`Package::RubyGem#artifact`](../package/ruby_gem.md#artifact), with their filenames and checked digests, without rebuilding.
+
+## Release Assets
+
+`assets:` takes a configured [`Assets`](../assets.md) object, and attaches its verified retained files and inventory next to the package archives. Asset names must differ from the archive names. On an existing release, a hosted asset with the same SHA-256 is reused and a missing one is uploaded without `--clobber`. A hosted asset with the same name and different content raises instead of being replaced, unlike the gem archives above. The workflows pass `assets:` only when assets are configured.
 
 ## Artifacts
 

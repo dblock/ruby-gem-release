@@ -115,6 +115,50 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
     expect(events).to eq([%i[git commit!], %i[package build!], %i[git tag!]])
   end
 
+  context 'with release assets' do
+    let(:assets) { instance_double(RubyGemRelease::Assets, package_command: ['make'], artifacts: []) }
+    let(:gem_path) { File.join(Dir.mktmpdir, 'example-2.0.0.gem') }
+
+    before do
+      spec = Gem::Specification.new do |gem|
+        gem.name = 'example'
+        gem.version = '2.0.0'
+        gem.authors = ['Fixture']
+        gem.summary = 'Fixture'
+        gem.files = []
+      end
+      Dir.chdir(File.dirname(gem_path)) { Gem::Package.build(spec) }
+      allow(objects.fetch(:package)).to receive(:artifact).and_return(gem_path)
+      allow(assets).to receive(:build!) { events << %i[assets build!] }
+    end
+
+    after { FileUtils.rm_rf(File.dirname(gem_path)) }
+
+    it 'builds assets after the gem and before tagging, named for the gem, and passes them to hosting', :aggregate_failures do
+      install(assets: assets)
+      Rake::Task['release:workflow:checkpoint'].invoke
+      expect(events).to eq([%i[git commit!], %i[package build!], %i[assets build!], %i[git tag!]])
+      expect(assets).to have_received(:build!).with(have_attributes(version: '2.0.0'), name: 'example', reserved: ['example-2.0.0.gem'])
+      Rake::Task['release:publish'].invoke
+      expect(objects.fetch(:hosting)).to have_received(:publish!).with(anything, package: objects.fetch(:package), assets: assets)
+    end
+
+    it 'stops before tagging when the assets fail and runs build_assets hooks' do
+      allow(assets).to receive(:build!).and_raise('check failed')
+      workflow = described_class.new(version: version, changelog: nil, assets: assets)
+      workflow.before(:build_assets) { events << :hook }
+      workflow.install_tasks
+      expect { Rake::Task['release:workflow:checkpoint'].invoke }.to raise_error('check failed')
+      expect(events).to eq([%i[git commit!], %i[package build!], :hook])
+    end
+
+    it 'rejects other objects and assets without a package command' do
+      expect { described_class.new(version: version, changelog: nil, assets: ['dist/*']) }.to raise_error(ArgumentError, /must implement build!/)
+      allow(assets).to receive(:package_command).and_return(nil)
+      expect { described_class.new(version: version, changelog: nil, assets: assets) }.to raise_error(ArgumentError, /package_command/)
+    end
+  end
+
   it 'repeats the bump from the release version without consulting recorded completion' do
     install
     2.times do

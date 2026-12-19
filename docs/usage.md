@@ -214,3 +214,4 @@ Source control objects create release commits and tags, whatever service hosts t
 Hosting objects create a release page with notes and the gem after the tag is pushed. To turn this off, set `hosting: nil`, or leave out the hosting call in custom callbacks.
 
 - [`Hosting::GitHubRelease`](hosting/github_release.md): A GitHub Release with changelog or generated notes and the exact gem attached.
+- [`Assets`](assets.md): Project-built files, with an inventory, attached to the GitHub Release next to the gem.

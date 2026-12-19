@@ -69,13 +69,17 @@ Optional `hosting:` defaults to [`Hosting::GitHubRelease`](../hosting/github_rel
 
 The hosted release uses the release's own notes when it has them, as semantic releases and generated notes do. Otherwise it uses `changelog.notes(version)`, which both built-in formats implement. These notes are read before anything is published, so a missing or empty section fails before the gem is pushed. Without `notes`, or with `changelog: nil`, the platform generates the notes.
 
+## Assets
+
+Optional `assets:` takes a [`RubyGemRelease::Assets`](../assets.md) object, or any object that implements `build!(release, name:, reserved:)`, `artifacts(release)`, and `package_command`. Its package command builds project files on the release commit, after the gem and before the tag, and the hosted release attaches them with an inventory. A `package_command` is required. [`Workflow::SemanticRubyGem`](semantic_ruby_gem.md) accepts the same keyword.
+
 ## Install Tasks
 
 `install_tasks` registers the release tasks without running them or changing files. Use it instead of `Tasks.install` with manual callbacks, never both. A release runs these steps:
 
 1. Preparation applies an explicit version, if given, and updates the changelog.
-2. In Actions, a checkpoint commits, builds, and tags, then the artifacts are saved.
-3. Publication authenticates if needed, repeats the commit, build, and tag, publishes the package, pushes the release commit and tag, and creates the hosted release.
+2. In Actions, a checkpoint commits, builds the gem and any [assets](../assets.md), and tags, then the artifacts are saved.
+3. Publication authenticates if needed, repeats the commit, build, and tag, publishes the package, pushes the release commit and tag, and creates the hosted release with any assets.
 4. The next development version is prepared, committed, and pushed.
 
 Optional `success:` and `failure:` callbacks send notifications. `success` receives an execution context after the next version is pushed. `failure` receives a `RubyGemRelease::ReleaseFailure`, which may have no release after an early failure. A failure callback never makes a failed run succeed.

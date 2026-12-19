@@ -47,6 +47,23 @@ module RubyGemRelease
         @directory = File.join(directory, 'hosting')
         @failure = failure
       end
+
+      # Copies configured release assets to hosting/assets/, accepting identical copies and rejecting different ones.
+      def publish!(release, package:, assets: nil)
+        copies = asset_copies(release, assets)
+        super(release, package: package)
+        copies.each do |path, hosted|
+          FileUtils.mkdir_p(File.dirname(hosted))
+          FileUtils.cp(path, hosted) unless File.file?(hosted)
+        end
+      end
+
+      private
+
+      def asset_copies(release, assets)
+        copies = (assets ? assets.artifacts(release) : []).to_h { |path| [path, File.join(@directory, 'assets', File.basename(path))] }
+        copies.each { |path, hosted| raise "Hosted asset differs: #{File.basename(path)}" if File.file?(hosted) && !FileUtils.identical?(path, hosted) }
+      end
     end
   end
 end
