@@ -18,6 +18,9 @@ Set these under `with:`. Only `ruby-version` is required.
 | `gemfile`           | String  | `Gemfile`                                      | Gemfile for Bundler and every release step. See [Release Gemfile](#release-gemfile).                                                      |
 | `rubygems-owner`    | String  | Empty                                          | Your numeric RubyGems account ID. Required only for a gem's first release.                                                                |
 | `timezone`          | String  | `UTC`                                          | Timezone for the release date and Git timestamps. See [Timezone](#timezone).                                                              |
+| `runs-on`           | String  | `ubuntu-latest`                                | GitHub-hosted runner label for the job. See [Runner and Container](#runner-and-container).                                                |
+| `container`         | String  | Empty                                          | Container image for the job, such as one pinned by digest. Empty runs on the runner itself.                                               |
+| `system-setup`      | String  | Empty                                          | Trusted `sh` command that installs system packages first, before checkout, without the token or `ACTIONS_*` variables.                    |
 | `prepare-artifacts` | String  | Empty                                          | Trusted command that prepares explicitly chosen input archives after setup, before capture.                                               |
 | `artifacts`         | String  | Empty                                          | Extra paths to preserve before publication, one per line, in addition to the defaults.                                                    |
 | `validate`          | String  | `bundle exec rake release:validate`            | Checks that a release can start, before any edits. Must exit nonzero on failure.                                                          |
@@ -122,6 +125,27 @@ Use a name from `/usr/share/zoneinfo`, not a fixed offset. Unknown names, empty 
 
 `success` runs after publication and the version bump succeed. `failure` runs after a failed step, once Ruby is set up. Its callback gets a `RubyGemRelease::ReleaseFailure` with the failed phase, the Ruby exception if there is one (failures reported only by GitHub Actions have none), and the execution context, whose release may be missing. Both do nothing unless you register callbacks. `failure` can't run if the job fails before Ruby setup or is blocked by environment protection.
 
+### Runner and Container
+
+By default both jobs run on `ubuntu-latest`. To release on the same environment as your CI, pin the runner label with `runs-on`, such as `ubuntu-24.04` or a larger runner, and run the job in a container image with `container`. The label must name a GitHub-hosted runner: the job fails on a self-hosted runner before checkout. Pin the image by digest. An empty `container` runs the job on the runner itself.
+
+A minimal image may lack what the release needs. Checkout needs Git 2.18 or later; otherwise it downloads the files without Git history and the release fails. [`ruby/setup-ruby`](https://github.com/ruby/setup-ruby) installs prebuilt Rubies, so the image must be close to the runner's: the same Ubuntu release as `runs-on`, with `libssl`, `libyaml`, and `libgmp`. Release commands run with Bash, capture checks the timezone, and GitHub API calls go through `gh`, so the image also needs `bash`, `tzdata`, and `gh`. The image must use the GNU C library, because GitHub runs JavaScript actions such as checkout with its own Node runtime inside the container.
+
+Install missing packages with `system-setup`, a command that `sh -eu` runs first in the job, as the container's user, before checkout. It can't call a file from your repository, which isn't checked out yet. It gets no repository token and no `ACTIONS_*` runner variables, such as the OIDC request token. It can still change later steps, for example through `GITHUB_ENV`, so it must be trusted. A failure stops the job before any release step and runs no callbacks. For example:
+
+```yaml
+jobs:
+  release:
+    uses: dblock/ruby-gem-release/.github/workflows/release.yml@v0.11.0
+    with:
+      ruby-version: '3.3'
+      runs-on: ubuntu-24.04
+      container: ubuntu:24.04@sha256:<digest>
+      system-setup: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates gh git libgmp10 libssl3t64 libyaml-0-2 tzdata
+```
+
+When an image defines no `PATH`, the job keeps the search path the container starts with. Steps run as the image's user, usually root. A [dry run](#dry-run) uses the same runner, container, and setup, so use one to check them before a release.
+
 ## Permissions and Authentication
 
 The caller needs `contents: write` to push and create the GitHub Release, and `id-token: write` for Trusted Publishing. [Artifact downloads](../download.md#credentials) also need `actions: read`. Set up the `release` environment and trusted publisher as in [Usage](../../README.md#3-enable-trusted-publishing). You don't store a RubyGems API key.
@@ -138,7 +162,7 @@ The workflow sets `GH_TOKEN` during preparation, the checkpoint, and publication
 
 ## Execution
 
-The job runs on `ubuntu-latest` in the `release` environment with a full checkout. Releases share one concurrency group per repository, so a new release waits rather than canceling a running one.
+The job runs on `ubuntu-latest`, or the [selected runner and container](#runner-and-container), in the `release` environment with a full checkout. Releases share one concurrency group per repository, so a new release waits rather than canceling a running one.
 
 1. **Capture:** after Ruby setup, the checkout must be clean. Changed, staged, or untracked files fail with their paths. Ruby setup installs gems into `vendor/bundle`, writes `.bundle/config`, and creates a lockfile when none is committed; [ignore them](../../README.md#1-configure-your-gem). When they are not ignored, the error lists the `.gitignore` lines to add. Tracked dependency files are not allowed.
 2. **Validate, prepare, test:** files changed by `prepare` are staged before tests. Publication rejects any later change instead of committing it. Custom bump callbacks wrap edits in `git.stage_changes!`, as in [Detailed Usage](../usage.md#custom-callbacks).

@@ -149,9 +149,57 @@ RSpec.describe 'Release interface contracts' do
       preflight = workflow.dig('jobs', 'preflight')
       expect(preflight).to include('if' => '${{ inputs.dry-run }}', 'environment' => 'release')
       expect(preflight.dig('env', 'RUBYGEMS_OWNER_ID')).to eq('${{ inputs.rubygems-owner }}')
-      expect(preflight.fetch('steps').map { |step| step['run'] }.compact).to eq(['bundle exec rake release:workflow:capture', 'bundle exec rake release:workflow:preflight'])
+      tasks = preflight.fetch('steps').drop(3).map { |step| step['run'] }.compact
+      expect(tasks).to eq(['bundle exec rake release:workflow:capture', 'bundle exec rake release:workflow:preflight'])
       expect(preflight.fetch('env')).to eq(workflow.dig('jobs', 'release', 'env'))
       expect(preflight.fetch('steps').last).to eq(steps.find { |step| step['id'] == 'check_release_prerequisites' })
+    end
+
+    context 'with runner options' do
+      let(:system_setup) { steps.find { |step| step['id'] == 'set_up_system' } }
+
+      def run_system_setup(command, environment = {})
+        values = ENV.to_h.slice('PATH', 'HOME').merge(system_setup.fetch('env')).merge('RELEASE_SYSTEM_SETUP' => command).merge(environment)
+        Open3.capture3(values, 'sh', '-e', '-c', system_setup.fetch('run'), unsetenv_others: true)
+      end
+
+      it 'keeps ubuntu-latest without a container by default for both jobs', :aggregate_failures do
+        inputs = workflow.dig(true, 'workflow_call', 'inputs')
+        expect(inputs.fetch('runs-on')).to include('type' => 'string', 'default' => 'ubuntu-latest')
+        expect(inputs.fetch('container')).to include('type' => 'string', 'default' => '')
+        expect(inputs.fetch('system-setup')).to include('type' => 'string', 'default' => '')
+        %w[preflight release].each do |job|
+          expect(workflow.dig('jobs', job)).to include('runs-on' => '${{ inputs.runs-on }}', 'container' => '${{ inputs.container }}')
+        end
+      end
+
+      it 'refuses self-hosted runners, keeps the container search path, and sets up the system before checkout in both jobs', :aggregate_failures do
+        %w[preflight release].each do |job|
+          first = workflow.dig('jobs', job, 'steps').first(4)
+          expect(first[0]).to include('if' => "${{ runner.environment != 'github-hosted' }}", 'shell' => 'sh')
+          expect(first[0].fetch('run')).to include('exit 1')
+          expect(first[1]).to include('if' => "${{ inputs.container != '' }}", 'shell' => 'sh', 'run' => 'echo "$PATH" >> "$GITHUB_PATH"')
+          expect(first[2]).to eq(system_setup)
+          expect(first[3].fetch('uses')).to start_with('actions/checkout@')
+        end
+        expect(system_setup).to include('if' => "${{ inputs.system-setup != '' }}", 'shell' => 'sh')
+        expect(system_setup.fetch('env')).to eq('RELEASE_SYSTEM_SETUP' => '${{ inputs.system-setup }}')
+      end
+
+      it 'runs the system setup command with sh without runner credentials', :aggregate_failures do
+        credentials = { 'ACTIONS_ID_TOKEN_REQUEST_TOKEN' => 'secret', 'ACTIONS_ID_TOKEN_REQUEST_URL' => 'https://example.test', 'ACTIONS_RUNTIME_TOKEN' => 'secret', 'KEPT' => 'kept' }
+        output, error, status = run_system_setup('echo "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-none} ${ACTIONS_ID_TOKEN_REQUEST_URL:-none} ${ACTIONS_RUNTIME_TOKEN:-none} $KEPT"', credentials)
+        expect(status.success?).to be(true), error
+        expect(output).to eq("none none none kept\n")
+      end
+
+      it 'fails the job when the system setup command fails or uses an unset variable', :aggregate_failures do
+        _output, _error, status = run_system_setup('false; echo unreachable')
+        expect(status.exitstatus).to eq(1)
+        _output, error, status = run_system_setup('echo "$UNSET_VARIABLE"')
+        expect(status.success?).to be(false)
+        expect(error).to include('UNSET_VARIABLE')
+      end
     end
 
     it 'lets this repository dispatch a dry run of its own release' do
