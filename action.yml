@@ -74,7 +74,7 @@ runs:
       run: |
         [[ "$RELEASE_GEMFILE" != *$'\n'* && "$RELEASE_GEMFILE" != *$'\r'* ]] || { echo 'gemfile must be a single line' >&2; exit 1; }
         echo "BUNDLE_GEMFILE=$RELEASE_GEMFILE" >> "$GITHUB_ENV"
-    - uses: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0
+    - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
       id: setup_ruby
       with:
         ruby-version: ${{ inputs.ruby-version }}
