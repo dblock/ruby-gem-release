@@ -17,14 +17,14 @@ module RubyGemRelease
         @latest = latest
       end
 
-      def publish!(release, package: nil, artifacts: [])
+      def publish!(release, package: nil, artifacts: [], assets: nil)
         paths = release_paths(release, package, artifacts)
+        asset_paths = asset_paths(release, assets, paths)
         existing = Existing.new(repository: @repository, latest: @latest)
-        missing = existing.missing(release, paths)
-        return upload_missing(release, existing, missing) if existing.exists?
+        missing = [existing.missing(release, paths), existing.missing(release, asset_paths, replace: false)]
+        return upload_missing(release, existing, *missing) if existing.exists?
 
-        tag = "v#{release.version}"
-        output, error, status = create_release(tag, paths, release.notes)
+        output, error, status = create_release("v#{release.version}", paths + asset_paths, release.notes)
         raise "GitHub Release creation failed: #{error.strip}" unless status.success?
 
         output.strip
@@ -44,15 +44,32 @@ module RubyGemRelease
         package.respond_to?(:artifacts) ? package.artifacts(release) : [package.artifact(release)]
       end
 
-      def upload_missing(release, existing, paths)
+      # Project assets are verified retained files; a differing hosted copy is never replaced.
+      def asset_paths(release, assets, paths)
+        return [] if assets.nil?
+
+        result = artifact_paths(assets.artifacts(release))
+        collisions = result.map { |path| File.basename(path) } & paths.map { |path| File.basename(path) }
+        raise "Release assets collide with package file names: #{collisions.join(', ')}" unless collisions.empty?
+
+        result
+      end
+
+      def upload_missing(release, existing, paths, asset_paths = [])
         edit_release(release) if existing.changed?(release)
-        unless paths.empty?
-          command = ['gh', 'release', 'upload', "v#{release.version}", '--clobber']
-          command.push('--repo', @repository) if @repository
-          _output, error, status = Open3.capture3(*command, *paths)
-          raise "GitHub asset upload failed: #{error.strip}" unless status.success?
-        end
+        upload(release, paths, clobber: true)
+        upload(release, asset_paths, clobber: false)
         existing.url
+      end
+
+      def upload(release, paths, clobber:)
+        return if paths.empty?
+
+        command = ['gh', 'release', 'upload', "v#{release.version}"]
+        command << '--clobber' if clobber
+        command.push('--repo', @repository) if @repository
+        _output, error, status = Open3.capture3(*command, *paths)
+        raise "GitHub asset upload failed: #{error.strip}" unless status.success?
       end
 
       def create_release(tag, paths, notes)

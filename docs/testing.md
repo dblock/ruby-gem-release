@@ -103,6 +103,7 @@ RUBY
 
 - `Provider` passes exported values and failed-task details between fixture processes.
 - `Destination` and `Hosting` copy the exact built gem to `registry/VERSION.gem` and `hosting/VERSION.gem` under `RELEASE_DATA_DIR`, without authentication or network calls. A repeat accepts an identical gem and rejects a different checksum.
+- `Hosting` also copies configured [release assets](assets.md) and their inventory to `hosting/assets/`, accepting identical copies and rejecting different ones.
 - Pass `failure: 'Publication rejected'` to either adapter to simulate a failure.
 
 These adapters are not a sandbox; custom callbacks can still reach the network. Keep all Git remotes local, replace every external publication step, and never trigger a publishing Actions workflow from these specs.

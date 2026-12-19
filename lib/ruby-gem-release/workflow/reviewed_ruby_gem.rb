@@ -10,12 +10,13 @@ module RubyGemRelease
     class ReviewedRubyGem
       include Lifecycle
 
-      attr_reader :package, :destination, :git, :hosting, :provider
+      attr_reader :package, :destination, :git, :hosting, :provider, :assets
 
       def initialize(package:, branches:, notes: nil, provider: ExecutionProvider.current, git: nil,
                      destination: Destination::RubyGems.new, hosting: Hosting::GitHubRelease.new,
-                     validate: nil, success: nil, failure: nil)
+                     assets: nil, validate: nil, success: nil, failure: nil)
         @package = package
+        configure_assets!(assets)
         @destination = destination
         @git = git || SourceControl::ReviewedGit.new(branch: provider.ref.delete_prefix('refs/heads/'), branches: branches, directory: provider.directory)
         @hosting = hosting
@@ -58,6 +59,7 @@ module RubyGemRelease
       def prepare_publication(ctx)
         verify_source!(ctx.release)
         run_stage(:build_package, ctx) { @package.build!(ctx.release) }
+        build_assets(ctx)
         @git.preserve!(ctx.release, expected: @provider.fetch('SOURCE_COMMIT'))
       end
 
@@ -66,7 +68,7 @@ module RubyGemRelease
         prepare_publication(ctx)
         run_stage(:publish_registry, ctx) { @destination.publish!(release, package: @package) }
         verify_source!(release)
-        run_stage(:publish_hosted_release, ctx) { @hosting.publish!(release, package: @package) } if @hosting
+        run_stage(:publish_hosted_release, ctx) { @hosting.publish!(release, package: @package, **hosting_options) } if @hosting
       end
 
       def publication_release(release)

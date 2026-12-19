@@ -1,13 +1,15 @@
 # frozen_string_literal: true
 
+require 'rubygems/package'
 require_relative '../tasks'
+require_relative '../assets'
 require_relative 'hooks'
 
 module RubyGemRelease
   module Workflow
     # Shared hook registration, task installation, and publication checks.
-    # Including workflows set @package, @destination, and @provider, and
-    # define install_callbacks, validate_release, and prepare_publication.
+    # Including workflows set @package, @destination, @provider, and @assets,
+    # and define install_callbacks, validate_release, and prepare_publication.
     module Lifecycle
       def before(stage, &)
         hooks.register(:before, stage, &)
@@ -49,6 +51,32 @@ module RubyGemRelease
 
       def hooks
         @hooks ||= Hooks.new
+      end
+
+      def configure_assets!(assets)
+        raise ArgumentError, 'assets must implement build!, artifacts, and package_command' unless assets.nil? || %i[build! artifacts package_command].all? { |name| assets.respond_to?(name) }
+        raise ArgumentError, 'assets require a package_command' if assets && assets.package_command.nil?
+
+        @assets = assets
+      end
+
+      # Builds project assets on the commit that will be tagged, after the gem, so their names can be checked against it.
+      def build_assets(ctx)
+        return unless @assets
+
+        run_stage(:build_assets, ctx) do
+          paths = package_paths(ctx.release)
+          @assets.build!(ctx.release, name: Gem::Package.new(paths.first).spec.name, reserved: paths.map { |path| File.basename(path) })
+        end
+      end
+
+      def package_paths(release)
+        @package.respond_to?(:artifacts) ? @package.artifacts(release) : [@package.artifact(release)]
+      end
+
+      # Custom hosting receives assets only when they are configured.
+      def hosting_options
+        @assets ? { assets: @assets } : {}
       end
 
       def validate_with_hooks(ctx)

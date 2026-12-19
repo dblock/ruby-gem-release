@@ -29,12 +29,12 @@ Hooks receive a read-only context:
 Every stage below supports both timings. This is the Actions order; a Rake task run directly runs only its own stages.
 
 1. Setup: `capture`, `validate`, `prepare_release`, `resolve_version`. The `test` command runs next; it is not a hook stage.
-2. Checkpoint: `checkpoint`, which wraps `commit_release`, `build_package`, and `tag_release`.
-3. Publication: Actions saves artifacts, then runs `authenticate`, `commit_release`, `build_package`, `tag_release`, `publish_registry`, `push_release`, and `publish_hosted_release` (when hosting is enabled).
+2. Checkpoint: `checkpoint`, which wraps `commit_release`, `build_package`, `build_assets` (when [assets](../assets.md) are configured), and `tag_release`.
+3. Publication: Actions saves artifacts, then runs `authenticate`, `commit_release`, `build_package`, `build_assets`, `tag_release`, `publish_registry`, `push_release`, and `publish_hosted_release` (when hosting is enabled).
 4. Next development version: `prepare_next`, `commit_next`, `push_next`, `success`.
 5. On failure: `failure`, inside the failure-reporting task.
 
-In Actions, `commit_release`, `build_package`, and `tag_release` hooks run twice: in the checkpoint and again in publication. `release:publish` run on its own authenticates and runs them once. `push_release` pushes the release commit and tag; `push_next` pushes only the development commit.
+In Actions, `commit_release`, `build_package`, `build_assets`, and `tag_release` hooks run twice: in the checkpoint and again in publication. `release:publish` run on its own authenticates and runs them once. `push_release` pushes the release commit and tag; `push_next` pushes only the development commit.
 
 ## Safe Edits and Retries
 
