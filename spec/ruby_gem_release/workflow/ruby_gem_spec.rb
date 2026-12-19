@@ -152,10 +152,30 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
       expect(events).to eq([%i[git commit!], %i[package build!], :hook])
     end
 
+    it 'downloads after the release commit and before every build, and makes the package command optional', :aggregate_failures do
+      download = instance_double(RubyGemRelease::Downloads)
+      allow(download).to receive(:fetch!) { events << %i[download fetch!] }
+      allow(assets).to receive(:package_command).and_return(nil)
+      workflow = described_class.new(version: version, changelog: nil, assets: assets, download: download)
+      workflow.after(:download_files) { events << :hook }
+      workflow.install_tasks
+      Rake::Task['release:workflow:checkpoint'].invoke
+      expect(events).to eq([%i[git commit!], %i[download fetch!], :hook, %i[package build!], %i[assets build!], %i[git tag!]])
+      expect(workflow.download).to be(download)
+    end
+
+    it 'wraps download entries and rejects other download values', :aggregate_failures do
+      workflow = described_class.new(version: version, changelog: nil, download: [RubyGemRelease::Download::Artifact.new(name: 'gems-*', into: 'pkg/native')])
+      expect(workflow.download).to be_a(RubyGemRelease::Downloads)
+      expect(workflow.download.entries.map(&:name)).to eq(['gems-*'])
+      expect { described_class.new(version: version, changelog: nil, download: 'gems-*') }.to raise_error(ArgumentError, /download must be an array/)
+      expect { described_class.new(version: version, changelog: nil, download: []) }.to raise_error(ArgumentError, /nonempty array/)
+    end
+
     it 'rejects other objects and assets without a package command' do
       expect { described_class.new(version: version, changelog: nil, assets: ['dist/*']) }.to raise_error(ArgumentError, /must implement build!/)
       allow(assets).to receive(:package_command).and_return(nil)
-      expect { described_class.new(version: version, changelog: nil, assets: assets) }.to raise_error(ArgumentError, /package_command/)
+      expect { described_class.new(version: version, changelog: nil, assets: assets) }.to raise_error(ArgumentError, /package_command unless download/)
     end
   end
 

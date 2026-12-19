@@ -133,7 +133,7 @@ Replace only what you need. See the [standard workflow](docs/workflow/ruby_gem.m
 - **Custom callbacks:** replace [validation, preparation, publication, and notifications](docs/tasks.md). Callbacks receive an [execution context](docs/execution_context.md) with release data, step history, and the workflow.
 - **Semantic releases:** opt into [Conventional Commits, versions from release history, and generated notes](docs/workflow/semantic_ruby_gem.md).
 - **Packages and registries:** override [how the gem is built](docs/package/ruby_gem.md) or [where it is published](docs/destination.md).
-- **Release hosting:** replace or turn off [GitHub Release creation](docs/workflow/ruby_gem.md#hosting) without affecting gem publication or Git, or attach [project-built release assets](docs/assets.md) next to the gem.
+- **Release hosting:** replace or turn off [GitHub Release creation](docs/workflow/ruby_gem.md#hosting) without affecting gem publication or Git, or attach [project-built release assets](docs/assets.md) next to the gem, including [files built by other jobs](docs/download.md).
 - **CI platforms:** choose the platform, registry, and hosting independently. Supply an [execution provider](docs/execution_provider.md) for environment variables, metadata, temporary storage, and authentication. GitHub Actions is the only built-in platform; others need their own adapter and pipeline.
 - **Actions options:** override commands, inputs, and timezone through the [Actions Reference](docs/actions/release.md), or use the [Composite Action](docs/actions/action.md) as a step in your own job.
 - **Testing:** use optional [RSpec helpers and local publishing stand-ins](docs/testing.md) to test your release customizations and the files they change.

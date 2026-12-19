@@ -150,6 +150,7 @@ runs:
       id: checkpoint_release
       shell: bash
       env:
+        GH_TOKEN: ${{ github.token }}
         RELEASE_STEP_ID: checkpoint_release
       run: bundle exec rake release:workflow:checkpoint
     - name: Preserve Release Artifacts
