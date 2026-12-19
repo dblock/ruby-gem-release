@@ -61,8 +61,8 @@ RSpec.describe RubyGemRelease::Workflow::SemanticRubyGem do
     expect(received).to have_attributes(analysis: have_attributes(version: '1.3.0'), release: have_attributes(version: '1.3.0', gemspec_version: '9.9.9', next_version: nil))
   end
 
-  it 'bumps the configured next version part when bumping is enabled' do
-    install(bump: true, next_version: :minor)
+  it 'bumps the part next_version: names, as a Symbol or String' do
+    install(next_version: 'minor')
     invoke('validate', 'prepare', 'publish', 'bump')
     expect(components.fetch(:version)).to have_received(:increment!).with(from: '1.3.0', part: :minor)
   end
@@ -70,7 +70,7 @@ RSpec.describe RubyGemRelease::Workflow::SemanticRubyGem do
   it 'optionally bumps and records the next development version without replacing analysis' do
     received = nil
     prepared = nil
-    install(bump: true, success: ->(ctx) { received = ctx }) do |workflow|
+    install(next_version: :patch, success: ->(ctx) { received = ctx }) do |workflow|
       workflow.after(:prepare_next) { |ctx| prepared = ctx }
     end
     invoke('validate', 'prepare', 'publish', 'bump', 'success')
@@ -128,12 +128,16 @@ RSpec.describe RubyGemRelease::Workflow::SemanticRubyGem do
     end
   end
 
-  it 'supports disabling changelog updates and rejects invalid bump policies' do
+  it 'supports disabling changelog updates and rejects bump: and invalid next_version: values' do
     install(changelog: nil)
     invoke('validate', 'prepare')
     expect(components.fetch(:version)).to have_received(:set!).with('1.3.0')
     expect(components.fetch(:changelog)).not_to have_received(:release!)
-    expect { described_class.new(version: components.fetch(:version), bump: :patch) }.to raise_error(ArgumentError, /bump/)
+    expect { described_class.new(version: components.fetch(:version), bump: true) }
+      .to raise_error(ArgumentError, 'bump: was replaced by next_version:, which takes nil (no bump), :patch, :minor, or :major')
+    [:build, true, ''].each do |next_version|
+      expect { described_class.new(version: components.fetch(:version), next_version: next_version) }.to raise_error(ArgumentError, 'next_version must be nil, :patch, :minor, or :major')
+    end
   end
 
   it 'rejects a prerelease development version or selected version before analysis', :aggregate_failures do

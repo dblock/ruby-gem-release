@@ -9,10 +9,18 @@ module RubyGemRelease
 
       DEFINITION = /\A {0,3}\[[^\]\r\n]+\]:[ \t]*\S[^\r\n]*\z/
 
-      def initialize(path: 'CHANGELOG.md', heading: nil, expand_references: false)
+      REFERENCES = %i[keep inline].freeze
+
+      # references: :keep, the default, keeps reference links as written; :inline makes resolved ones inline.
+      def initialize(path: 'CHANGELOG.md', heading: nil, references: :keep, expand_references: nil)
+        raise ArgumentError, 'expand_references: was replaced by references:, which takes :keep or :inline' unless expand_references.nil?
+
+        references = references.to_sym if references.is_a?(String)
+        raise ArgumentError, 'references must be :keep or :inline' unless REFERENCES.include?(references)
+
         @path = path
         @heading = heading || ->(version) { /\A\#{1,6} #{Regexp.escape(version)} \((?!Next\))[^\r\n]*\d[^\r\n]*\)\z/ }
-        @expand_references = expand_references
+        @references = references
       end
 
       def read(version)
@@ -23,7 +31,7 @@ module RubyGemRelease
         section = content[first...last]
         raise ArgumentError, "empty release notes in #{@path}" unless notes?(document(section))
 
-        @expand_references ? without_definitions(expanded_section(content, first, last)) : section.strip
+        @references == :inline ? without_definitions(expanded_section(content, first, last)) : section.strip
       end
 
       private

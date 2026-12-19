@@ -10,7 +10,7 @@ RubyGemRelease::Workflow::SemanticRubyGem.new(
 ).install_tasks
 ```
 
-Install only one workflow. The provider, package, destination, Git, hosting, and callbacks are still replaceable. [Lifecycle hooks](hooks.md) can read the release decision and version after validation; development hooks run only with `bump: true`.
+Install only one workflow. The provider, package, destination, Git, hosting, and callbacks are still replaceable. [Lifecycle hooks](hooks.md) can read the release decision and version after validation; development hooks run only when `next_version:` is set.
 
 ## History and Versions
 
@@ -67,13 +67,20 @@ Generated notes group features, fixes, performance improvements, and other chang
 
 The default `Changelog::Generated` creates `CHANGELOG.md` if missing and inserts a dated `## VERSION (YYYY/MM/DD)` section above existing second-level sections, keeping the rest of the file and its line endings. Use it only for a generated changelog, not one with a handwritten pending section. It rejects duplicate headings and empty notes, never adds an unreleased section, and is not changed by a development bump.
 
-Set `changelog: nil` to skip file updates, or pass an object whose `release!(release)` uses `release.notes`; with `bump: true` it also needs `prepare_next!(release)`. Handwritten changelog classes do not switch to generated notes. Changelogs that generate their own notes, such as [`GitHubReleaseNotes`](../changelog/github_release_notes.md), raise at construction.
+Set `changelog: nil` to skip file updates, or pass an object whose `release!(release)` uses `release.notes`; when `next_version:` is set, it also needs `prepare_next!(release)`. Handwritten changelog classes do not switch to generated notes. Changelogs that generate their own notes, such as [`GitHubReleaseNotes`](../changelog/github_release_notes.md), raise at construction.
 
 GitHub hosting uses `release.notes` unchanged; the manual workflows use `--generate-notes`. Custom hosting must use the supplied notes and exact artifact, not analyze commits again.
 
 ## Development Iterations
 
-With the default `bump: false`, the bump task does nothing and `release.next_version` stays `nil`. `bump: true` increments, commits, and pushes the next version, using patch unless [`next_version:`](ruby_gem.md#next-version) says otherwise. Selection still uses release tags. Manual workflows always bump. [`version_references:` and `release_references:`](ruby_gem.md#references) work here too; without `bump: true`, version references change only in the release commit.
+With the default `next_version: nil`, the bump task does nothing and `release.next_version` stays `nil`. [`next_version:`](ruby_gem.md#next-version) set to `:patch`, `:minor`, or `:major` increments that part, then commits and pushes the next version. Selection still uses release tags. Manual workflows always bump. [`version_references:` and `release_references:`](ruby_gem.md#references) work here too; when `next_version:` is `nil`, version references change only in the release commit.
+
+```ruby
+RubyGemRelease::Workflow::SemanticRubyGem.new(
+  version: RubyGemRelease::Version::RubyConstant.new(path: 'lib/example/version.rb', constant: 'VERSION'),
+  next_version: :patch
+).install_tasks
+```
 
 ## State and Callbacks
 

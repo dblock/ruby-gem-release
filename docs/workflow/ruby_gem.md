@@ -8,7 +8,7 @@ The required `version:` object implements `read`, `set!(value)`, and `increment!
 
 ## Next Version
 
-Optional `next_version:` picks the part to increment for the next development version: `:patch` (default), `:minor`, or `:major`, as a Symbol or String. For example, `next_version: :minor` starts `1.3.0` after releasing `1.2.0` or `1.2.1`.
+Optional `next_version:` picks the part to increment for the next development version: `:patch` (default), `:minor`, or `:major`, as a Symbol or String. For example, `next_version: :minor` starts `1.3.0` after releasing `1.2.0` or `1.2.1`. The [semantic workflow](semantic_ruby_gem.md#development-iterations) defaults to `nil`, which skips the next development version.
 
 ## References
 
@@ -26,7 +26,7 @@ RubyGemRelease::Workflow::RubyGem.new(
 - `version_references` hold the version of the package itself, such as `package.json` for a JavaScript package in the same repository. Preparation sets them to the release version in the release commit, and the bump sets them to the next version.
 - `release_references` point at the latest release, such as an installation snippet in a README. Preparation sets them to the release version only.
 
-Every pattern must match in its file, or in at least one file of its glob, and a missing literal file fails. So a stale pattern stops preparation or the bump instead of being skipped. All files are read and checked before any is written. Edits are staged with the other preparation edits, so the release commit includes them. [`Workflow::SemanticRubyGem`](semantic_ruby_gem.md) accepts the same keywords; without `bump: true`, version references change only in the release commit. See [`Version::ReferenceSet`](../version/reference_set.md).
+Every pattern must match in its file, or in at least one file of its glob, and a missing literal file fails. So a stale pattern stops preparation or the bump instead of being skipped. All files are read and checked before any is written. Edits are staged with the other preparation edits, so the release commit includes them. [`Workflow::SemanticRubyGem`](semantic_ruby_gem.md) accepts the same keywords; when its `next_version:` is `nil`, version references change only in the release commit. See [`Version::ReferenceSet`](../version/reference_set.md).
 
 ## Branches
 

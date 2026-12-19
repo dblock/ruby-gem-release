@@ -23,13 +23,19 @@ RSpec.describe RubyGemRelease::Changelog::Notes do
     expect(described_class.new(path: path).read('1.2.3')).to eq('- Fix.')
   end
 
+  it 'rejects expand_references: with its replacement, and invalid references', :aggregate_failures do
+    expect { described_class.new(expand_references: true) }.to raise_error(ArgumentError, 'expand_references: was replaced by references:, which takes :keep or :inline')
+    expect { described_class.new(references: true) }.to raise_error(ArgumentError, 'references must be :keep or :inline')
+  end
+
   it 'expands resolved reference links while leaving code and inline links unchanged' do
     content = "# History\n\n## 1.2.3 (2026/11/07)\n\n- Café [#42][pr], [inline](https://example.com), `[#42][pr]`, and [pr].\n\n```\n[#42][pr]\n```\n\n## Older\n\n[pr]: https://example.com/42 \"Title\"\n"
     File.write(path, content)
-    notes = described_class.new(path: path, expand_references: true).read('1.2.3')
+    notes = described_class.new(path: path, references: :inline).read('1.2.3')
     expect(notes).to include('Café [#42](<https://example.com/42> "Title")', '[pr](<https://example.com/42> "Title")')
     expect(notes).to include('[inline](https://example.com)', '`[#42][pr]`', "```\n[#42][pr]\n```")
     expect(notes).not_to include('## Older', '[pr]:')
+    expect([described_class.new(path: path).read('1.2.3'), described_class.new(path: path, references: 'keep').read('1.2.3')]).to all(include('Café [#42][pr]'))
     expect(File.read(path)).to eq(content)
   end
 
@@ -46,7 +52,7 @@ RSpec.describe RubyGemRelease::Changelog::Notes do
   it 'drops link definitions trailing an expanded section but keeps them otherwise' do
     content = "## 1.0.0 (2026/11/07)\n\n- [Fix][1].\n\n[1]: https://example.com/1\n[Unreleased]: https://example.com/compare\n"
     File.write(path, content)
-    expect(described_class.new(path: path, expand_references: true).read('1.0.0')).to eq('- [Fix](<https://example.com/1>).')
+    expect(described_class.new(path: path, references: :inline).read('1.0.0')).to eq('- [Fix](<https://example.com/1>).')
     expect(described_class.new(path: path).read('1.0.0')).to eq("- [Fix][1].\n\n[1]: https://example.com/1\n[Unreleased]: https://example.com/compare")
   end
 end
