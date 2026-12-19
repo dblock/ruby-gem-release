@@ -17,6 +17,21 @@ permissions:
 
 Without it, the release fails at the verification step, before anything is published.
 
+### Replace `bump:` and `expand_references:`
+
+Two true/false keywords now take values ([#118](https://github.com/dblock/ruby-gem-release/pull/118)). The old keywords raise an error that names the replacement.
+
+`Workflow::SemanticRubyGem` takes `next_version:` instead of `bump:`. The default, `nil`, still skips the next development version. `bump: true` becomes `next_version: :patch`, or `:minor` or `:major` to bump that part:
+
+```ruby
+RubyGemRelease::Workflow::SemanticRubyGem.new(
+  version: RubyGemRelease::Version::RubyConstant.new(path: 'lib/example/version.rb', constant: 'VERSION'),
+  next_version: :patch
+).install_tasks
+```
+
+`Changelog::Notes` takes `references:` instead of `expand_references:`. The default, `:keep`, keeps reference links as written. `expand_references: true` becomes `references: :inline`.
+
 ### Other Changes
 
 Nothing else needs changes. [#104](https://github.com/dblock/ruby-gem-release/pull/104) adds [`Changelog::GitHubReleaseNotes`](docs/changelog/github_release_notes.md), and both Actions interfaces now pass `GH_TOKEN` to the preparation step.

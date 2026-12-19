@@ -42,7 +42,7 @@ Your pipeline must provide a full checkout with tags, dependencies, tests, defau
 
 ## 3. Use Built-in Semantic Decisions
 
-The gem analyzes commits, selects the version, and generates notes once during validation, then exposes the decision as `ctx.analysis` in later callbacks. Do not export the version as `INPUT_VERSION` or analyze again in another process. Having no releasable commits fails validation unless you pass an explicit version. See the [semantic workflow reference](../../docs/workflow/semantic_ruby_gem.md) for version rules, first releases, custom rules, changelog options, and `bump: true`.
+The gem analyzes commits, selects the version, and generates notes once during validation, then exposes the decision as `ctx.analysis` in later callbacks. Do not export the version as `INPUT_VERSION` or analyze again in another process. Having no releasable commits fails validation unless you pass an explicit version. See the [semantic workflow reference](../../docs/workflow/semantic_ruby_gem.md) for version rules, first releases, custom rules, changelog options, and `next_version:`.
 
 ## 4. Implement GitLab Hosting
 

@@ -22,7 +22,7 @@ A new release needs real notes in the unreleased section, which ends at the next
 
 ## Notes
 
-`notes(version)` returns a released section's body without editing the file. Like [read-only notes](notes.md) with `expand_references: true`, it makes reference links inline and drops trailing link definitions. Unreleased, missing, duplicate, or empty sections raise. The [standard workflow](../workflow/ruby_gem.md#hosting) passes the result to hosting.
+`notes(version)` returns a released section's body without editing the file. Like [read-only notes](notes.md) with `references: :inline`, it makes reference links inline and drops trailing link definitions. Unreleased, missing, duplicate, or empty sections raise. The [standard workflow](../workflow/ruby_gem.md#hosting) passes the result to hosting.
 
 ## Prepare Next
 

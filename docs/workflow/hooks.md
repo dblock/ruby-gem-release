@@ -46,7 +46,7 @@ Retried tasks and jobs run hooks again, so make them safe to repeat. Some hooks 
 
 - `authenticate` hooks, when the destination shows the version is already published;
 - hosting hooks, when hosting is disabled;
-- semantic development hooks, when `bump: false`.
+- semantic development hooks, when `next_version:` is `nil`.
 
 Each Actions step reloads the Rakefile and registers hooks again; nothing is saved between steps.
 

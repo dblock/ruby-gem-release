@@ -9,15 +9,16 @@ module RubyGemRelease
     class SemanticRubyGem < RubyGem
       attr_reader :semantic_release
 
-      def initialize(semantic_release: SemanticRelease.new, changelog: Changelog::Generated.new, bump: false, branches: nil, **options)
-        raise ArgumentError, 'bump must be true or false' unless [true, false].include?(bump)
+      # next_version: nil, the default, skips the development iteration; :patch, :minor, or :major bumps that part.
+      def initialize(semantic_release: SemanticRelease.new, changelog: Changelog::Generated.new, next_version: nil, branches: nil, **options)
+        check_next_version!(next_version, options)
         raise ArgumentError, 'semantic releases run only from the default branch and do not accept branches' unless branches.nil?
         raise ArgumentError, 'semantic releases generate their own notes and do not accept a release notes generator' if changelog.respond_to?(:generate_notes)
         raise ArgumentError, 'semantic releases do not support prerelease channels; use Workflow::RubyGem' if options.key?(:channels)
 
         @semantic_release = semantic_release
-        @bump = bump
-        super(changelog: changelog, **options)
+        @bump = !next_version.nil?
+        super(changelog: changelog, next_version: next_version || :patch, **options)
       end
 
       def environment
@@ -25,6 +26,11 @@ module RubyGemRelease
       end
 
       private
+
+      def check_next_version!(next_version, options)
+        raise ArgumentError, 'bump: was replaced by next_version:, which takes nil (no bump), :patch, :minor, or :major' if options.key?(:bump)
+        raise ArgumentError, 'next_version must be nil, :patch, :minor, or :major' unless next_version.nil? || NEXT_VERSIONS.map(&:to_s).include?(next_version.to_s)
+      end
 
       def install_callbacks(tasks)
         tasks.validate { |ctx| validate_with_hooks(ctx) }

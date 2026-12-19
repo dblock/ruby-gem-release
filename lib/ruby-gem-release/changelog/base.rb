@@ -34,7 +34,7 @@ module RubyGemRelease
       # Released section body with reference links expanded, for hosted release notes.
       def notes(version)
         validate_version(version)
-        Notes.new(path: @path, heading: method(:release_pattern), expand_references: true).read(version)
+        Notes.new(path: @path, heading: method(:release_pattern), references: :inline).read(version)
       end
 
       def prepare_next!(release)
