@@ -215,3 +215,4 @@ Hosting objects create a release page with notes and the gem after the tag is pu
 
 - [`Hosting::GitHubRelease`](hosting/github_release.md): A GitHub Release with changelog or generated notes and the exact gem attached.
 - [`Assets`](assets.md): Project-built files, with an inventory, attached to the GitHub Release next to the gem.
+- [`Download`](download.md): Files built elsewhere, downloaded before the gem and assets are built.

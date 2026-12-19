@@ -41,7 +41,7 @@ A valid signature does not prove review. Put merged-PR, maintainer, backport, or
 
 `notes:` optionally takes a [read-only notes reader](../changelog/notes.md). Invalid or empty notes fail validation, before anything is published.
 
-`assets:` optionally takes [release assets](../assets.md). Their package command runs on the tagged commit after the package build and before the bundle is saved, so it must leave the checkout clean, and the hosted release attaches them with an inventory.
+`download:` optionally takes [downloads](../download.md), made on the tagged commit before the package build. `assets:` optionally takes [release assets](../assets.md). Their package command runs on the tagged commit after the package build and before the bundle is saved, so it must leave the checkout clean, and the hosted release attaches them with an inventory.
 
 ## Package Sets and Retained Inputs
 
@@ -63,6 +63,6 @@ with:
     ${{ runner.temp }}/reviewed/*.json
 ```
 
-Use a run ID and artifact name you reviewed; do not pick the latest successful build during publication. Downloading artifacts needs `actions: read` permission in the caller. Download outside the checkout so it stays clean. The Rakefile loads after this command, and its digests and audit policy still decide what is accepted.
+Use a run ID and artifact name you reviewed; do not pick the latest successful build during publication. To use platform gems that earlier jobs of the same run built instead, list them in [`download:`](../download.md#prebuilt-platform-gems). Downloading artifacts needs `actions: read` permission in the caller. Download outside the checkout so it stays clean. The Rakefile loads after this command, and its digests and audit policy still decide what is accepted.
 
 `release.gem`, `release.json`, and `release.bundle` are always saved too. A collection may produce only member archives and the bundle, so list every member archive and its reviewed manifest in `artifacts`. Uploads do not replace Ruby-side verification. Local tests do not cover live Actions artifact transfer or OIDC.

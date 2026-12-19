@@ -71,14 +71,18 @@ The hosted release uses the release's own notes when it has them, as semantic re
 
 ## Assets
 
-Optional `assets:` takes a [`RubyGemRelease::Assets`](../assets.md) object, or any object that implements `build!(release, name:, reserved:)`, `artifacts(release)`, and `package_command`. Its package command builds project files on the release commit, after the gem and before the tag, and the hosted release attaches them with an inventory. A `package_command` is required. [`Workflow::SemanticRubyGem`](semantic_ruby_gem.md) accepts the same keyword.
+Optional `assets:` takes a [`RubyGemRelease::Assets`](../assets.md) object, or any object that implements `build!(release, name:, reserved:)`, `artifacts(release)`, and `package_command`. Its package command builds project files on the release commit, after the gem and before the tag, and the hosted release attaches them with an inventory. A `package_command` is required unless `download:` is set. [`Workflow::SemanticRubyGem`](semantic_ruby_gem.md) accepts the same keyword.
+
+## Download
+
+Optional `download:` takes an array of [`RubyGemRelease::Download`](../download.md) entries, or a `RubyGemRelease::Downloads` object with its own fetcher. It downloads artifacts of the current run, assets of a published release, or pinned HTTPS files after the release commit and before the gem and assets are built.
 
 ## Install Tasks
 
 `install_tasks` registers the release tasks without running them or changing files. Use it instead of `Tasks.install` with manual callbacks, never both. A release runs these steps:
 
 1. Preparation applies an explicit version, if given, and updates the changelog.
-2. In Actions, a checkpoint commits, builds the gem and any [assets](../assets.md), and tags, then the artifacts are saved.
+2. In Actions, a checkpoint commits, makes any [downloads](../download.md), builds the gem and any [assets](../assets.md), and tags, then the artifacts are saved.
 3. Publication authenticates if needed, repeats the commit, build, and tag, publishes the package, pushes the release commit and tag, and creates the hosted release with any assets.
 4. The next development version is prepared, committed, and pushed.
 

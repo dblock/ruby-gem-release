@@ -18,7 +18,7 @@ packages = RubyGemRelease::Package::Collection.new(
 
 `packages:` must be a nonempty array. Members must share one version and have unique gem identities and filenames. Give each built package its own directory.
 
-A prebuilt package checks its SHA256, name, version, platform, filename, and optional `audit:` every time it is used. `build!` only checks; it never rebuilds. Pass the reviewed digest from the original build. The library never searches for archives, restores state, or trusts a digest computed from an unknown file.
+A prebuilt package checks its SHA256, name, version, platform, filename, and optional `audit:` every time it is used. The archive needs to exist only then, so it can come from a [download](../download.md#prebuilt-platform-gems) during the release; until it exists, `built?` is false. `build!` only checks; it never rebuilds. Pass the reviewed digest from the original build. The library never searches for archives, restores state, or trusts a digest computed from an unknown file.
 
 ## Build Manifests
 

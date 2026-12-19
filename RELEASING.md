@@ -73,6 +73,7 @@ To recover, rerun with the same source commit and inputs, including the release 
 - **RubyGems** accepts an existing version only if its SHA256 matches.
 - **Git** reuses matching commits, never moves tags, and never rewinds newer remote commits.
 - **Bump** calculates from the release version, so it never bumps twice.
+- **Downloads** run again in a new attempt and are reused within one. Re-running only the failed job keeps the earlier jobs' artifacts, so the bytes match. Re-running all jobs rebuilds them, so a gem, prebuilt archive, or asset built from them must be reproducible, or RubyGems, the reviewed digest, or the hosted asset check stops the release. A rerun of a published release downloads again, so its artifacts must not have expired.
 - **Release assets** are built again on a new runner. A hosted asset with the same SHA-256 is kept, and a differing one stops the run instead of being replaced. Make the package command reproducible, for example with `SOURCE_DATE_EPOCH`; otherwise delete the differing hosted asset by hand before rerunning.
 - **GitHub Release** replaces differing metadata, changelog notes, and gem archives. GitHub-generated notes, used when there are no notes, are kept. With [`GitHubReleaseNotes`](docs/changelog/github_release_notes.md), a rerun generates the notes again and replaces them if they differ.
 

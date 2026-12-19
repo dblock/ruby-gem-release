@@ -17,12 +17,12 @@ module RubyGemRelease
       DEFAULT_HOSTING = Object.new.freeze
       private_constant :DEFAULT_HOSTING
 
-      attr_reader :version, :changelog, :package, :destination, :git, :hosting, :provider, :assets
+      attr_reader :version, :changelog, :package, :destination, :git, :hosting, :provider, :assets, :download
 
       def initialize(version:, changelog:, provider: ExecutionProvider.current,
                      package: Package::RubyGem.new(gemspec: provider.fetch('GEMSPEC_PATH', provider.fetch('INPUT_GEMSPEC_PATH', '')) || '', directory: provider.directory),
                      destination: Destination::RubyGems.new,
-                     git: nil, hosting: DEFAULT_HOSTING, branches: nil, assets: nil,
+                     git: nil, hosting: DEFAULT_HOSTING, branches: nil, assets: nil, download: nil,
                      validate: nil, success: nil, failure: nil, next_version: :patch)
         configure_version!(version, next_version)
         @changelog = changelog
@@ -30,7 +30,7 @@ module RubyGemRelease
         @destination = destination
         @provider = provider
         configure_branch!(branches, git, hosting)
-        configure_assets!(assets)
+        configure_files!(assets, download)
         @validate = validate
         @success = success
         @failure = failure
@@ -112,6 +112,7 @@ module RubyGemRelease
 
       def prepare_publication(ctx)
         run_stage(:commit_release, ctx) { @git.commit!(ctx.release) }
+        download_files(ctx)
         run_stage(:build_package, ctx) { @package.build!(ctx.release) }
         build_assets(ctx)
         run_stage(:tag_release, ctx) { @git.tag!(ctx.release) }

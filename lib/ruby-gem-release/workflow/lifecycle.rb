@@ -3,13 +3,14 @@
 require 'rubygems/package'
 require_relative '../tasks'
 require_relative '../assets'
+require_relative '../downloads'
 require_relative 'hooks'
 
 module RubyGemRelease
   module Workflow
     # Shared hook registration, task installation, and publication checks.
-    # Including workflows set @package, @destination, @provider, and @assets,
-    # and define install_callbacks, validate_release, and prepare_publication.
+    # Including workflows set @package, @destination, @provider, @assets, and
+    # @download, and define install_callbacks, validate_release, and prepare_publication.
     module Lifecycle
       def before(stage, &)
         hooks.register(:before, stage, &)
@@ -53,11 +54,23 @@ module RubyGemRelease
         @hooks ||= Hooks.new
       end
 
-      def configure_assets!(assets)
-        raise ArgumentError, 'assets must implement build!, artifacts, and package_command' unless assets.nil? || %i[build! artifacts package_command].all? { |name| assets.respond_to?(name) }
-        raise ArgumentError, 'assets require a package_command' if assets && assets.package_command.nil?
+      # Configures downloads first, since they make the asset package command optional.
+      def configure_files!(assets, download)
+        @download = download.is_a?(Array) ? Downloads.new(download, directory: @provider.directory) : download
+        raise ArgumentError, 'download must be an array of RubyGemRelease::Download entries or implement fetch!' unless @download.nil? || @download.respond_to?(:fetch!)
 
         @assets = assets
+        check_assets! if assets
+      end
+
+      def check_assets!
+        raise ArgumentError, 'assets must implement build!, artifacts, and package_command' unless %i[build! artifacts package_command].all? { |name| @assets.respond_to?(name) }
+        raise ArgumentError, 'assets require a package_command unless download is configured' if @assets.package_command.nil? && @download.nil?
+      end
+
+      # Downloads after the release commit and before any build, so the gem and assets can include the files.
+      def download_files(ctx)
+        run_stage(:download_files, ctx) { @download.fetch!(ctx.release) } if @download
       end
 
       # Builds project assets on the commit that will be tagged, after the gem, so their names can be checked against it.
