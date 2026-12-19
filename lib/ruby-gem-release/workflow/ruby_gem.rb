@@ -6,6 +6,7 @@ require_relative '../destination/ruby_gems'
 require_relative '../source_control/git'
 require_relative '../hosting/github_release'
 require_relative '../version/interface'
+require_relative '../version/reference_set'
 require_relative 'release_branch'
 
 module RubyGemRelease
@@ -23,8 +24,8 @@ module RubyGemRelease
                      package: Package::RubyGem.new(gemspec: provider.fetch('GEMSPEC_PATH', provider.fetch('INPUT_GEMSPEC_PATH', '')) || '', directory: provider.directory),
                      destination: Destination::RubyGems.new,
                      git: nil, hosting: DEFAULT_HOSTING, branches: nil, assets: nil, download: nil,
-                     validate: nil, success: nil, failure: nil, next_version: :patch)
-        configure_version!(version, next_version)
+                     validate: nil, success: nil, failure: nil, next_version: :patch, version_references: nil, release_references: nil)
+        configure_version!(version, next_version, version_references, release_references)
         @changelog = changelog
         @package = package
         @destination = destination
@@ -59,13 +60,21 @@ module RubyGemRelease
         release_branch ? Hosting::GitHubRelease.new(latest: false) : Hosting::GitHubRelease.new
       end
 
-      def configure_version!(version, next_version)
+      def configure_version!(version, next_version, version_references, release_references)
+        configure_references!(version_references, release_references)
         @version = Version::Interface.check!(version)
         part = next_version.to_sym if next_version.is_a?(String) || next_version.is_a?(Symbol)
         raise ArgumentError, 'next_version must be :major, :minor, or :patch' unless NEXT_VERSIONS.include?(part)
         raise ArgumentError, "version object's increment! must accept part: to use next_version: #{part.inspect}" unless part == :patch || increment_accepts_part?
 
         @next_version = part
+      end
+
+      # Version references follow the release and next versions; release references follow only the release.
+      def configure_references!(version_references, release_references)
+        @version_references = Version::ReferenceSet.new(version_references, name: 'version_references') if version_references
+        release = Version::ReferenceSet.new(release_references, name: 'release_references') if release_references
+        @release_references = [@version_references, release].compact.reduce(:+)
       end
 
       def increment_accepts_part?
@@ -101,7 +110,10 @@ module RubyGemRelease
       def prepare_release(ctx)
         ctx = record_generated_notes(ctx)
         @git.stage_changes! do
-          run_stage(:prepare_release, ctx) { prepare_release_files(ctx.release) }
+          run_stage(:prepare_release, ctx) do
+            prepare_release_files(ctx.release)
+            @release_references&.update!(@version.read)
+          end
         end
       end
 
@@ -174,6 +186,7 @@ module RubyGemRelease
         @git.stage_changes! do
           run_stage(:prepare_next, ctx, after_context: -> { next_ctx }) do
             next_ctx = ctx.with(release: ctx.release.with_next_version(@version.increment!(from: ctx.release.version, **increment_options)))
+            @version_references&.update!(next_ctx.release.next_version)
             @changelog&.prepare_next!(next_ctx.release)
           end
         end

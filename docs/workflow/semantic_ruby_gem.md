@@ -73,7 +73,7 @@ GitHub hosting uses `release.notes` unchanged; the manual workflows use `--gener
 
 ## Development Iterations
 
-With the default `bump: false`, the bump task does nothing and `release.next_version` stays `nil`. `bump: true` increments, commits, and pushes the next version, using patch unless [`next_version:`](ruby_gem.md#next-version) says otherwise. Selection still uses release tags. Manual workflows always bump.
+With the default `bump: false`, the bump task does nothing and `release.next_version` stays `nil`. `bump: true` increments, commits, and pushes the next version, using patch unless [`next_version:`](ruby_gem.md#next-version) says otherwise. Selection still uses release tags. Manual workflows always bump. [`version_references:` and `release_references:`](ruby_gem.md#references) work here too; without `bump: true`, version references change only in the release commit.
 
 ## State and Callbacks
 

@@ -171,6 +171,7 @@ Version objects read, set, and bump the version in your project files. For other
 - [`Version::RubyConstant`](version/ruby_constant.md): A numeric version in a Ruby constant, updated without running the file.
 - [`Version::PlainText`](version/plain_text.md): A numeric version in a plain text file, such as `VERSION`.
 - [`Version::References`](version/references.md): Wraps another version object and also updates version references in other files, such as README pins, to the released version during the next development bump.
+- [`Version::ReferenceSet`](version/reference_set.md): The files behind the workflow's `version_references:` and `release_references:`, updated in the release commit, and for version references also in the bump.
 
 ### Release Callbacks
 

@@ -10,6 +10,24 @@ The required `version:` object implements `read`, `set!(value)`, and `increment!
 
 Optional `next_version:` picks the part to increment for the next development version: `:patch` (default), `:minor`, or `:major`, as a Symbol or String. For example, `next_version: :minor` starts `1.3.0` after releasing `1.2.0` or `1.2.1`.
 
+## References
+
+Optional `version_references:` and `release_references:` update other files that name the version. Each maps file paths or `Dir.glob` patterns to arrays of regular expressions that capture the version as `version`:
+
+```ruby
+RubyGemRelease::Workflow::RubyGem.new(
+  version: RubyGemRelease::Version::RubyConstant.new(path: 'lib/example/version.rb', constant: 'VERSION'),
+  changelog: RubyGemRelease::Changelog::KeepAChangelog.new,
+  version_references: { 'package.json' => [/"version": "(?<version>[^"]+)"/] },
+  release_references: { 'README.md' => [/gem 'example', '~> (?<version>[^']+)'/] }
+).install_tasks
+```
+
+- `version_references` hold the version of the package itself, such as `package.json` for a JavaScript package in the same repository. Preparation sets them to the release version in the release commit, and the bump sets them to the next version.
+- `release_references` point at the latest release, such as an installation snippet in a README. Preparation sets them to the release version only.
+
+Every pattern must match in its file, or in at least one file of its glob, and a missing literal file fails. So a stale pattern stops preparation or the bump instead of being skipped. All files are read and checked before any is written. Edits are staged with the other preparation edits, so the release commit includes them. [`Workflow::SemanticRubyGem`](semantic_ruby_gem.md) accepts the same keywords; without `bump: true`, version references change only in the release commit. See [`Version::ReferenceSet`](../version/reference_set.md).
+
 ## Branches
 
 Optional `branches:` lists the exact names of the branches a release may run from. Without it, releases run only from the default branch. Use it to release patches from a maintenance branch:
