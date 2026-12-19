@@ -33,6 +33,24 @@ RSpec.describe RubyGemRelease::Tasks do
     expect(verifier).to have_received(:verify!).with(id: '7')
   end
 
+  it 'writes the attestation subjects that the workflow lists for the release', :aggregate_failures do
+    Dir.mktmpdir do |directory|
+      gem = File.join(directory, 'example-2.0.0.gem').tap { |path| File.write(path, 'gem') }
+      workflow = Struct.new(:paths) do
+        def attestation_subjects(release) = release.version == '2.0.0' ? paths : []
+      end.new([gem])
+      ENV['RELEASE_DATA_DIR'] = directory
+      described_class.install(workflow: workflow)
+      expect { Rake::Task['release:workflow:attestation_subjects'].invoke }.to output(/example-2.0.0.gem/).to_stdout
+      expect(File.read(File.join(directory, 'release-attestation-subjects.txt'))).to eq("#{Digest::SHA256.hexdigest('gem')}  example-2.0.0.gem\n")
+    end
+  end
+
+  it 'requires a workflow that lists attestation subjects' do
+    described_class.install
+    expect { Rake::Task['release:workflow:attestation_subjects'].invoke }.to raise_error(RuntimeError, /must implement attestation_subjects/)
+  end
+
   it 'does not require release metadata for absent result callbacks' do
     %w[RELEASE_VERSION GEMSPEC_VERSION RELEASE_DATE].each { |key| ENV.delete(key) }
     described_class.install

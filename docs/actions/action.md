@@ -53,6 +53,7 @@ Inputs, defaults, callbacks, and environment variables match the [workflow refer
 
 - Set inputs under the step's `with:`, not the job's.
 - All inputs are strings, and there is no `dry-run` input.
+- `attestations` takes the same kinds as the workflow input. An unknown kind fails before the release starts. Add `attestations: write` to your permissions when you set `build-provenance`.
 - `gemfile` defaults to empty, which keeps any `BUNDLE_GEMFILE` your job already sets. A value is exported for all later steps before Ruby setup.
 - Inputs are exported through `GITHUB_ENV`, so they stay set for later steps in your job. `release:workflow:configure` rejects line breaks before exporting anything.
 - `timezone` exports `TZ`, which also affects your later steps. See [Timezone](release.md#timezone).

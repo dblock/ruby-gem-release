@@ -67,6 +67,7 @@ module RubyGemRelease
       def publish(ctx)
         release = publication_release(ctx.release)
         prepare_publication(ctx)
+        check_attestation!(ctx)
         run_stage(:publish_registry, ctx) { @destination.publish!(release, package: @package) }
         verify_source!(release)
         run_stage(:publish_hosted_release, ctx) { @hosting.publish!(release, package: @package, **hosting_options) } if @hosting

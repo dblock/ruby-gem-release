@@ -101,10 +101,12 @@ Optional `download:` takes an array of [`RubyGemRelease::Download`](../download.
 
 1. Preparation applies an explicit version, if given, and updates the changelog.
 2. In Actions, a checkpoint commits, makes any [downloads](../download.md), builds the gem and any [assets](../assets.md), and tags, then the artifacts are saved.
-3. Publication authenticates if needed, repeats the commit, build, and tag, publishes the package, pushes the release commit and tag, and creates the hosted release with any assets.
+3. Publication authenticates if needed, repeats the commit, build, and tag, checks the rebuilt files against any [build provenance attestation](../actions/release.md#build-provenance), publishes the package, pushes the release commit and tag, and creates the hosted release with any assets.
 4. The next development version is prepared, committed, and pushed.
 
 Optional `success:` and `failure:` callbacks send notifications. `success` receives an execution context after the next version is pushed. `failure` receives a `RubyGemRelease::ReleaseFailure`, which may have no release after an early failure. A failure callback never makes a failed run succeed.
+
+`attestation_subjects(release)` returns the paths of every file the release publishes: the package archives, then any assets and their inventory. `release:workflow:attestation_subjects` lists them, so a custom workflow must implement it to use `attestations`.
 
 Contexts expose the workflow as `ctx.workflow`. Each process rebuilds it from the Rakefile.
 

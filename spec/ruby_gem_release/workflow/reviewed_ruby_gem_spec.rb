@@ -3,6 +3,7 @@
 require 'spec_helper'
 require 'ruby-gem-release/workflow/reviewed_ruby_gem'
 require 'ruby-gem-release/changelog/notes'
+require 'ruby-gem-release/package/collection'
 
 RSpec.describe RubyGemRelease::Workflow::ReviewedRubyGem do
   let(:values) do
@@ -49,6 +50,13 @@ RSpec.describe RubyGemRelease::Workflow::ReviewedRubyGem do
     %w[workflow:checkpoint publish].each { |phase| Rake::Task["release:#{phase}"].invoke }
     expect(assets).to have_received(:build!).with(anything, name: 'example', reserved: ['example-1.2.3.gem']).twice
     expect(objects.fetch(:hosting)).to have_received(:publish!).with(anything, package: objects.fetch(:package), assets: assets)
+  end
+
+  it 'lists every member of a package collection and the assets as attestation subjects' do
+    collection = instance_double(RubyGemRelease::Package::Collection, artifacts: %w[java/example-1.2.3-java.gem example-1.2.3.gem])
+    assets = instance_double(RubyGemRelease::Assets, package_command: ['make'], build!: nil, artifacts: %w[example.tar.gz example-1.2.3.assets.json])
+    workflow = described_class.new(branches: ['7-2-stable'], provider: RubyGemRelease::ExecutionProvider.new(environment: values), **objects, package: collection, assets: assets)
+    expect(workflow.attestation_subjects(have_attributes(version: '1.2.3'))).to eq(%w[java/example-1.2.3-java.gem example-1.2.3.gem example.tar.gz example-1.2.3.assets.json])
   end
 
   it 'downloads on the reviewed commit before building the package' do

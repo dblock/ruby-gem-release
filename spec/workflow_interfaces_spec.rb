@@ -4,6 +4,7 @@ require 'spec_helper'
 require 'yaml'
 require 'open3'
 require 'tmpdir'
+require 'ruby-gem-release/workflow/attestation'
 
 RSpec.describe 'Release interface contracts' do
   shared_examples 'a release interface' do
@@ -61,7 +62,20 @@ RSpec.describe 'Release interface contracts' do
       expect(verification.fetch('env')).to eq('GH_TOKEN' => '${{ github.token }}', 'RELEASE_ARTIFACT_ID' => '${{ steps.preserve_release_artifacts.outputs.artifact-id }}',
                                               'RELEASE_STEP_ID' => 'verify_release_artifacts')
       expect(steps.index(verification)).to eq(steps.index { |step| step['id'] == 'preserve_release_artifacts' } + 1)
-      expect(steps.index(verification)).to eq(steps.index { |step| step['id'] == 'publish_release' } - 1)
+      expect(steps.index(verification)).to eq(steps.index { |step| step['id'] == 'list_attestation_subjects' } - 1)
+    end
+
+    it 'attests the verified release files only when asked, after artifact verification and right before publication', :aggregate_failures do
+      subjects, attestation, publication = %w[list_attestation_subjects attest_release_artifacts publish_release].map { |id| steps.find { |step| step['id'] == id } }
+      expect(steps.index(subjects)).to eq(steps.index { |step| step['id'] == 'verify_release_artifacts' } + 1)
+      expect([steps.index(attestation), steps.index(publication)]).to eq([steps.index(subjects) + 1, steps.index(subjects) + 2])
+      expect([subjects.fetch('if'), attestation.fetch('if')]).to all(eq(attest_condition))
+      expect(subjects.fetch('run')).to eq('bundle exec rake release:workflow:attestation_subjects')
+      expect(subjects.dig('env', 'RELEASE_STEP_ID')).to eq('list_attestation_subjects')
+      expect(attestation.fetch('uses')).to match(%r{\Aactions/attest@\h{40}\z})
+      expect(attestation.fetch('with')).to eq('subject-checksums' => "${{ runner.temp }}/#{RubyGemRelease::Workflow::Attestation::FILE}")
+      expect(publication.fetch('env')).to include('RELEASE_ATTESTATIONS' => "${{ steps.attest_release_artifacts.outcome == 'success' && 'build-provenance' || '' }}",
+                                                  'RELEASE_ATTESTATION_URL' => '${{ steps.attest_release_artifacts.outputs.attestation-url }}')
     end
 
     it 'requires artifacts before publication and handles failures after Ruby setup' do
@@ -139,7 +153,14 @@ RSpec.describe 'Release interface contracts' do
     let(:workflow) { YAML.load_file('.github/workflows/release.yml') }
     let(:steps) { workflow.fetch('jobs').fetch('release').fetch('steps') }
 
+    let(:attest_condition) { "${{ contains(inputs.attestations, 'build-provenance') }}" }
+
     it_behaves_like 'a release interface'
+
+    it 'keeps build provenance attestation off by default' do
+      expect(workflow.dig(true, 'workflow_call', 'inputs', 'attestations')).to include('type' => 'string', 'default' => '')
+      %w[preflight release].each { |job| expect(workflow.dig('jobs', job, 'env', 'INPUT_ATTESTATIONS')).to eq('${{ inputs.attestations }}') }
+    end
 
     it 'passes the configured timezone to the release job' do
       expect(workflow.dig('jobs', 'release', 'env', 'TZ')).to eq('${{ inputs.timezone }}')
@@ -222,7 +243,14 @@ RSpec.describe 'Release interface contracts' do
     let(:workflow) { YAML.load_file('action.yml') }
     let(:steps) { workflow.fetch('runs').fetch('steps') }
 
+    let(:attest_condition) { "${{ contains(inputs.attestations, 'build-provenance') }}" }
+
     it_behaves_like 'a release interface'
+
+    it 'keeps build provenance attestation off by default and checks the input value', :aggregate_failures do
+      expect(workflow.dig('inputs', 'attestations', 'default')).to eq('')
+      expect(steps.find { |step| step['id'] == 'configure_release_inputs' }.dig('env', 'INPUT_ATTESTATIONS')).to eq('${{ inputs.attestations }}')
+    end
 
     it 'passes the configured timezone to input configuration' do
       expect(steps.find { |step| step['id'] == 'configure_release_inputs' }.dig('env', 'TZ')).to eq('${{ inputs.timezone }}')
