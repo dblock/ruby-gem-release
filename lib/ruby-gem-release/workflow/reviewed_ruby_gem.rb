@@ -14,13 +14,13 @@ module RubyGemRelease
 
       def initialize(package:, branches:, notes: nil, provider: ExecutionProvider.current, git: nil,
                      destination: Destination::RubyGems.new, hosting: Hosting::GitHubRelease.new,
-                     assets: nil, download: nil, validate: nil, success: nil, failure: nil)
+                     assets: nil, download: nil, containers: nil, validate: nil, success: nil, failure: nil)
         @package = package
         @destination = destination
         @git = git || SourceControl::ReviewedGit.new(branch: provider.ref.delete_prefix('refs/heads/'), branches: branches, directory: provider.directory)
         @hosting = hosting
         @provider = provider
-        configure_files!(assets, download)
+        configure_files!(assets, download, containers)
         @notes = notes
         @validate = validate
         @success = success
@@ -61,6 +61,7 @@ module RubyGemRelease
         download_files(ctx)
         run_stage(:build_package, ctx) { @package.build!(ctx.release) }
         build_assets(ctx)
+        check_containers(ctx)
         @git.preserve!(ctx.release, expected: @provider.fetch('SOURCE_COMMIT'))
       end
 
@@ -71,6 +72,7 @@ module RubyGemRelease
         run_stage(:publish_registry, ctx) { @destination.publish!(release, package: @package) }
         verify_source!(release)
         run_stage(:publish_hosted_release, ctx) { @hosting.publish!(release, package: @package, **hosting_options) } if @hosting
+        publish_containers(ctx) if @hosting
         verify_registry(ctx)
       end
 

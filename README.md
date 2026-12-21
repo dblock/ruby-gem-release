@@ -133,6 +133,7 @@ Replace only what you need. See the [standard workflow](docs/workflow/ruby_gem.m
 - **Extra steps:** add [lifecycle hooks](docs/workflow/hooks.md) for checks, file edits, publication observers, and notifications without replacing the pipeline.
 - **Custom callbacks:** replace [validation, preparation, publication, and notifications](docs/tasks.md). Callbacks receive an [execution context](docs/execution_context.md) with release data, step history, and the workflow.
 - **Semantic releases:** opt into [Conventional Commits, versions from release history, and generated notes](docs/workflow/semantic_ruby_gem.md).
+- **Container images:** push `docker save` release assets to [container registries](docs/containers.md) after the GitHub Release.
 - **Packages and registries:** override [how the gem is built](docs/package/ruby_gem.md) or [where it is published](docs/destination.md).
 - **Release hosting:** replace or turn off [GitHub Release creation](docs/workflow/ruby_gem.md#hosting) without affecting gem publication or Git, or attach [project-built release assets](docs/assets.md) next to the gem, including [files built by other jobs](docs/download.md).
 - **CI platforms:** choose the platform, registry, and hosting independently. Supply an [execution provider](docs/execution_provider.md) for environment variables, metadata, temporary storage, and authentication. GitHub Actions is the only built-in platform; others need their own adapter and pipeline.

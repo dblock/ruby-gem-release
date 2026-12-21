@@ -19,8 +19,9 @@
 | `Hosting::GitHubRelease`    | Create the GitHub Release after the remote tag exists.                         |
 | `Assets`                    | Build, retain, inventory, and check project files attached to the release.     |
 | `Downloads`                 | Download listed files into ignored directories before anything is built.       |
+| `Containers`                | Push image archives among the release assets to container registries.          |
 
-Execution platform, registry, and hosting are independent choices. Built-in support covers GitHub Actions, RubyGems, and GitHub Releases. A hosting provider needs only an idempotent `publish!(release, package:)`, which also takes `assets:` when release assets are configured; there is no base class. Class, documentation, and spec paths mirror namespaces.
+Execution platform, registry, and hosting are independent choices. Built-in support covers GitHub Actions, RubyGems, GitHub Releases, and [container images](docs/containers.md). A hosting provider needs only an idempotent `publish!(release, package:)`, which also takes `assets:` when release assets are configured; there is no base class. Class, documentation, and spec paths mirror namespaces.
 
 ## Lifecycle and Publication
 
@@ -36,13 +37,15 @@ Keep both YAML interfaces thin and consistent. The reusable workflow does not re
 
 What is tested is what is released. Only trusted preparation edits are staged, and publication fails on any later change to the working tree or index instead of staging it. See [Git preparation](docs/source_control/git.md#clean-checkout-and-preparation).
 
-Optional [release assets](docs/assets.md) follow the same rule. A trusted project command builds them on the commit that will be tagged, and the files are copied unchanged into retained storage with an inventory of sizes and SHA-256 digests. The check command runs against those copies, and hosting attaches the same copies. A retry reuses retained files only for the same version and commit, and never replaces a differing hosted asset. The library knows nothing about installers or archive formats; selecting, building, and checking them stay project-owned.
+Optional [release assets](docs/assets.md) follow the same rule. A trusted project command builds them on the commit that will be tagged, and the files are copied unchanged into retained storage with an inventory of sizes and SHA-256 digests. The check command runs against those copies, and hosting attaches the same copies. A retry reuses retained files only for the same version and commit, and never replaces a differing hosted asset. The library knows nothing about installers or archive formats, except the image archives that [containers](docs/containers.md) push; selecting, building, and checking them stay project-owned.
 
 [Downloads](docs/download.md) bring in files that other jobs or releases built. They keep the rule that the library never searches for artifacts to recover: a download fetches only the names or globs the project lists, matched against artifacts of the current run, assets of a release tag of the same repository, or a URL pinned by SHA-256. It never reads another run, picks the latest build, or matches the workflow's own `release-gem-*` recovery artifacts, so it is an explicit input like `prepare-artifacts`, not recovery. Files land in empty Git-ignored directories, never overwrite each other, and are checked before anything is built. A record of their digests lets publication in the same attempt reuse them, like the gem manifest; a new attempt downloads again.
 
 Lifecycle hooks add checks and project edits without replacing the release order; only preparation hooks may edit files. See the [hook guide](docs/workflow/hooks.md). Already-reviewed signed tags use the separate [reviewed workflow](docs/workflow/reviewed_ruby_gem.md), which shares the hook lifecycle but never commits, tags, pushes, or bumps.
 
 Version and changelog objects edit source text without evaluating it, so formatting is preserved. Changelog parsing loads the optional `Commonmarker` gem, so the core gem needs no native dependencies. Malformed content fails instead of being skipped. Version references in other files work the same way and fail when a pattern matches nothing. See the [version](docs/version/ruby_constant.md), [references](docs/version/references.md), [reference set](docs/version/reference_set.md), and [changelog](docs/changelog/base.md) contracts.
+
+[Container images](docs/containers.md) are the one artifact the library publishes besides the gem and hosted files. The registry client is a small part of the OCI distribution API on Ruby's standard library, so the release job needs no container runtime and no new dependency. It pushes the retained assets and never builds. Images are checked before the tag exists and pushed after the hosted release, because a registry push cannot be atomic with it. Registries are independent, and a rerun completes what is missing. A version tag is never replaced, and moving tags never go back. The GitHub token logs in only to `ghcr.io`, so a wrong or foreign registry never receives it. Other registries name their own login variables. GitHub Enterprise Server registries get no exception, because the release workflows do not support that server.
 
 ## Contexts and State
 
