@@ -74,6 +74,10 @@ To require approval from a maintainer, protect the `release` environment with [M
 
 The action runs the [release prerequisites](release.md#release-prerequisites) check before any edit or publication. To check without releasing, run `bundle exec rake release:workflow:preflight` in a job in the same workflow file and `release` environment, with `id-token: write`. RubyGems matches the workflow file and environment, so a check from elsewhere proves nothing about the release job.
 
+## Container Images
+
+To publish [container images](../containers.md) to `ghcr.io`, add `packages: write` to the job's permissions. Other registries need `auth:` with login variables; set them in the job's `env:`, so that every step of the action sees them.
+
 ## Release and Recovery
 
 Dispatch the first release with `gh workflow run release.yml -f rubygems-owner=YOUR_ACCOUNT_ID`, using your numeric account ID. For later releases, omit `rubygems-owner`. Validate locally before you approve publication.

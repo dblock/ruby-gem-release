@@ -52,6 +52,22 @@ RSpec.describe RubyGemRelease::Workflow::ReviewedRubyGem do
     expect(objects.fetch(:hosting)).to have_received(:publish!).with(anything, package: objects.fetch(:package), assets: assets)
   end
 
+  it 'checks container images before preserving the release and publishes them after the hosted release' do
+    events = []
+    containers = instance_double(RubyGemRelease::Containers)
+    allow(RubyGemRelease::Containers).to receive(:new).and_return(containers)
+    allow(containers).to receive(:check!) { events << :check }
+    allow(containers).to receive(:publish!) { events << :containers }
+    allow(objects.fetch(:git)).to receive(:preserve!) { events << :preserve }
+    allow(objects.fetch(:hosting)).to receive(:publish!) { events << :hosted }
+    allow(objects.fetch(:package)).to receive(:artifact).and_return('example-1.2.3.gem')
+    allow(Gem::Package).to receive(:new).and_return(instance_double(Gem::Package, spec: Gem::Specification.new('example', '1.2.3')))
+    assets = instance_double(RubyGemRelease::Assets, package_command: ['make'], build!: nil, artifacts: [])
+    described_class.new(branches: ['7-2-stable'], provider: RubyGemRelease::ExecutionProvider.new(environment: values), assets: assets, containers: [:one], **objects).install_tasks
+    %w[workflow:checkpoint publish].each { |phase| Rake::Task["release:#{phase}"].invoke }
+    expect(events).to eq(%i[check preserve check preserve hosted containers])
+  end
+
   it 'lists every member of a package collection and the assets as attestation subjects' do
     collection = instance_double(RubyGemRelease::Package::Collection, artifacts: %w[java/example-1.2.3-java.gem example-1.2.3.gem])
     assets = instance_double(RubyGemRelease::Assets, package_command: ['make'], build!: nil, artifacts: %w[example.tar.gz example-1.2.3.assets.json])

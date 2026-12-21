@@ -1,6 +1,6 @@
 # Working on `ruby-gem-release`
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) for setup, commands, tests, and PR rules, and [DESIGN.md](DESIGN.md) for the design. This project provides GitHub Actions interfaces and Ruby release tasks, not a general-purpose release service.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) for setup, commands, tests, and PR rules, and [DESIGN.md](DESIGN.md) for the design. This project provides GitHub Actions interfaces and Ruby release tasks, not a general-purpose release service. The registry client in `lib/ruby-gem-release/container/` only publishes a release's image assets; it does not build, pull, or manage images.
 
 ## Rules to Keep
 

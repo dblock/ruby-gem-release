@@ -45,6 +45,8 @@ Every release first runs `bundle exec rake release:workflow:preflight`, so missi
 - **Push access:** `git push --dry-run` to the release branch fails without `contents: write`. It sends nothing.
 - **Repository rules:** it reads the [rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets) for the release branch and the `vVERSION` tag. Branch rules that require pull requests, status checks, signed commits, deployments, or a merge queue, or that restrict updates, fail the check. So do tag rules that restrict creation or require signatures. Rules the token can bypass are fine.
 
+With [`containers:`](../containers.md), it also logs in to each registry and lists its tags.
+
 The check cannot confirm the publisher belongs to this gem, or that RubyGems will accept the package, because RubyGems doesn't expose that. Classic branch protection needs admin access to read, so it only produces a warning.
 
 The release branch is the default branch, or the [listed branch](../workflow/ruby_gem.md#branches) the run was dispatched from.
@@ -149,7 +151,7 @@ When an image defines no `PATH`, the job keeps the search path the container sta
 
 ## Permissions and Authentication
 
-The caller needs `contents: write` to push and create the GitHub Release, `id-token: write` for Trusted Publishing, and `actions: read` to [verify the recovery artifact](#recovery-artifacts) and for [artifact downloads](../download.md#credentials). With `attestations: build-provenance` it also needs `attestations: write`; see [Build Provenance](#build-provenance). Set up the `release` environment and trusted publisher as in [Usage](../../README.md#3-enable-trusted-publishing). You don't store a RubyGems API key.
+The caller needs `contents: write` to push and create the GitHub Release, `id-token: write` for Trusted Publishing, and `actions: read` to [verify the recovery artifact](#recovery-artifacts) and for [artifact downloads](../download.md#credentials). With `attestations: build-provenance` it also needs `attestations: write`; see [Build Provenance](#build-provenance). Publishing [container images](../containers.md) to `ghcr.io` also needs `packages: write`. Set up the `release` environment and trusted publisher as in [Usage](../../README.md#3-enable-trusted-publishing). You don't store a RubyGems API key.
 
 After setup, anyone with write access can [dispatch the workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow), even in personal repositories, without admin access, RubyGems ownership, or an API key. Dispatching is not approval: with [required reviewers](../../RELEASING.md#maintainer-approved-publication), publication waits for a maintainer to approve the `release` environment. Environments can't limit who dispatches, and one without protection rules restricts nothing.
 

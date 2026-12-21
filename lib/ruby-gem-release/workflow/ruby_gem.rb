@@ -29,7 +29,7 @@ module RubyGemRelease
                      destination: Destination::RubyGems.new,
                      git: nil, hosting: DEFAULT_HOSTING, branches: nil, assets: nil, download: nil,
                      validate: nil, success: nil, failure: nil, next_version: :patch, version_references: nil, release_references: nil,
-                     channels: {})
+                     channels: {}, containers: nil)
         configure_version!(version, next_version, version_references, release_references)
         configure_channels!(channels)
         @changelog = changelog
@@ -38,7 +38,7 @@ module RubyGemRelease
         @provider = provider
         configure_branch!(branches, git, hosting)
         check_channel_hosting!
-        configure_files!(assets, download)
+        configure_files!(assets, download, containers)
         configure_callbacks!(validate, success, failure)
       end
 
@@ -194,6 +194,7 @@ module RubyGemRelease
         download_files(ctx)
         run_stage(:build_package, ctx) { @package.build!(ctx.release) }
         build_assets(ctx)
+        check_containers(ctx)
         run_stage(:tag_release, ctx) { generated_notes? ? @git.tag!(ctx.release, notes: ctx.release_notes) : @git.tag!(ctx.release) }
       end
 
@@ -243,9 +244,14 @@ module RubyGemRelease
         check_attestation!(ctx)
         publish_registry(ctx)
         run_stage(:push_release, ctx) { @git.push!(ctx.release) }
-        run_stage(:publish_hosted_release, ctx) { @hosting.publish!(hosted, package: @package, **hosting_options) } if hosted_publication?
+        publish_hosted(hosted, ctx) if hosted_publication?
         verify_registry(ctx) if registry_publication?
         prune_channel(ctx)
+      end
+
+      def publish_hosted(hosted, ctx)
+        run_stage(:publish_hosted_release, ctx) { @hosting.publish!(hosted, package: @package, **hosting_options) }
+        publish_containers(ctx)
       end
 
       # Removes the channel's old GitHub prereleases after this one is published; RubyGems versions stay.

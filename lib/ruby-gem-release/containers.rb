@@ -1,0 +1,72 @@
+# frozen_string_literal: true
+
+require_relative 'container'
+
+module RubyGemRelease
+  # The container repositories of a release. Registries are independent: a failure in one does
+  # not stop the others, and the error names each that failed, so a rerun completes what is missing.
+  class Containers
+    def initialize(containers)
+      raise ArgumentError, 'containers must be a nonempty array of RubyGemRelease::Container objects.' unless containers?(containers)
+
+      names = containers.map { |container| [container.registry.downcase, container.repository] }
+      duplicate = names.tally.find { |_, count| count > 1 }
+      raise ArgumentError, "containers lists #{duplicate.first.join('/')} twice." if duplicate
+
+      @containers = containers.dup.freeze
+    end
+
+    # Reads every image and, for a stable version, each repository, without writing.
+    def check!(release, files, provider:)
+      each_publication(release, files, provider, 'check') { |publication, _| publication.check! }
+    end
+
+    def publish!(release, files, provider:, output: $stdout)
+      each_publication(release, files, provider, 'publication') do |publication, container|
+        tags = publication.publish!
+        output.puts(tags.empty? ? "#{release.version} takes no image tags, so #{container.name} gets no image." : "#{container.name} holds #{tags.join(', ')}.")
+      end
+    end
+
+    # Checks registry logins and read access before the images are built.
+    def preflight(version, provider:)
+      return ["Skipped container registries: #{version} takes no image tags."] if version && !Container::Tags.stable?(version)
+
+      attempt('check') { |container| describe(container, container.connect(provider).tags, version) }
+    end
+
+    private
+
+    def containers?(containers)
+      containers.is_a?(Array) && !containers.empty? && containers.all?(Container)
+    end
+
+    def describe(container, tags, version)
+      return "Read #{container.name}, which already holds #{version}. Publication keeps it only for the same images." if tags.include?(version)
+
+      "Read #{container.name}."
+    end
+
+    def each_publication(release, files, provider, operation)
+      images = {}
+      attempt(operation) do |container|
+        selected = container.select(files).map { |path| images[path] ||= Container::Archive.read(path) }
+        repository = Container::Tags.stable?(release.version) ? container.connect(provider) : nil
+        yield Container::Publication.new(repository: repository, images: selected, version: release.version), container
+      end
+    end
+
+    def attempt(operation)
+      failures = []
+      results = @containers.map do |container|
+        yield container
+      rescue StandardError => e
+        failures << "#{container.name}: #{e.message}"
+      end
+      return results if failures.empty?
+
+      raise Container::Error, "Container #{operation} failed for #{failures.size} of #{@containers.size} registries. " \
+                              "Read each registry before retrying. #{failures.join(' ')}"
+    end
+  end
+end

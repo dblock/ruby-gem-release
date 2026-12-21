@@ -12,7 +12,7 @@ module RubyGemRelease
     # Checks release prerequisites without editing files, pushing, or publishing.
     class Preflight
       # publish: lists where the run publishes, :hosting and :destination; without :destination, Trusted Publishing is not checked.
-      def initialize(destination:, provider: ExecutionProvider.current, output: $stdout, github: nil, branch: nil, publish: %i[hosting destination])
+      def initialize(destination:, provider: ExecutionProvider.current, output: $stdout, github: nil, branch: nil, publish: %i[hosting destination], containers: nil)
         @branch = branch
         raise ArgumentError, 'publish must be a list of :hosting and :destination' unless publish.is_a?(Array) && (publish - %i[hosting destination]).empty?
 
@@ -21,11 +21,13 @@ module RubyGemRelease
         @provider = provider
         @output = output
         @github = github
+        @containers = containers
       end
 
       def check!
         @output.puts(trusted_publishing)
         @output.puts(github_permissions)
+        @output.puts(@containers.preflight(release_version, provider: @provider)) if @containers
       end
 
       private
@@ -38,8 +40,12 @@ module RubyGemRelease
       end
 
       def release_tag
-        version = [Environment.selected_version(@provider), @provider.fetch('GEMSPEC_VERSION', '')].find { |value| !value.empty? }
+        version = release_version
         Version::Channel.tag(version, name: channel) if version
+      end
+
+      def release_version
+        [Environment.selected_version(@provider), @provider.fetch('GEMSPEC_VERSION', '')].find { |value| !value.empty? }
       end
 
       def channel

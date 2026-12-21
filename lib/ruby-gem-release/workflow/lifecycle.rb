@@ -3,6 +3,7 @@
 require 'rubygems/package'
 require_relative '../tasks'
 require_relative '../assets'
+require_relative '../containers'
 require_relative '../downloads'
 require_relative 'hooks'
 require_relative 'attestation'
@@ -11,8 +12,11 @@ module RubyGemRelease
   module Workflow
     # Shared hook registration, task installation, and publication checks.
     # Including workflows set @package, @destination, @provider, @assets, and
-    # @download, and define install_callbacks, validate_release, and prepare_publication.
+    # @download, configure @containers with configure_containers!, and define install_callbacks, validate_release, and prepare_publication.
     module Lifecycle
+      # The container repositories the release publishes to, or nil.
+      attr_reader :containers
+
       def before(stage, &)
         hooks.register(:before, stage, &)
         self
@@ -61,17 +65,44 @@ module RubyGemRelease
       end
 
       # Configures downloads first, since they make the asset package command optional.
-      def configure_files!(assets, download)
+      def configure_files!(assets, download, containers)
         @download = download.is_a?(Array) ? Downloads.new(download, directory: @provider.directory) : download
         raise ArgumentError, 'download must be an array of RubyGemRelease::Download entries or implement fetch!' unless @download.nil? || @download.respond_to?(:fetch!)
 
         @assets = assets
         check_assets! if assets
+        configure_containers!(containers)
       end
 
       def check_assets!
         raise ArgumentError, 'assets must implement build!, artifacts, and package_command' unless %i[build! artifacts package_command].all? { |name| @assets.respond_to?(name) }
         raise ArgumentError, 'assets require a package_command unless download is configured' if @assets.package_command.nil? && @download.nil?
+      end
+
+      # Images are release assets that follow the hosted release, so containers need both.
+      def configure_containers!(containers)
+        return if containers.nil?
+        raise ArgumentError, 'containers require hosting and assets.' unless @hosting && @assets
+
+        @containers = Containers.new(containers)
+      end
+
+      # Reads the images and registries before the release tag exists.
+      def check_containers(ctx)
+        return unless @containers
+
+        run_stage(:check_containers, ctx) { @containers.check!(ctx.release, container_files(ctx.release), provider: @provider) }
+      end
+
+      def publish_containers(ctx)
+        return unless @containers
+
+        run_stage(:publish_containers, ctx) { @containers.publish!(ctx.release, container_files(ctx.release), provider: @provider) }
+      end
+
+      # The verified retained assets, never a rebuild.
+      def container_files(release)
+        @assets.artifacts(release).reject { |path| path.end_with?('.assets.json') }
       end
 
       # Downloads after the release commit and before any build, so the gem and assets can include the files.

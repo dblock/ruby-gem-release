@@ -29,8 +29,8 @@ Hooks receive a read-only context:
 Every stage below supports both timings. This is the Actions order; a Rake task run directly runs only its own stages.
 
 1. Setup: `capture`, `validate`, `prepare_release`, `resolve_version`. The `test` command runs next; it is not a hook stage.
-2. Checkpoint: `checkpoint`, which wraps `commit_release`, `download_files` (when [downloads](../download.md) are configured), `build_package`, `build_assets` (when [assets](../assets.md) are configured), and `tag_release`.
-3. Publication: Actions saves artifacts, then runs `authenticate`, `commit_release`, `download_files`, `build_package`, `build_assets`, `tag_release`, `publish_registry`, `push_release`, and `publish_hosted_release` (when hosting is enabled).
+2. Checkpoint: `checkpoint`, which wraps `commit_release`, `download_files` (when [downloads](../download.md) are configured), `build_package`, `build_assets` (when [assets](../assets.md) are configured), `check_containers` (when [containers](../containers.md) are configured), and `tag_release`.
+3. Publication: Actions saves artifacts, then runs `authenticate`, `commit_release`, `download_files`, `build_package`, `build_assets`, `tag_release`, `publish_registry`, `push_release`, `publish_hosted_release` (when hosting is enabled), and `publish_containers` (when containers are configured).
 4. Next development version: `prepare_next`, `commit_next`, `push_next`, `success`.
 5. On failure: `failure`, inside the failure-reporting task.
 
@@ -45,7 +45,7 @@ Use other hooks only to check or observe. Publication rebuilds the package, so e
 Retried tasks and jobs run hooks again, so make them safe to repeat. Some hooks are skipped:
 
 - `authenticate` hooks, when the destination shows the version is already published;
-- hosting hooks, when hosting is disabled;
+- hosting and `publish_containers` hooks, when hosting is disabled or a channel build does not publish to it;
 - semantic development hooks, when `next_version:` is `nil`.
 
 Each Actions step reloads the Rakefile and registers hooks again; nothing is saved between steps.
