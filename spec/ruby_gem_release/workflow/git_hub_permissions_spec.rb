@@ -2,6 +2,8 @@
 
 require 'spec_helper'
 require 'ruby-gem-release/workflow/github_permissions'
+require 'open3'
+require 'tmpdir'
 
 RSpec.describe RubyGemRelease::Workflow::GitHubPermissions do
   let(:responses) { {} }
@@ -81,6 +83,67 @@ RSpec.describe RubyGemRelease::Workflow::GitHubPermissions do
     channel = described_class.new(branch: 'main', tag: 'v1.2.3-next.4', api: api, push: :tag)
     expect(channel.check!).to eq(['Tag v1.2.3-next.4 is already pushed; a rerun reuses it'])
     expect(RubyGemRelease::SourceControl::Git).not_to have_received(:command).with('push', any_args)
+  end
+
+  context 'when the remote branch has moved past the checked-out commit' do
+    let(:directory) { Dir.mktmpdir }
+
+    def git(*)
+      output, error, status = Open3.capture3('git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', '-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', *)
+      raise error unless status.success?
+
+      output.strip
+    end
+
+    around do |example|
+      git('init', '--bare', '--quiet', '-b', 'main', File.join(directory, 'remote.git'))
+      git('clone', '--quiet', File.join(directory, 'remote.git'), File.join(directory, 'checkout'))
+      Dir.chdir(File.join(directory, 'checkout')) do
+        git('commit', '--quiet', '--allow-empty', '-m', 'Source')
+        git('push', '--quiet', 'origin', 'HEAD:refs/heads/main')
+        git('commit', '--quiet', '--allow-empty', '-m', 'Prepare release 1.2.3')
+        git('tag', 'v1.2.3')
+        example.run
+      end
+    ensure
+      FileUtils.remove_entry(directory)
+    end
+
+    before { allow(RubyGemRelease::SourceControl::Git).to receive(:command).and_call_original }
+
+    it 'accepts a rerun from the source commit once the release commit and tag are pushed', :aggregate_failures do
+      git('push', '--quiet', 'origin', 'HEAD:refs/heads/main', 'refs/tags/v1.2.3')
+      git('checkout', '--quiet', '--detach', 'HEAD^')
+      expect(permissions.check!).to eq(['Verified GitHub push access to main and tag v1.2.3'])
+      expect(git('ls-remote', 'origin', 'refs/heads/main')).to start_with(git('rev-parse', 'v1.2.3'))
+    end
+
+    it 'accepts a rerun when the checkout names another version', :aggregate_failures do
+      git('push', '--quiet', 'origin', 'HEAD:refs/heads/main', 'refs/tags/v1.2.3')
+      git('checkout', '--quiet', '--detach', 'HEAD^')
+      other = described_class.new(branch: 'main', tag: 'v1.2.2', api: api)
+      expect(other.check!).to eq(['Verified GitHub push access to main and tag v1.2.2'])
+    end
+
+    it 'refuses a stale run although the previous release tag is pushed' do
+      git('tag', 'v1.2.2', 'HEAD^')
+      git('push', '--quiet', 'origin', 'HEAD^:refs/heads/main', 'refs/tags/v1.2.2')
+      git('checkout', '--quiet', '--detach', 'v1.2.2')
+      git('commit', '--quiet', '--allow-empty', '-m', 'Stale')
+      stale = git('rev-parse', 'HEAD')
+      git('checkout', '--quiet', '--detach', 'v1.2.2')
+      git('commit', '--quiet', '--allow-empty', '-m', 'Merged since')
+      git('push', '--quiet', 'origin', 'HEAD:refs/heads/main')
+      git('checkout', '--quiet', '--detach', stale)
+      previous = described_class.new(branch: 'main', tag: 'v1.2.2', api: api)
+      expect { previous.check! }.to raise_error(/\Amain has moved past the checked-out commit/)
+    end
+
+    it 'says that the branch moved, without blaming the token, when the release tag is not pushed' do
+      git('push', '--quiet', 'origin', 'HEAD:refs/heads/main')
+      git('checkout', '--quiet', '--detach', 'HEAD^')
+      expect { permissions.check! }.to raise_error(/\Amain has moved past the checked-out commit.*recover by hand.*start a new run/)
+    end
   end
 
   it 'skips tag rules when the release tag is unknown' do

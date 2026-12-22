@@ -8,6 +8,9 @@ module RubyGemRelease
     # Checks that the job's GitHub token can push release commits and tags,
     # without sending any objects or changing refs.
     class GitHubPermissions
+      # The remote rejected a push because the branch has commits that the checkout lacks.
+      class MovedBranch < RuntimeError; end
+
       BRANCH_BLOCKERS = %w[pull_request required_status_checks required_signatures update required_deployments merge_queue].freeze
       TAG_BLOCKERS = %w[creation required_signatures].freeze
       # A floating tag is also updated in place.
@@ -49,10 +52,43 @@ module RubyGemRelease
       end
 
       def check_push!
-        target = @tag_only ? "tag #{@tag}" : @branch
-        SourceControl::Git.command('push', '--dry-run', '--porcelain', @remote, @tag_only ? "HEAD:refs/tags/#{@tag}" : "HEAD:refs/heads/#{@branch}")
+        return dry_run!("HEAD:refs/tags/#{@tag}") if @tag_only
+
+        begin
+          dry_run!("HEAD:refs/heads/#{@branch}")
+        rescue MovedBranch => e
+          raise moved_branch(e) unless released_from_head?
+
+          # A rerun has nothing to push from HEAD, so pushing the branch's own head checks access.
+          dry_run!("FETCH_HEAD:refs/heads/#{@branch}")
+        end
+      end
+
+      def dry_run!(refspec)
+        SourceControl::Git.command('push', '--dry-run', '--porcelain', @remote, refspec)
       rescue RuntimeError => e
-        raise "GitHub token cannot push to #{target}; grant contents: write. #{e.message}"
+        raise MovedBranch, e.message if !@tag_only && e.message.match?(/\((?:non-fast-forward|fetch first)\)/)
+
+        raise "GitHub token cannot push to #{@tag_only ? "tag #{@tag}" : @branch}; grant contents: write. #{e.message}"
+      end
+
+      # A tagged commit on the branch that was made from HEAD shows that HEAD was already released.
+      def released_from_head?
+        children = branch_children(SourceControl::Git.command('rev-parse', 'HEAD').strip)
+        tagged = SourceControl::Git.command('ls-remote', '--tags', @remote, 'refs/tags/v*').lines.map { |line| line.split.first }
+        children.intersect?(tagged)
+      end
+
+      def branch_children(head)
+        SourceControl::Git.command('fetch', @remote, "refs/heads/#{@branch}")
+        commits = SourceControl::Git.command('rev-list', '--parents', "#{head}..FETCH_HEAD").lines.map(&:split)
+        commits.filter_map { |commit, *parents| commit if parents.include?(head) }
+      end
+
+      def moved_branch(error)
+        "#{@branch} has moved past the checked-out commit, and no pushed release tag shows that this is a rerun. " \
+          'If the gem is already published, recover by hand as docs/actions/release.md describes; ' \
+          "otherwise start a new run from the latest commit. #{error.message}"
       end
 
       def blocked_branch_rules
