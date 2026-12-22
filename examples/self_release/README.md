@@ -6,7 +6,7 @@ The real configuration is in the root [Rakefile](../../Rakefile), [`ReleaseVersi
 
 ## 1. Choose the Project Conventions
 
-The Rakefile sets the version object and the [`Intridea` changelog format](../../docs/changelog/intridea.md):
+The Rakefile sets the version object and the [`Intridea` changelog format](../../docs/changelogs.md#intridea):
 
 ```ruby
 require 'ruby-gem-release/workflow/ruby_gem'

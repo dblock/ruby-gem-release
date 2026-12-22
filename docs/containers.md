@@ -1,6 +1,6 @@
 # Container Images
 
-`containers:` pushes `docker save` archives that are [release assets](assets.md) to container registries, after the GitHub Release is published. The library speaks the OCI registry HTTP API itself, so the release job needs no Docker, Podman, or other tool to push. It needs hosting and `assets:`, and the [standard](workflow/ruby_gem.md), [semantic](workflow/semantic_ruby_gem.md), and [reviewed](workflow/reviewed_ruby_gem.md) workflows accept it.
+`containers:` pushes `docker save` archives that are [release assets](assets.md) to container registries, after the GitHub Release is published. The release job needs no Docker. It needs hosting and `assets:`, and works with the [standard](workflow/ruby_gem.md), [semantic](workflow/semantic_ruby_gem.md), and [reviewed](workflow/reviewed_ruby_gem.md) workflows. See [Container Images](https://github.com/dblock/releases-as-code/blob/master/DESIGN.md#container-images).
 
 ```ruby
 require 'ruby-gem-release/assets'
@@ -35,7 +35,7 @@ List one `Container` for each repository; the same registry and repository canno
 
 Each file is a `docker save` archive of one platform's image, or an OCI layout that keeps `manifest.json`, optionally gzipped. For example, `docker buildx build --platform linux/arm64 --output type=docker,dest=pkg/example-arm64.tar .` writes one. All matching files make one multi-platform index with one entry per platform, and two files for the same platform fail. Compressed layers are pushed as they are and other layers are gzipped. zstd layers are not supported. A file or an unpacked layer is limited to 2 GiB.
 
-The images are read from the verified retained copies of the release assets, never rebuilt. A new Actions attempt builds the assets again, and `docker save` output usually differs from one build to the next. A published version is only reused when the images are the same, so build with `SOURCE_DATE_EPOCH` and BuildKit's `rewrite-timestamp=true`, or build them in an earlier job, [download](download.md) them, and re-run only the failed job. Once any registry holds a version, do not delete its asset from the GitHub Release to force a rebuild: the registry would keep refusing the new image.
+Images are pushed from the release assets and never rebuilt. A new Actions attempt builds the assets again, and `docker save` output usually differs between builds. A published version is only reused when the images are the same, so build with `SOURCE_DATE_EPOCH` and BuildKit's `rewrite-timestamp=true`, or build them in an earlier job, [download](download.md) them, and re-run only the failed job. Once any registry holds a version, do not delete its asset from the GitHub Release to force a rebuild: the registry would keep refusing the new image.
 
 ## Tags
 
@@ -74,13 +74,13 @@ RubyGemRelease::Container.new(
 )
 ```
 
-Credentials go only to the registry's own origin and the HTTPS token service it names. The client follows no redirects, takes a redirected blob lookup to mean the blob is there, does not retry requests, and keeps credentials out of errors.
+Credentials go only to the registry and the HTTPS token service it names, and are kept out of errors. Redirects are not followed, and requests are not retried. A redirected blob lookup counts as present.
 
 ## Order and Checks
 
-1. Every release's and [dry run](actions/release.md#dry-run)'s [prerequisite checks](actions/release.md#release-prerequisites) log in and list each repository's tags. Nothing is built yet, so they can only report that the version is already there.
-2. The checkpoint runs `check_containers` after the assets are built and before the tag. It reads every image, and for a stable version fails if the version tag holds other images. Publication checks again before it uploads.
-3. `publish_containers` runs after `publish_hosted_release`. It uploads the blobs the registry lacks, then the image manifests and the index, decides the tags again, writes them, and reads each one back.
+1. The [prerequisite checks](actions/release.md#release-prerequisites), also in a [dry run](actions/release.md#dry-run), log in and list each repository's tags. Nothing is built yet, so they can only report that the version is already there.
+2. The `check_containers` stage runs after the assets are built and before the tag. It reads every image, and for a stable version fails if the version tag holds other images. Publication checks again before it uploads.
+3. The `publish_containers` stage runs after `publish_hosted_release`.
 
 Registries are independent. A failure in one does not stop the others, and the error names each one that failed. A rerun publishes only what a registry lacks. The gem and the GitHub Release are already published when a registry fails.
 

@@ -1,16 +1,19 @@
 # Detailed Usage
 
-Use the [standard workflow](workflow/ruby_gem.md), or [custom callbacks](#custom-callbacks) for different release steps. Both use the same [Actions interface](actions/release.md). Install the tasks only once.
+Set up and run a release with [Usage](../README.md#usage). This page covers what to change after that.
 
-To publish an existing signed tag whose changes are already reviewed and merged, use the [reviewed workflow](workflow/reviewed_ruby_gem.md). It makes no commits, tags, pushes, or version bumps, and supports stable branches and package collections.
-
-To release patches from a maintenance branch with the standard workflow, list it in [`branches:`](workflow/ruby_gem.md#branches).
-
-To keep the settings in `rgr.json` instead of Ruby, use the [configuration file](configuration.md).
+| To                                            | Use                                                |
+| ---                                           | ---                                                |
+| Commit, publish, and bump the version         | [Standard workflow](workflow/ruby_gem.md)          |
+| Pick the version from commits                 | [Semantic workflow](workflow/semantic_ruby_gem.md) |
+| Publish a signed tag that is already reviewed | [Reviewed workflow](workflow/reviewed_ruby_gem.md) |
+| Release patches from a maintenance branch     | [`branches:`](workflow/ruby_gem.md#branches)       |
+| Keep settings in `rgr.json`                   | [Configuration file](configuration.md)             |
+| Write your own release steps                  | [Custom Callbacks](#custom-callbacks)              |
 
 ## Project Files
 
-For a version file such as `lib/example/version.rb`:
+The version lives in a file such as `lib/example/version.rb`:
 
 ```ruby
 # frozen_string_literal: true
@@ -20,11 +23,15 @@ module Example
 end
 ```
 
-Pick the changelog class that matches your format: [`KeepAChangelog`](changelog/keep_a_changelog.md) for [this sample](../examples/keep_a_changelog/CHANGELOG.md), or [`Intridea`](changelog/intridea.md) for `Next` headings. Neither is guessed. To publish GitHub's notes from merged pull requests without a changelog file, use [`GitHubReleaseNotes`](changelog/github_release_notes.md).
+Pick the changelog class for your format. Ruby code does not detect it.
+
+- [`KeepAChangelog`](changelogs.md) for `[Unreleased]` sections, as in [this sample](../examples/keep_a_changelog/CHANGELOG.md).
+- [`Intridea`](changelogs.md) for `Next` headings.
+- [`GitHubReleaseNotes`](changelogs.md) for GitHub's notes from merged pull requests, without a changelog file.
 
 ## Standard Workflow
 
-Add `ruby-gem-release` and `commonmarker ~> 2.10` (only needed for Markdown changelogs) to your development dependencies. On JRuby, use `changelog: nil` or your own changelog class:
+Add `ruby-gem-release` to your development dependencies. For a Markdown changelog, also add `commonmarker ~> 2.10`. On JRuby, use `changelog: nil` or your own changelog class. Then add to your `Rakefile`:
 
 ```ruby
 require 'ruby-gem-release/workflow/ruby_gem'
@@ -36,23 +43,19 @@ RubyGemRelease::Workflow::RubyGem.new(
 ).install_tasks
 ```
 
-A release validates, updates the version file and changelog, publishes the gem, pushes the release commit and tag, creates the GitHub Release, and bumps the patch version (or the part set by [`next_version:`](workflow/ruby_gem.md#next-version)).
+A release validates, updates the version file and changelog, publishes the gem, pushes the release commit and tag, creates the GitHub Release, and bumps the patch version. See the [release order](https://github.com/dblock/releases-as-code/blob/master/DESIGN.md#release-order) and [`next_version:`](workflow/ruby_gem.md#next-version).
 
-It releases the checked-in version unless you pass the optional `version` input, which is written with the version object's `set!`. The context keeps the original version. Custom preparation callbacks must update files themselves.
+The gem is built from `GEMSPEC_PATH` or the only gemspec in the root. The repository, branch, and artifact directory come from the checkout and workflow. Missing or ambiguous choices fail.
 
-**Validation.** Before any edits, `release:validate` fails unless the changelog has pending notes or already has a heading for this version, even with an explicit version. To replace it, pass a `validate:` lambda that raises (or returns `false`) on failure. Without a changelog, validation passes.
-
-**Notifications.** Pass optional `success:` and `failure:` lambdas to `Workflow::RubyGem.new`. `success` gets the execution context after the next development version is pushed. `failure` gets a `RubyGemRelease::ReleaseFailure` with the failed phase, the error when available, and the execution context.
-
-**Hooks.** Use [lifecycle hooks](workflow/hooks.md) to add checks or file edits. Edits made by preparation hooks go into the release commit; see the [example](../examples/lifecycle_hooks/Rakefile).
-
-**Defaults.** The gem is built from `GEMSPEC_PATH` or the only gemspec in the root. The repository, branch, and artifact directory come from the checkout and workflow. Missing or ambiguous choices fail.
-
-**Testing.** The optional `ruby-gem-release/rspec` helpers run the real workflow in a throwaway repository, so you can check the commits and files your customizations produce. See [Testing Custom Workflows](testing.md).
+- **Version.** A release uses the version in the repository. The optional `version` input replaces it, and is written with the version object's `set!`. Custom preparation callbacks must write it themselves.
+- **Validation.** `release:validate` fails before any edit unless the changelog has pending notes or already has a heading for this version. This applies with an explicit version too. Without a changelog, or with generated notes, it passes. Replace it with a `validate:` lambda that raises or returns `false` on failure.
+- **Notifications.** Pass `success:` and `failure:` lambdas to `Workflow::RubyGem.new`. See [Success and Failure](tasks.md#success-and-failure).
+- **Hooks.** Add checks or file edits with [lifecycle hooks](workflow/hooks.md).
+- **Testing.** Run your real workflow in a throwaway repository with [`ruby-gem-release/rspec`](testing.md).
 
 ### Bundler Release Tasks
 
-`bundler/gem_tasks` and `Bundler::GemHelper.install_tasks` add a `rake release` task that builds, tags, pushes, and publishes from your machine with your own RubyGems credentials. Its helpers `release:rubygem_push` and `release:source_control_push` can also be run directly. To make the workflow the only way to release, replace all three after Bundler installs them:
+`bundler/gem_tasks` and `Bundler::GemHelper.install_tasks` add `rake release`, which builds, tags, pushes, and publishes from your machine with your own RubyGems credentials. To make the workflow the only way to release, replace it and its two helpers after Bundler installs them:
 
 ```ruby
 %w[release release:rubygem_push release:source_control_push].each do |name|
@@ -61,11 +64,11 @@ It releases the checked-in version unless you pass the optional `version` input,
 end
 ```
 
-`clear` also removes their prerequisites, so nothing is built or tagged before the task aborts. The Bundler `build` and `install` tasks still work, and this gem's `release:*` tasks are unaffected.
+`clear` also removes their prerequisites, so nothing is built or tagged before the task aborts. The Bundler `build` and `install` tasks and this gem's `release:*` tasks still work.
 
 ## Object Overrides
 
-You can replace `package:`, `destination:`, `git:`, `hosting:`, or `provider:` and keep the same steps. For example, turn off GitHub Releases but keep publishing to RubyGems:
+Replace `package:`, `destination:`, `git:`, `hosting:`, or `provider:` and keep the same steps. For example, publish to RubyGems without a GitHub Release:
 
 ```ruby
 RubyGemRelease::Workflow::RubyGem.new(
@@ -75,11 +78,11 @@ RubyGemRelease::Workflow::RubyGem.new(
 ).install_tasks
 ```
 
-Without a changelog, set `changelog: nil`; version bumps and publication still run. Both `version:` and `changelog:` are required, even when the changelog is `nil`.
+`version:` and `changelog:` are both required. With `changelog: nil`, version bumps and publication still run.
 
 ## Custom Callbacks
 
-Write callbacks only when you need different release steps; for smaller changes, use lifecycle hooks. Keep this order: it ensures the published gem is the one that was built and checked, catches concurrent changes, and publishes the gem before the tag:
+Write callbacks only when you need different release steps. For smaller changes, use [lifecycle hooks](workflow/hooks.md), which custom callbacks do not get. Install the tasks once, and keep this order:
 
 ```ruby
 require 'ruby-gem-release/workflow/ruby_gem'
@@ -135,88 +138,63 @@ RubyGemRelease::Tasks.install(workflow: workflow, package: package, destination:
 end
 ```
 
-- Callbacks receive an [`ExecutionContext`](execution_context.md) with an immutable [`Release`](release.md); version changes return a copy.
-- [`Tasks`](tasks.md) does not edit files; your callbacks do.
-- Call `record_next_version!` only after the next-version commit is pushed.
+- Callbacks receive an [`ExecutionContext`](execution.md) with an immutable [`Release`](release.md). Version changes return a copy.
+- [`Tasks`](tasks.md) does not edit files. Your callbacks do.
 - Wrap preparation edits in `git.stage_changes!`. Files changed by a custom `prepare` command are staged before tests run.
-- Publication never stages files; later changes fail the release instead of entering the commit.
-- Pass `workflow:` so `release:workflow:checkpoint` can build and preserve artifacts before publication.
-- Each publishing task checks its own result. On a rerun, an existing gem counts as published only if its checksum matches. See [reruns](../RELEASING.md#verify-and-recover).
-
-## Actions Setup
-
-Follow [Usage](../README.md#usage) to set up and dispatch a release. The [workflow reference](actions/release.md) lists every input, default, and command override.
-
-Dispatching publishes unless validation fails. Custom commands must be safe to rerun with the same checkout and inputs ([reruns](../RELEASING.md#verify-and-recover)). Never overwrite a published version or move a release tag.
+- Publication never stages files. Later changes fail the release instead of entering the commit.
+- Call `record_next_version!` only after the next-version commit is pushed.
+- Pass `workflow:`, so the checkpoint can build and save artifacts before publication.
+- Make every step [safe to rerun](../RELEASING.md#verify-and-recover). An existing gem counts as published only if its checksum matches.
+- Never overwrite a published version or move a release tag.
 
 ## Configuration
 
+The [workflow reference](actions/release.md) lists every Actions input, default, permission, and command override. Pin a release tag or commit, not `master`. The reference below lists the Ruby objects.
+
 ### GitHub Actions Workflow
 
-Set the gemspec, version, Ruby version, commands, and commit author under `with:`. Pin a release or commit, not `master`.
-
-- [Release Workflow](actions/release.md): All inputs, defaults, permissions, commands, and recovery artifacts.
-- [`Workflow::Environment`](workflow/environment.md): Records release settings at the start and checks the prepared version.
-- [`Workflow::RubyGemsCredentials`](workflow/ruby_gems_credentials.md): RubyGems Trusted Publishing login, with an optional owner ID for a gem's first release.
-
-### Standard Workflows
-
-Standard workflows run the usual steps with your version and changelog objects. You can swap the package, Git, or hosting objects.
-
-- [`Workflow::RubyGem`](workflow/ruby_gem.md): Prepares, publishes, and bumps the version, with safe defaults.
-- [`Workflow::SemanticRubyGem`](workflow/semantic_ruby_gem.md): Picks versions and writes notes from Conventional Commits and past releases.
+- [`Workflow::Environment`](workflow/environment.md): records release settings at the start and checks the prepared version.
+- [`Workflow::RubyGemsCredentials`](workflow/ruby_gems_credentials.md): RubyGems Trusted Publishing login.
 
 ### Version Objects
 
-Version objects read, set, and bump the version in your project files. For other formats, write your own object with `read`, `set!(value)`, and `increment!(from:)`.
+A version object implements `read`, `set!(value)`, and `increment!(from:)`. Write your own for other formats.
 
-- [`Version::RubyConstant`](version/ruby_constant.md): A numeric version in a Ruby constant, updated without running the file.
-- [`Version::PlainText`](version/plain_text.md): A numeric version in a plain text file, such as `VERSION`.
-- [`Version::References`](version/references.md): Wraps another version object and also updates version references in other files, such as README pins, to the released version during the next development bump.
-- [`Version::ReferenceSet`](version/reference_set.md): The files behind the workflow's `version_references:` and `release_references:`, updated in the release commit, and for version references also in the bump.
+- [`Version::RubyConstant`](versions.md): a version in a Ruby constant, updated without running the file.
+- [`Version::PlainText`](versions.md): a version in a plain text file, such as `VERSION`.
+- [`Version::References`](versions.md): also updates version references in other files to the released version during the next development bump.
+- [`Version::ReferenceSet`](versions.md): the files behind `version_references:` and `release_references:`.
 
 ### Release Callbacks
 
-Callbacks do the release work. The standard workflow installs them; [Custom Callbacks](#custom-callbacks) shows how to set them up by hand. An unregistered callback does nothing, and an exception fails the task. Callback code runs with release credentials, so it must be trusted.
+An unregistered callback does nothing, and an exception fails the task. Callbacks run with release credentials, so use only trusted code.
 
-- [`Tasks`](tasks.md): Registers callbacks and their Rake tasks.
-- [`ExecutionContext`](execution_context.md): Release data, current and previous steps, the workflow, and run details.
-- [`ExecutionProvider`](execution_provider.md): Access to the CI platform, with a GitHub Actions implementation and a generic base.
-- [`Release`](release.md): The immutable version and date of a release.
+- [`Tasks`](tasks.md): registers callbacks and their Rake tasks.
+- [`ExecutionContext`](execution.md): release data, steps, the workflow, and run details.
+- [`ExecutionProvider`](execution.md): access to the CI platform.
+- [`Release`](release.md): the immutable version and date of a release.
 
 ### Changelog Objects
 
-Changelog objects add the release heading and open a section for the next version, leaving the rest of the file unchanged.
-
-- [`Changelog::KeepAChangelog`](changelog/keep_a_changelog.md): Unreleased sections and version comparison references.
-- [`Changelog::Intridea`](changelog/intridea.md): Next sections and a configured contribution placeholder.
-- [`Changelog::Base`](changelog/base.md): Shared base class for the formats above.
-- [`Changelog::Generated`](workflow/semantic_ruby_gem.md#notes-and-changelog): Dated sections from notes generated by semantic releases.
-- [`Changelog::GitHubReleaseNotes`](changelog/github_release_notes.md): GitHub's notes from merged pull requests, without a changelog file.
+- [`Changelog::KeepAChangelog`, `Intridea`, `Base`, and `GitHubReleaseNotes`](changelogs.md).
+- [`Changelog::Generated`](workflow/semantic_ruby_gem.md#notes-and-changelog): sections from the notes of semantic releases.
 
 ### Package Objects
 
-Package objects build and verify the gem; destinations publish it.
-
-- [`Package::RubyGem`](package/ruby_gem.md): Reads gem metadata, builds the gem, and verifies it.
+- [`Package::RubyGem` and collections](packages.md): read gem metadata, build, and verify.
 
 ### Registry Destinations
 
-Destinations publish the built gem to a registry. The default is RubyGems. A custom destination brings its own version checks, uploads, and credentials.
-
-- [`Destination`](destination.md): The base class for registries, including how they log in.
-- [`Destination::RubyGems`](destination/ruby_gems.md): Checks whether a version exists on RubyGems and publishes the exact built gem.
+- [`Destination` and `Destination::RubyGems`](destination.md): publish the built gem. A custom destination brings its own version checks, uploads, and credentials.
 
 ### Source Control Objects
 
-Source control objects create release commits and tags, whatever service hosts the repository.
-
-- [`SourceControl::Git`](source_control/git.md): Release and next-version commits, tags, recovery bundles, branch checks, and all-or-nothing pushes.
+- [`SourceControl::Git`](source_control/git.md): commits, tags, recovery bundles, branch checks, and pushes.
 
 ### Hosting Objects
 
-Hosting objects create a release page with notes and the gem after the tag is pushed. To turn this off, set `hosting: nil`, or leave out the hosting call in custom callbacks.
+Set `hosting: nil`, or leave out the hosting call in custom callbacks, to skip the GitHub Release.
 
-- [`Hosting::GitHubRelease`](hosting/github_release.md): A GitHub Release with changelog or generated notes and the exact gem attached.
-- [`Assets`](assets.md): Project-built files, with an inventory, attached to the GitHub Release next to the gem.
-- [`Download`](download.md): Files built elsewhere, downloaded before the gem and assets are built.
+- [`Hosting::GitHubRelease`](hosting/github_release.md): the GitHub Release with notes and the gem.
+- [`Assets`](assets.md): project-built files attached next to the gem.
+- [`Download`](download.md): files built elsewhere, downloaded before the build.

@@ -1,6 +1,6 @@
 # Download Files Built Elsewhere
 
-A release can include files it doesn't build: platform gems or binaries that other jobs built on other runners, assets of an earlier release, or a pinned file from the web. List them in `download:` on [`Workflow::RubyGem`](workflow/ruby_gem.md), [`Workflow::SemanticRubyGem`](workflow/semantic_ruby_gem.md), or [`Workflow::ReviewedRubyGem`](workflow/reviewed_ruby_gem.md). Each entry is a subclass of `RubyGemRelease::Download` for one kind of source, with an `into:` directory:
+A release can include files it doesn't build: platform gems or binaries from other jobs, assets of an earlier release, or a pinned file from the web. List them in `download:` on [`Workflow::RubyGem`](workflow/ruby_gem.md), [`Workflow::SemanticRubyGem`](workflow/semantic_ruby_gem.md), or [`Workflow::ReviewedRubyGem`](workflow/reviewed_ruby_gem.md). Each entry is a subclass of `RubyGemRelease::Download` for one kind of source, with an `into:` directory:
 
 ```ruby
 require 'ruby-gem-release/workflow/ruby_gem'
@@ -26,6 +26,8 @@ RubyGemRelease::Workflow::RubyGem.new(
 | `Download::ReleaseAsset` `tag:`, `name:`   | Every uploaded asset of this repository's published, non-draft release `tag:` whose name matches `name:`, a name or a glob. There must be at least one match.                                                                                                                                                                           |
 | `Download::URL` `url:`, `sha256:`, `name:` | One HTTPS file, saved as `name:`, which defaults to the last segment of the URL path. The download fails unless its SHA-256 equals `sha256:`.                                                                                                                                                                                           |
 
+A download fetches only what you list, from the current run, a release of this repository, or a pinned URL. See [Downloads](https://github.com/dblock/releases-as-code/blob/master/DESIGN.md#downloads).
+
 A name without `*`, `?`, `[`, or `{` matches exactly; otherwise it is a glob, with `{a,b}` alternatives.
 
 ## Order
@@ -40,13 +42,13 @@ A failed download can leave files behind; remove the directory before retrying i
 
 ## Credentials
 
-Artifact and release downloads use the token that `gh` would: `GH_TOKEN`, then `GITHUB_TOKEN`, then `gh auth token`. Both interfaces set `GH_TOKEN` for the checkpoint and publication. They check the size GitHub reports and its SHA-256 digest when GitHub provides one. The token goes only to the GitHub API. Redirects to signed storage, and `Download::URL` downloads, never receive a credential, and every redirect must stay on HTTPS, at most five times.
+Artifact and release downloads use the token that `gh` would: `GH_TOKEN`, then `GITHUB_TOKEN`, then `gh auth token`. Both interfaces set `GH_TOKEN` for the checkpoint and publication. They check the size GitHub reports and its SHA-256 digest when GitHub provides one. The token goes only to the GitHub API. Redirects to signed storage, and `Download::URL` downloads, never receive a credential. At most five redirects are followed, all on HTTPS.
 
-Artifact downloads work only inside GitHub Actions, with `GITHUB_RUN_ID` and `GITHUB_REPOSITORY`, and need `actions: read`, which every release already needs to [verify its recovery artifact](actions/release.md#recovery-artifacts). The check runs only when an artifact entry actually downloads.
+Artifact downloads work only inside GitHub Actions, with `GITHUB_RUN_ID` and `GITHUB_REPOSITORY`, and need `actions: read`.
 
 ## Retries
 
-The checkpoint downloads and records each file's path and SHA-256 in `release-downloads.json` in the release data directory. Publication, in the same attempt, reuses the files instead of downloading again, after checking that they are unchanged and that the record belongs to the same commit and attempt. A new attempt runs on a new runner and downloads again. See [Verify and Recover](../RELEASING.md#verify-and-recover) for what that means for reruns.
+Publication reuses the files the checkpoint downloaded in the same attempt, after checking that they are unchanged. A new attempt downloads again. See [Verify and Recover](../RELEASING.md#verify-and-recover).
 
 ## Files from Other Jobs
 
@@ -102,11 +104,11 @@ Downloaded files are ignored by Git, so a gemspec that lists `git ls-files` leav
 spec.files = `git ls-files -z`.split("\x0") + Dir['pkg/data/*']
 ```
 
-A [content audit](package/ruby_gem.md#content-audit) compares packed files with Git, so list downloaded files in both `expected_files:` and `generated:`.
+A [content audit](packages.md#content-audit) compares packed files with Git, so list downloaded files in both `expected_files:` and `generated:`.
 
 ## Prebuilt Platform Gems
 
-Downloads can replace a `prepare-artifacts` command that runs `gh run download`. Download the platform gems that earlier jobs of the same run built, and publish them with [`Package::Prebuilt`](package/collection.md) and its reviewed digests in a `Package::Collection`. A prebuilt archive needs to exist only once it is used, after the download. List the downloaded gems in the `artifacts` input to keep them in the recovery artifact:
+Downloads can replace a `prepare-artifacts` command that runs `gh run download`. Download the platform gems that earlier jobs of the same run built, and publish them with [`Package::Prebuilt`](packages.md#several-gems) and its reviewed digests in a `Package::Collection`. A prebuilt archive needs to exist only once it is used, after the download. List the downloaded gems in the `artifacts` input to keep them in the recovery artifact:
 
 ```ruby
 provider = RubyGemRelease::ExecutionProvider.current

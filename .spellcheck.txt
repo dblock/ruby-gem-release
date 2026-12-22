@@ -1,5 +1,6 @@
 Bundler
 backport
+backtrace
 changelog
 changelogs
 checksums

@@ -1,29 +1,43 @@
-# `RubyGemRelease::Destination`
+# Registry Destinations
 
-The base class for package registries. A destination logs in, checks for an existing version, and uploads. It does not build packages, push to Git, or create hosted releases. [`Destination::RubyGems`](destination/ruby_gems.md) is the default and only built-in one.
+A destination logs in to a package registry, checks for an existing version, and uploads. `RubyGemRelease::Destination::RubyGems` is the default and the only built-in one. It publishes to `rubygems.org`. Archives are built and checked by a [package](packages.md).
 
-## Contract
+```ruby
+require 'ruby-gem-release/destination/ruby_gems'
 
-`published?(release, package:)` must not change anything. Return `true` only when the registry proves the exact archive is there, `false` only when it confirms absence, and raise on mismatches or unverifiable responses. The base raises.
+destination = RubyGemRelease::Destination::RubyGems.new(verification_attempts: 12, verification_delay: 10)
+```
 
-`publish!(release, package:)` must check first, skip an exact match, and upload `package.artifact(release)` only when it is confirmed missing. Never rebuild, overwrite, or blindly retry an upload with an unknown result.
+Pass `destination:` to [`Workflow::RubyGem`](workflow/ruby_gem.md). Callbacks read it as `ctx.workflow.destination`. For manual callbacks, pass the same `package:` and `destination:` to `Tasks.install` and use them in your publish callback, as in [Custom Callbacks](usage.md#custom-callbacks).
 
-An optional `verify_visible!(release, package:)` checks that the registry shows the published archive. The workflows call it last, after the Git push and the hosted release, only when the destination defines it.
+## RubyGems
 
-The standard workflow commits, builds, and tags locally; checks or publishes to the registry; pushes the commit and tag together; then updates the optional hosted release and checks that the registry shows the archive. A destination error during upload stops before the push, and the archives stay available for inspection.
+`published?(release, package:)` compares the registry's SHA-256 for the gem's name and version with the archive. A 404 returns `false` and a match returns `true`. A missing or different checksum, a malformed response, or any other status raises. Lookups use HTTPS, a 10-second connect timeout, a 30-second read timeout, no retries, and no credentials.
 
-## Authentication
+`publish!(release, package:)` does nothing if the exact archive is already published. Otherwise it runs `gem push`. If the push fails, it succeeds only when a recheck finds the exact archive. It never rebuilds or rereads an edited gemspec.
 
-`release:publish` calls `authenticate!(provider:)` before the publish callback. The base does nothing, keeping existing credentials. Override it to log in to another registry using the given execution provider; no YAML step is needed.
+The `release:publish` task logs in first, with [Trusted Publishing](workflow/ruby_gems_credentials.md) when the workflow selected `rubygems` authentication. Otherwise, existing credentials are kept. Set up credentials yourself before calling `publish!` directly.
 
-`authentication` names a built-in login method, exported as `RELEASE_AUTH_MODE` when the prepared version is resolved. The base returns `nil`; `RubyGems` returns `'rubygems'` and then uses Trusted Publishing. Other values raise. A custom destination can return `nil` and log in its own way.
+## Visibility Check
 
-An authentication error stops the publish callback and counts as a publication failure. Without a publish callback, no authentication runs.
+RubyGems can accept a push before it serves the new version. `verify_visible!(release, package:)` looks for the exact archives, up to `verification_attempts` times (default 6, from 1 to 60), waiting `verification_delay` seconds between looks (default 5, from 0 to 60). The workflows call it last, after the Git push and the GitHub Release. Manual publish callbacks call it themselves.
 
-## Configuration
+A version that is still missing prints a warning, a GitHub Actions annotation in Actions, and the release succeeds. Check it later instead of publishing again. A different checksum or a failed lookup raises at once, which fails the publish step before the next development version is pushed. A rerun finishes it without uploading again. See [Verification](https://github.com/dblock/releases-as-code/blob/master/DESIGN.md#verification).
 
-Pass `destination:` to [`Workflow::RubyGem`](workflow/ruby_gem.md); callbacks read it as `ctx.workflow.destination`.
+After an upload with an unknown result, rerun as described in [Verify and Recover](../RELEASING.md#verify-and-recover).
 
-For manual callbacks, pass the same `package:` and `destination:` to `Tasks.install` and use them in your publish callback, as in [Detailed Usage](usage.md#custom-callbacks). Version checks and authentication then use that destination.
+## Custom Destinations
 
-A workflow has one registry destination. [`Hosting::GitHubRelease`](hosting/github_release.md) is separate because it runs after the tag is pushed.
+Subclass `RubyGemRelease::Destination`. A workflow has one registry destination. [GitHub Releases](hosting/github_release.md) are separate.
+
+| Method                               | Contract                                                                                                                                                             |
+| ---                                  | ---                                                                                                                                                                  |
+| `published?(release, package:)`      | Change nothing. Return `true` only when the registry proves the exact archive is there, `false` only when it confirms absence, and raise otherwise. The base raises. |
+| `publish!(release, package:)`        | Check first and skip an exact match. Upload `package.artifact(release)` only when it is confirmed missing. Never rebuild, overwrite, or blindly retry.               |
+| `verify_visible!(release, package:)` | Optional. Check that the registry shows the archive.                                                                                                                 |
+| `authenticate!(provider:)`           | Log in using the execution provider. The base does nothing and keeps existing credentials.                                                                           |
+| `authentication`                     | A built-in login method, `'rubygems'` or `nil` (the base). Other values raise. It is exported as `RELEASE_AUTH_MODE`.                                                |
+
+`release:publish` calls `authenticate!` before the publish callback, so you need no YAML step. Without a publish callback, no authentication runs. An authentication error counts as a publication failure.
+
+The standard workflow publishes to the registry before it pushes the commit and tag, so an upload error stops before the push. See [Release Order](https://github.com/dblock/releases-as-code/blob/master/DESIGN.md#release-order).

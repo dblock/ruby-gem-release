@@ -28,7 +28,7 @@ The execution platform, registry, and hosting are separate choices. This setup s
 
 ## 2. Implement GitLab Execution
 
-The `GitLab` class subclasses [`ExecutionProvider`](../../docs/execution_provider.md). Implement:
+The `GitLab` class subclasses [`ExecutionProvider`](../../docs/execution.md). Implement:
 
 - reading inputs and exporting values, available through `fetch` in this process and in later ones
 - full Git refs

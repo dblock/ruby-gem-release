@@ -43,7 +43,7 @@ Specs live in `spec/`. Add focused specs for task behavior, and use real consume
 | `bundle exec rake spec:serial`      | The full suite, serially.                                              |
 | `bundle exec rake`                  | The full suite plus RuboCop.                                           |
 
-Unit specs cover documented configurations, timezone and version behavior, and YAML and shell contracts in-process, without creating consumer repositories. CI does not run integration specs against source.
+Unit specs cover documented configurations, timezone and version behavior, and YAML and shell contracts in-process, without creating consumer repositories.
 
 `spec` and `spec:integration` run spec files in parallel with `parallel_tests` and merge coverage at the end. Workers default to the number of processors.
 
@@ -59,7 +59,7 @@ Integration specs live in `spec/integration/composite`, `spec/integration/workfl
 SPEC='spec/integration/consumer/**/*_spec.rb' bundle exec rake spec:integration
 ```
 
-Keep this real-process matrix small. It covers both Actions interfaces: success, failure and recovery, empty-release rejection, a custom registry, and credential propagation. Keep the provider-neutral consumers running across separate processes; they check environment exports, private state, and loading the installed gem. Semantic consumer fixtures cover success, publication failure, and empty-release rejection against the installed gem. Stub orchestration in focused specs, not in these smoke tests. Domain specs cover format, version, timezone, Git, and authentication edge cases.
+Keep this real-process matrix small. It covers both Actions interfaces: success, failure and recovery, empty-release rejection, a custom registry, and credential propagation. Keep the provider-neutral consumers running across separate processes; they check environment exports, private state, and loading the installed gem. Semantic consumer fixtures cover success, publication failure, and empty-release rejection. Stub orchestration in focused specs, not in these smoke tests.
 
 The release integration workflow builds and installs the real gem. It runs both interfaces' commands with real pushes to local Git remotes and fake RubyGems and GitHub publication; unexpected network requests fail. Tests check release and next development commits, artifact identity, and publication order, without publishing anything. They do not test live Actions authentication or artifact upload, so preserve authentication selection and upload-on-failure behavior when you change either interface. When you change YAML interfaces, check installed-gem consumer CI and validate the workflows with:
 

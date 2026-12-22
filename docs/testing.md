@@ -1,6 +1,6 @@
 # Testing Custom Workflows
 
-Test your release setup by running your real release tasks against the installed gem. A focused spec can check one custom object or callback; a throwaway project catches problems across the whole release.
+Run your real release tasks in a throwaway project, without publishing anything.
 
 ## Isolate the Release
 
@@ -123,7 +123,7 @@ RubyGemRelease::Downloads.new(
 
 ## Local Release Notes
 
-For [`GitHubReleaseNotes`](changelog/github_release_notes.md), pass `RubyGemRelease::RSpec::ReleaseNotesAPI` as its `api:`, so no request reaches GitHub:
+For [`GitHubReleaseNotes`](changelogs.md#github-release-notes), pass `RubyGemRelease::RSpec::ReleaseNotesAPI` as its `api:`, so no request reaches GitHub:
 
 ```ruby
 RubyGemRelease::Changelog::GitHubReleaseNotes.new(
