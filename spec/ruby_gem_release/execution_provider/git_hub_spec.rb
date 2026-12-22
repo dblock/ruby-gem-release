@@ -27,6 +27,16 @@ RSpec.describe RubyGemRelease::ExecutionProvider::GitHub do
     expect(provider.failed_steps).to eq(['continued'])
   end
 
+  it 'keeps GITHUB_REF for a workflow run without an event payload' do
+    environment.update('GITHUB_EVENT_NAME' => 'workflow_run', 'INPUT_VERSION' => 'next', 'GITHUB_REF' => 'refs/heads/master')
+    expect(provider.ref).to eq('refs/heads/master')
+  end
+
+  it 'leaves an invalid channel name for capture to reject' do
+    environment.update('INPUT_VERSION' => 'v1.2.0', 'GITHUB_REF' => 'refs/heads/master')
+    expect(provider.ref).to eq('refs/heads/master')
+  end
+
   context 'when requesting identity tokens' do
     let(:requests) { [] }
     let(:response) { Net::HTTPOK.new('1.1', '200', 'OK') }

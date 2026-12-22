@@ -3,6 +3,7 @@
 require 'spec_helper'
 require 'ruby-gem-release/workflow/environment'
 require 'tmpdir'
+require 'json'
 
 RSpec.describe RubyGemRelease::Workflow::Environment do
   let(:directory) { Dir.mktmpdir }
@@ -161,6 +162,33 @@ RSpec.describe RubyGemRelease::Workflow::Environment do
     ENV['GITHUB_REF'] = 'refs/heads/topic'
     expect { described_class.new(branches: %w[master 1-2-stable]).capture! }.to raise_error(/explicitly allowed branch/)
     expect(git).not_to have_received(:configure!)
+  end
+
+  context 'when a channel build follows a workflow run' do
+    let(:event_file) { File.join(directory, 'event.json') }
+    let(:build) { described_class.new(branches: %w[master 1-2-stable], channels: %w[next]) }
+
+    before do
+      File.write(event_file, JSON.generate('workflow_run' => { 'head_branch' => '1-2-stable' }))
+      ENV.update('GITHUB_EVENT_NAME' => 'workflow_run', 'GITHUB_EVENT_PATH' => event_file, 'INPUT_VERSION' => 'next')
+      allow(git).to receive_messages(tag_commit: nil, tag_commits: {})
+    end
+
+    it 'releases from the branch CI ran on, not the default branch of GITHUB_REF', :aggregate_failures do
+      build.capture!
+      expect(RubyGemRelease::SourceControl::Git).to have_received(:new).with(branch: '1-2-stable', directory: directory)
+    end
+
+    it 'refuses a branch CI ran on that is not listed' do
+      File.write(event_file, JSON.generate('workflow_run' => { 'head_branch' => 'topic' }))
+      expect { build.capture! }.to raise_error(/explicitly allowed branch/)
+    end
+
+    it 'keeps GITHUB_REF for a version that names no channel' do
+      ENV['INPUT_VERSION'] = ''
+      build.capture!
+      expect(RubyGemRelease::SourceControl::Git).to have_received(:new).with(branch: nil, directory: directory)
+    end
   end
 
   it 'rejects dirty dependencies before evaluating the gemspec or exporting context', :aggregate_failures do
