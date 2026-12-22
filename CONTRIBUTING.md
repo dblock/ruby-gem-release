@@ -76,7 +76,7 @@ bundle exec rake spec:integration SPEC_OPTS='--profile 15 --seed 12345'
 ## Pull Requests
 
 - Keep one coherent commit per PR. Amend it and push with `git push --force-with-lease` on the topic branch.
-- Squash and rebase merges are allowed; merge commits are disabled.
+- Merge with a rebase merge, never a squash or merge commit.
 - Update affected documentation.
 - Add user-visible changes to the Next section of `CHANGELOG.md`, oldest first, with the PR link and author, above `- Your contribution here.`, which stays last.
 

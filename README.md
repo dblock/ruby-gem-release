@@ -2,7 +2,7 @@
 
 # Ruby Gem Release
 
-[![Gem Version](https://img.shields.io/gem/v/ruby-gem-release.svg)](https://rubygems.org/gems/ruby-gem-release) [![Test](https://github.com/dblock/ruby-gem-release/actions/workflows/test.yml/badge.svg)](https://github.com/dblock/ruby-gem-release/actions/workflows/test.yml) [![Coverage Status](https://coveralls.io/repos/github/dblock/ruby-gem-release/badge.svg?branch=master)](https://coveralls.io/github/dblock/ruby-gem-release?branch=master)
+[![Gem Version](https://img.shields.io/gem/v/ruby-gem-release.svg)](https://rubygems.org/gems/ruby-gem-release) [![Test](https://github.com/dblock/ruby-gem-release/actions/workflows/test.yml/badge.svg)](https://github.com/dblock/ruby-gem-release/actions/workflows/test.yml) [![Lint](https://github.com/dblock/ruby-gem-release/actions/workflows/lint.yml/badge.svg)](https://github.com/dblock/ruby-gem-release/actions/workflows/lint.yml) [![Package](https://github.com/dblock/ruby-gem-release/actions/workflows/package.yml/badge.svg)](https://github.com/dblock/ruby-gem-release/actions/workflows/package.yml) [![Coverage Status](https://coveralls.io/repos/github/dblock/ruby-gem-release/badge.svg?branch=master)](https://coveralls.io/github/dblock/ruby-gem-release?branch=master)
 
 **Release your Ruby gem from GitHub Actions without maintaining custom release scripts or storing a RubyGems API key.**
 
@@ -14,15 +14,24 @@ Implements [Releases as Code](https://code.dblock.org/2026/11/12/releases-as-cod
 - creates a Git tag and a GitHub Release,
 - bumps the version for the next development iteration.
 
-See also [npm-package-release](https://github.com/dblock/npm-package-release) and [rust-crate-release](https://github.com/dblock/rust-crate-release).
+See also [npm-package-release](https://github.com/dblock/npm-package-release), [rust-crate-release](https://github.com/dblock/rust-crate-release), [nuget-package-release](https://github.com/dblock/nuget-package-release), [swift-package-release](https://github.com/dblock/swift-package-release), and the [shared conventions and feature map](https://github.com/dblock/releases-as-code).
 
-You need Ruby 3.3+, GitHub Actions, and RubyGems Trusted Publishing.
+## Installation
+
+Requires Ruby 3.3+, GitHub Actions, and RubyGems Trusted Publishing. Add the gem to your development dependencies, with `commonmarker` if you keep a Markdown changelog:
+
+```ruby
+group :development do
+  gem 'commonmarker', '~> 2.10'
+  gem 'ruby-gem-release'
+end
+```
 
 ## Usage
 
 ### 1. Configure Your Gem
 
-Add `ruby-gem-release` and `commonmarker ~> 2.10` (needed only for Markdown changelogs) to your development dependencies. Then install the release tasks in your Rakefile, naming your version file and changelog format:
+Install the release tasks in your Rakefile, naming your version file and changelog format:
 
 ```ruby
 require 'ruby-gem-release/workflow/ruby_gem'
@@ -144,13 +153,20 @@ For complete examples, see [releasing ruby-gem-release itself](examples/self_rel
 
 The defaults include [clean-checkout checks](docs/source_control/git.md), [duplicate-version checks](docs/destination/ruby_gems.md#check-version), and [preserved recovery artifacts](docs/actions/release.md#recovery-artifacts). Custom publication callbacks must keep the documented order and artifact checks.
 
-## Upgrading
+## Documentation
 
-See [UPGRADING.md](UPGRADING.md) for breaking changes and migration steps. Upgrade the gem and pinned workflow or action together.
+- [Detailed Usage](docs/usage.md): the Ruby API, version objects, changelog objects, and configuration.
+- [GitHub Actions Release Workflow](docs/actions/release.md) and [Composite Release Action](docs/actions/action.md): inputs, dry runs, and recovery.
+- [Standard Workflow](docs/workflow/ruby_gem.md) and [Semantic Releases](docs/workflow/semantic_ruby_gem.md): defaults and Conventional Commits versioning.
+- [Lifecycle Hooks](docs/workflow/hooks.md) and [Custom Callbacks](docs/tasks.md): extra and replaced release steps.
+- [Container Images](docs/containers.md): publish `docker save` release assets to container registries.
+- [Updating Markdown Sections](docs/markdown.md): edit README sections during a release.
+- [Testing Custom Workflows](docs/testing.md): test a release configuration locally.
+- [Upgrading](UPGRADING.md): breaking changes and migration steps. Upgrade the gem and pinned workflow or action together.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md), [DESIGN.md](DESIGN.md), [CHANGELOG.md](CHANGELOG.md), and [RELEASING.md](RELEASING.md).
+See [Contributing](CONTRIBUTING.md), [Design](DESIGN.md), [Releasing](RELEASING.md), [Upgrading](UPGRADING.md), [Agent Instructions](AGENTS.md), and the [Changelog](CHANGELOG.md).
 
 ## License
 
