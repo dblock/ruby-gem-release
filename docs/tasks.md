@@ -21,6 +21,8 @@ The provider builds callback contexts: an `ExecutionContext` locally, or its [`G
 
 Standard workflows also support [lifecycle hooks](workflow/hooks.md) for checks and file edits. Manual callbacks replace task behavior and do not get those hooks.
 
+`Tasks` also installs `release:trust:add` and `release:trust:list`, which [set up trusted publishing](trusted_publishing.md).
+
 ## Validate
 
 `tasks.validate` checks release preconditions after capture and before any files are edited. It receives an [ExecutionContext](execution_context.md) with the same release version that `prepare` will get. Raise to fail. Returning normally, even `nil`, passes, but returning `false` fails. Without a callback, validation passes.

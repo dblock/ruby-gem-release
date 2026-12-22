@@ -65,6 +65,8 @@ The manual workflow can also take its notes from a generator instead of a change
 
 Authentication happens inside `release:publish`, through the destination's `authenticate!(provider:)` hook, not in a YAML step. This keeps both YAML interfaces registry-neutral and lets custom destinations change authentication without YAML changes. The RubyGems helper does not retry or write credential files. See the [credential contract](docs/workflow/ruby_gems_credentials.md).
 
+Setting up a publisher is a separate, interactive step with its own API key, which the workflow never sees. `release:trust:add` lists before it adds, so a rerun changes nothing. RubyGems has no API for the pending publisher of a new gem and does not allow holding a name with a placeholder for long, so there is no `reserve` or `bootstrap`. See [Trusted Publishing Setup](docs/trusted_publishing.md).
+
 ## Testing
 
 The optional `ruby-gem-release/rspec` helper lets projects test their real workflow configuration with local Git, registry, and hosting adapters, without an RSpec runtime dependency. It does not rewrite production tasks or sandbox callbacks. See [Testing Custom Workflows](docs/testing.md); this repository's own suites are described in [CONTRIBUTING.md](CONTRIBUTING.md#tests).

@@ -12,6 +12,7 @@ require_relative 'workflow/preflight'
 require_relative 'workflow/recovery_artifact'
 require_relative 'workflow/attestation'
 require_relative 'destination/ruby_gems'
+require_relative 'trusted_publishers/setup'
 
 module RubyGemRelease
   class Tasks
@@ -37,6 +38,7 @@ module RubyGemRelease
         install_publish_task
         install_result_tasks
         install_workflow_tasks
+        install_trust_tasks
       end
     end
 
@@ -83,6 +85,15 @@ module RubyGemRelease
     end
 
     private
+
+    def install_trust_tasks
+      namespace :trust do
+        desc "Trust this repository's release workflow to publish the gem"
+        task(:add) { TrustedPublishers::Setup.new.add }
+        desc "List the gem's trusted publishers"
+        task(:list) { TrustedPublishers::Setup.new.list }
+      end
+    end
 
     def install_validate_task
       desc 'Validate release preconditions'

@@ -109,6 +109,8 @@ Trusted Publishing lets GitHub Actions publish to RubyGems without a stored API 
 3. Create a [trusted publisher](https://guides.rubygems.org/trusted-publishing/#using-reusable-workflows) with your gem's repository, workflow filename `release.yml`, and environment `release`.
 4. Set the separate workflow repository fields to `dblock` and `ruby-gem-release`. This tells RubyGems to trust this project's reusable workflow.
 
+For an existing gem, `bundle exec rake release:trust:add` does steps 2 to 4 through the RubyGems API. See [Trusted Publishing Setup](docs/trusted_publishing.md).
+
 To check the setup without releasing, run a [dry run](docs/actions/release.md#dry-run).
 
 Anyone with write access can now dispatch a release, without admin access or RubyGems credentials. The `release` environment alone restricts nothing. To require approval from a maintainer, configure [required reviewers and deployment branches](RELEASING.md#maintainer-approved-publication).
@@ -160,6 +162,7 @@ The defaults include [clean-checkout checks](docs/source_control/git.md), [dupli
 - [GitHub Actions Release Workflow](docs/actions/release.md) and [Composite Release Action](docs/actions/action.md): inputs, dry runs, and recovery.
 - [Standard Workflow](docs/workflow/ruby_gem.md) and [Semantic Releases](docs/workflow/semantic_ruby_gem.md): defaults and Conventional Commits versioning.
 - [Lifecycle Hooks](docs/workflow/hooks.md) and [Custom Callbacks](docs/tasks.md): extra and replaced release steps.
+- [Trusted Publishing Setup](docs/trusted_publishing.md): add and list RubyGems trusted publishers.
 - [Container Images](docs/containers.md): publish `docker save` release assets to container registries.
 - [Updating Markdown Sections](docs/markdown.md): edit README sections during a release.
 - [Testing Custom Workflows](docs/testing.md): test a release configuration locally.
