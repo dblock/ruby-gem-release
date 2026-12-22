@@ -206,7 +206,7 @@ Commands run with `bash -euo pipefail`. An override replaces the whole step and 
 | `GIT_USER_NAME`, `GIT_USER_EMAIL` | All phases                         | Configured checkout-local commit identity.                                                       |
 | `RUBYGEMS_OWNER_ID`               | All phases                         | Optional numeric RubyGems account ID for owner-bound authentication.                             |
 | `TZ`                              | All phases                         | Configured timezone; defaults to `UTC`.                                                          |
-| `SOURCE_DATE_EPOCH`               | After capture                      | Source commit timestamp for reproducible packages, unless explicitly supplied.                   |
+| `SOURCE_DATE_EPOCH`               | After capture                      | Source commit timestamp for reproducible packages. `prepare-artifacts-command` gets it too.      |
 | `GH_TOKEN`                        | Prepare, preserve, verify, publish | GitHub Actions token for generated notes, downloads, artifact verification, and hosted releases. |
 | `RELEASE_ATTESTATIONS`            | Publish                            | Attestation kinds this attempt made for the release files, such as `build-provenance`, or empty. |
 | `RELEASE_ATTESTATION_URL`         | Publish                            | URL of the build provenance attestation, or empty without one.                                   |

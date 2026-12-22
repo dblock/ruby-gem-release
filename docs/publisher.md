@@ -40,4 +40,4 @@ Subclass `RubyGemRelease::Publisher`. A workflow has one publisher. [GitHub Rele
 
 `release:publish` calls `authenticate!` before the publish callback, so you need no YAML step. Without a publish callback, no authentication runs. An authentication error counts as a publication failure.
 
-The standard workflow publishes to the registry before it pushes the commit and tag, so an upload error stops before the push. See [Release Order](https://github.com/dblock/releases-as-code/blob/master/DESIGN.md#release-order).
+The standard workflow publishes to the registry before it pushes the commit and tag, so an upload error stops before the push. A [prerelease channel](workflow/ruby_gem.md#prerelease-channels) pushes its tag first. See [Release Order](https://github.com/dblock/releases-as-code/blob/master/DESIGN.md#release-order).

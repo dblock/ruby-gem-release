@@ -9,7 +9,7 @@ git.tag!(release)
 git.push!(release)
 ```
 
-Common rules are in [Git and Tags](https://github.com/dblock/releases-as-code/blob/master/DESIGN.md#git-and-tags). Failed commands raise without retries. Publish the gem before the push, as in [Release Order](https://github.com/dblock/releases-as-code/blob/master/DESIGN.md#release-order); a failed push then needs [recovery](../../RELEASING.md#verify-and-recover).
+Common rules are in [Git and Tags](https://github.com/dblock/releases-as-code/blob/master/DESIGN.md#git-and-tags). Failed commands raise without retries. Publish the gem before the push, as in [Release Order](https://github.com/dblock/releases-as-code/blob/master/DESIGN.md#release-order); a failed push then needs [recovery](../../RELEASING.md#verify-and-recover). A [prerelease channel](../workflow/ruby_gem.md#prerelease-channels) pushes its tag before the gem. A new version must be [higher than the branch's releases](../workflow/ruby_gem.md#version).
 
 ## Options
 

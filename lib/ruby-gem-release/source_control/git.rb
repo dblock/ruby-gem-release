@@ -140,6 +140,20 @@ module RubyGemRelease
         end
       end
 
+      # Raises unless version is higher than every release tagged in the history of the checkout, so a
+      # maintenance branch can release an older line. A tag at the checked-out commit, or on its release
+      # commit, is a rerun. Channel build tags are on no branch, so they never count.
+      def check_newer_version!(version)
+        return if rerun?(version)
+
+        tags = run('tag', '--merged', 'HEAD', '--list', 'v*').lines(chomp: true)
+        released = tags.map { |tag| tag.delete_prefix('v') }.grep(Version::Components::WITH_PRERELEASE)
+        highest = released.max_by { |value| Gem::Version.new(value) }
+        return if highest.nil? || Gem::Version.new(version) > Gem::Version.new(highest)
+
+        raise ArgumentError, "version #{version} is not higher than #{highest}, which this branch already released as v#{highest}"
+      end
+
       # Checks a channel release before anything is published: its tag is free or already at this build,
       # and its stable version is not released. Returns :pushed when the tag is already at this build.
       def check_prerelease_tag!(release)
@@ -208,6 +222,11 @@ module RubyGemRelease
         raise "Release tag #{tag_name(version)} keeps release notes, but this release has none to keep" if notes.nil?
         raise "Release tag #{tag_name(version)} keeps no release notes" if tagged.nil?
         raise "Release tag #{tag_name(version)} keeps different release notes" unless tagged == self.class.normalized_notes(notes)
+      end
+
+      def rerun?(version)
+        existing = tag_commit(version)
+        !existing.nil? && run('rev-list', '--parents', '--max-count=1', existing).split.include?(head)
       end
 
       def reuse_release!(existing)

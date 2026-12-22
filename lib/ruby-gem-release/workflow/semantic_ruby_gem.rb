@@ -54,6 +54,8 @@ module RubyGemRelease
         ctx.record_analysis!(decision) unless ctx.analysis
         raise ArgumentError, 'Nothing to release: no release-eligible commits' unless decision.release?
 
+        check_newer_version!(decision.version)
+
         @validate&.call(ctx)
       end
 

@@ -27,7 +27,7 @@ Pass it as the workflow's `package:`.
 
 In your own callbacks, call `build!` after the release commit and before tagging. `Git#tag!` raises if the build changed the checkout. Older manifests without a platform work only for ruby-platform gems.
 
-Builds are reproducible. `SOURCE_DATE_EPOCH` sets the gemspec date and archive timestamps. Workflow capture sets it to the committer time of the source commit, and an explicit value wins. Without either, RubyGems uses `1980-01-02T00:00:00Z`. To rebuild a release, use the same source commit, toolchains, generated files, gemspec, and signing inputs.
+Builds are reproducible. `SOURCE_DATE_EPOCH` sets the gemspec date and archive timestamps. Workflow capture always sets it to the committer time of the source commit. Outside a workflow and without a value, RubyGems uses `1980-01-02T00:00:00Z`. To rebuild a release, use the same source commit, toolchains, generated files, gemspec, and signing inputs.
 
 ## Content Audit
 

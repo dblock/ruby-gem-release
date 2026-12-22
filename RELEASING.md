@@ -69,7 +69,7 @@ To recover, rerun with the same source commit and inputs, including the release 
 
 On a rerun:
 
-- **Build** must produce the same gem. Keep toolchains, gemspecs, generated files, and signing inputs stable. `SOURCE_DATE_EPOCH` defaults to the committer time of the source commit and sets the gemspec date and archive timestamps.
+- **Build** must produce the same gem. Keep toolchains, gemspecs, generated files, and signing inputs stable. Capture sets `SOURCE_DATE_EPOCH` to the committer time of the source commit, which sets the gemspec date and archive timestamps.
 - **RubyGems** accepts an existing version only if its SHA-256 matches. If the release warns that RubyGems does not show the version yet, wait and check it; do not publish again.
 - **Git** reuses matching commits, never moves tags, and never rewinds newer remote commits.
 - **Floating tags** that are behind move forward. None move back.

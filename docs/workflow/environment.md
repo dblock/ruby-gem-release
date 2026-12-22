@@ -25,7 +25,7 @@ It also sets the local Git identity and reads the package version. It exports:
 | `GEMSPEC_VERSION`         | The version before the release.                                                                             |
 | `RELEASE_DATE`            | Today's date in `TZ`, computed once.                                                                        |
 | `SOURCE_COMMIT`           | The checkout commit before preparation, not the commit that is later tagged.                                |
-| `SOURCE_DATE_EPOCH`       | The committer time of `SOURCE_COMMIT`, unless you set it. It sets package timestamps.                       |
+| `SOURCE_DATE_EPOCH`       | The committer time of `SOURCE_COMMIT`. It sets package timestamps.                                          |
 | `RELEASE_STATE_FILE`      | A private [state](../execution.md#state) file, or empty when state stays in memory.                         |
 | `RELEASE_CHANNEL_VERSION` | The gem version of a [channel](ruby_gem.md#prerelease-channels) run, such as `0.2.0.pre.next.14`, or empty. |
 

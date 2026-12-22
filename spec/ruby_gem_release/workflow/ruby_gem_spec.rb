@@ -52,6 +52,7 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
     allow(objects.fetch(:publisher)).to receive(:authentication).and_return('rubygems')
     record_operations(:git, %i[commit! tag! push! commit_next!])
     allow(objects.fetch(:git)).to receive(:stage_changes!).and_yield
+    allow(objects.fetch(:git)).to receive(:check_newer_version!)
     record_operations(:host, [:publish!])
     allow(RubyGemRelease::Package::RubyGem).to receive(:new).and_return(objects.fetch(:package))
     allow(RubyGemRelease::Publisher::RubyGems).to receive(:new).and_return(objects.fetch(:publisher))
@@ -189,6 +190,22 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
     expect(events.index(%i[changelog notes])).to be < events.index(%i[publisher publish!])
     expect(objects.fetch(:publisher)).to have_received(:publish!).with(have_attributes(notes: nil), package: objects.fetch(:package))
     expect(objects.fetch(:host)).to have_received(:publish!).with(have_attributes(version: '2.0.0', notes: '- Released notes.'), package: objects.fetch(:package))
+  end
+
+  it 'uses a single line as the release notes when the changelog is off' do
+    described_class.new(version: version, changelog: nil).install_tasks
+    Rake::Task['release:publish'].invoke
+    expect(objects.fetch(:host)).to have_received(:publish!).with(have_attributes(notes: 'Release 2.0.0.'), package: objects.fetch(:package))
+  end
+
+  it 'refuses a version that is not higher than the releases before any edit or publication', :aggregate_failures do
+    allow(objects.fetch(:git)).to receive(:check_newer_version!).and_raise(ArgumentError, 'version 2.0.0 is not higher than 3.0.0')
+    install
+    %w[validate publish].each do |phase|
+      expect { Rake::Task["release:#{phase}"].invoke }.to raise_error(ArgumentError, /not higher/)
+    end
+    expect(version).not_to have_received(:set!)
+    expect(events).not_to include(%i[git commit!], %i[publisher publish!], %i[git push!])
   end
 
   it 'fails before publishing anything when the released changelog section cannot be read' do
@@ -856,7 +873,7 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
       end
     end
 
-    before { allow(objects.fetch(:git)).to receive_messages(tag_commit: nil, release_notes: nil, check_prerelease_tag!: :new) }
+    before { allow(objects.fetch(:git)).to receive_messages(tag_commit: nil, release_notes: nil) }
 
     let(:notes) { "Changes since v1.2.2:\n\n- Add a feature (#7)\n- Prepare next development iteration, 1.2.3" }
 
@@ -875,7 +892,7 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
     it 'publishes the RubyGems prerelease too when the channel lists the destination', :aggregate_failures do
       install(channels: { next: RubyGemRelease::Channel.new(destinations: %i[github rubygems]) })
       invoke('prepare', 'publish')
-      expect(events).to eq([%i[publisher authenticate!], %i[git commit!], %i[package build!], %i[git tag!], %i[publisher publish!], %i[git push!],
+      expect(events).to eq([%i[publisher authenticate!], %i[git commit!], %i[package build!], %i[git tag!], %i[git push!], %i[publisher publish!],
                             %i[host publish!], %i[publisher verify_visible!]])
     end
 
@@ -945,17 +962,23 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
     it 'publishes only to the registry when the channel lists only the destination', :aggregate_failures do
       install(channels: { next: RubyGemRelease::Channel.new(destinations: [:rubygems]) })
       invoke('prepare', 'publish')
-      expect(objects.fetch(:git)).to have_received(:check_prerelease_tag!).with(have_attributes(version: '1.2.3.pre.next.4'))
-      expect(events).to eq([%i[publisher authenticate!], %i[git commit!], %i[package build!], %i[git tag!], %i[publisher publish!], %i[git push!],
+      expect(events).to eq([%i[publisher authenticate!], %i[git commit!], %i[package build!], %i[git tag!], %i[git push!], %i[publisher publish!],
                             %i[publisher verify_visible!]])
     end
 
     it 'publishes nothing when the channel tag check fails before publication' do
-      allow(objects.fetch(:git)).to receive(:check_prerelease_tag!).and_raise(RuntimeError, 'Version 1.2.3 was released meanwhile')
+      allow(objects.fetch(:git)).to receive(:push!).and_raise(RuntimeError, 'Version 1.2.3 was released meanwhile')
       install(channels: { next: RubyGemRelease::Channel.new(destinations: %i[github rubygems]) })
       invoke('prepare')
       expect { invoke('publish') }.to raise_error(RuntimeError, /released meanwhile/)
-      expect(events).not_to include(%i[publisher publish!], %i[git push!], %i[host publish!])
+      expect(events).not_to include(%i[publisher publish!], %i[host publish!])
+    end
+
+    it 'compares the previewed stable version, and writes a single line of notes when the changelog is off', :aggregate_failures do
+      described_class.new(version: version, changelog: nil, channels: { next: RubyGemRelease::Channel.new }).install_tasks
+      invoke('validate', 'prepare', 'publish')
+      expect(objects.fetch(:git)).to have_received(:check_newer_version!).with('1.2.3').at_least(:once)
+      expect(objects.fetch(:host)).to have_received(:publish!).with(have_attributes(notes: 'Release 1.2.3.pre.next.4.'), package: objects.fetch(:package))
     end
 
     it 'refuses to prepare a channel run without the channel version from capture' do

@@ -60,6 +60,7 @@ RSpec.describe 'Release interface contracts' do
       expect(steps.index(preparation)).to be < first_task
       expect(preparation.fetch('if')).to eq("${{ inputs.prepare-artifacts-command != '' }}")
       expect(preparation.dig('env', 'RELEASE_COMMAND')).to eq('${{ inputs.prepare-artifacts-command }}')
+      expect(preparation.fetch('run')).to start_with('SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" ')
       preservation = steps.find { |step| step['id'] == 'upload_artifacts' }
       expect(preservation.dig('with', 'path')).to include('${{ inputs.artifacts }}', '${{ runner.temp }}/release.bundle')
     end

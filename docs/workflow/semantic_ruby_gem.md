@@ -17,7 +17,7 @@ Install only one workflow. The provider, package, publisher, Git, release host, 
 - The last release is the highest stable `vMAJOR.MINOR.PATCH` tag reachable from the current commit. Prerelease, build-metadata, other-format, and unreachable tags do not count.
 - Check out full history. Shallow checkouts fail.
 - Commits after that tag are analyzed, or all commits without one. The first release is `1.0.0`.
-- An explicit `version` input releases even without releasable commits. It must be higher than the last release.
+- An explicit `version` input releases even without releasable commits. It must be higher than the last release. Any version must also be higher than every release tagged on the branch's history, so a prerelease such as `v2.0.0.rc1` blocks a lower analyzed version.
 
 To change the first version:
 
