@@ -16,6 +16,7 @@
 - [#131](https://github.com/dblock/ruby-gem-release/pull/131): Push a channel tag before publishing the gem, keep draft prereleases with `keep:`, require a version higher than the branch's releases, use `Release X.Y.Z.` notes with `changelog: nil`, and always set `SOURCE_DATE_EPOCH` to the source commit time - [@dblock](https://github.com/dblock).
 - [#133](https://github.com/dblock/ruby-gem-release/pull/133): Run validation after the version and changelog edits, restore the edited files when a release fails before its commit, and compare channel builds with stable releases only - [@dblock](https://github.com/dblock).
 - [#135](https://github.com/dblock/ruby-gem-release/pull/135): Build a channel after CI from a listed maintenance branch, using the branch that the `workflow_run` tested instead of the default branch - [@dblock](https://github.com/dblock).
+- [#136](https://github.com/dblock/ruby-gem-release/pull/136): Cancel superseded pull request checks in CI - [@dblock](https://github.com/dblock).
 - Your contribution here.
 
 ## 0.11.0 (2026/12/19)
