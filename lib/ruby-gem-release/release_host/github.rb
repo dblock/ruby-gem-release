@@ -10,6 +10,11 @@ require_relative '../version/channel'
 module RubyGemRelease
   module ReleaseHost
     class GitHub
+      # GitHub can take a moment to see a tag that was just pushed; --verify-tag then fails before creating anything.
+      UNSEEN_TAG = 'aborting due to --verify-tag flag'
+      CREATE_ATTEMPTS = 6
+      CREATE_DELAY_SECONDS = 5
+
       def initialize(repository: nil, latest: nil)
         repository ||= ENV.fetch('GITHUB_REPOSITORY', nil)
         raise ArgumentError, 'repository must be OWNER/REPO' unless repository.nil? || (repository.is_a?(String) && %r{\A[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\z}.match?(repository))
@@ -127,10 +132,14 @@ module RubyGemRelease
         prerelease?(release) ? false : @latest
       end
 
-      def create_release(release, paths)
+      def create_release(release, paths, attempt: 1)
         arguments = command(release)
         arguments << '--generate-notes' if release.notes.nil?
-        run_with_notes(arguments, release.notes, paths)
+        result = run_with_notes(arguments, release.notes, paths)
+        return result unless attempt < CREATE_ATTEMPTS && result[1].include?(UNSEEN_TAG)
+
+        Kernel.sleep(CREATE_DELAY_SECONDS)
+        create_release(release, paths, attempt: attempt + 1)
       end
 
       def run_with_notes(arguments, notes, paths = [])

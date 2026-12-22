@@ -37,6 +37,27 @@ RSpec.describe RubyGemRelease::ReleaseHost::GitHub do
     expect { publisher.publish!(release) }.to raise_error(RuntimeError, /release already exists/)
   end
 
+  context 'when GitHub does not see the pushed tag yet' do
+    let(:unseen) do
+      ['', "tag v1.2.3 doesn't exist in the repo example/gem, aborting due to --verify-tag flag\n", instance_double(Process::Status, success?: false)]
+    end
+
+    before { allow(Kernel).to receive(:sleep) }
+
+    it 'creates the release again after a delay', :aggregate_failures do
+      allow(Open3).to receive(:capture3).with('gh', 'release', 'create', any_args).and_return(unseen, unseen, ["https://github.com/example/gem/releases/tag/v1.2.3\n", '', status])
+      expect(publisher.publish!(release)).to eq('https://github.com/example/gem/releases/tag/v1.2.3')
+      expect(Open3).to have_received(:capture3).with('gh', 'release', 'create', any_args).exactly(3).times
+      expect(Kernel).to have_received(:sleep).with(5).twice
+    end
+
+    it 'fails after six attempts', :aggregate_failures do
+      allow(Open3).to receive(:capture3).with('gh', 'release', 'create', any_args).and_return(unseen)
+      expect { publisher.publish!(release) }.to raise_error(RuntimeError, /GitHub Release creation failed: tag v1.2.3 doesn't exist/)
+      expect(Open3).to have_received(:capture3).with('gh', 'release', 'create', any_args).exactly(6).times
+    end
+  end
+
   it 'sets an explicit latest policy on creation rather than correcting it afterward' do
     [true, false].each do |latest|
       described_class.new(repository: 'example/gem', latest: latest).publish!(release)

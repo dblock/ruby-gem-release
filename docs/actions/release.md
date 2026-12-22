@@ -40,7 +40,7 @@ The author name and email must be nonempty single lines. They affect commit auth
 Every release runs `bundle exec rake release:workflow:preflight` after capture, so missing permissions fail before any edit, push, or publication. See [Preflight](https://github.com/dblock/releases-as-code/blob/master/DESIGN.md#preflight). It checks:
 
 - **Trusted Publishing:** it gets a RubyGems credential as publication does, with `rubygems-owner` when set. Success means the caller granted `id-token: write` and a trusted publisher matches the repository, workflow, and environment. The job prints the token claims and credential scopes, or the claims RubyGems rejected. The credential is masked, expires in 15 minutes, and is never used. A [GitHub-only release](../workflow/ruby_gem.md#github-only-releases) skips this check.
-- **Push access:** `git push --dry-run` to the release branch fails without `contents: write`.
+- **Push access:** `git push --dry-run` to the release branch fails without `contents: write`. On a rerun from the source commit of a tagged release on the branch, the dry run pushes the branch's own head instead.
 - **Repository rules:** it reads the [rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets) for the release branch and the `vVERSION` tag. Branch rules that require pull requests, status checks, signed commits, deployments, or a merge queue, or that restrict updates, fail the check. So do tag rules that restrict creation or require signatures. Rules the token can bypass are fine. Classic branch protection needs admin access to read, so it only warns.
 - **Container registries:** with [`containers:`](../containers.md), it logs in to each registry and lists its tags.
 
