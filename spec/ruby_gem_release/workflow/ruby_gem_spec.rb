@@ -45,7 +45,7 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
       '2.0.1'
     end
     allow(version).to receive(:set!)
-    record_operations(:changelog, %i[release! prepare_next!])
+    record_operations(:changelog, %i[release! next!])
     allow(objects.fetch(:changelog)).to receive_messages(pending?: true, released?: false)
     record_operations(:package, [:build!])
     record_operations(:publisher, %i[authenticate! publish! verify_visible!])
@@ -75,8 +75,8 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
 
   context 'with floating tags' do
     before do
-      allow(objects.fetch(:git)).to receive(:move_floating_tags!) do
-        events << %i[git move_floating_tags!]
+      allow(objects.fetch(:git)).to receive(:floating_tags!) do
+        events << %i[git floating_tags!]
         %w[v2 v2.0]
       end
     end
@@ -86,8 +86,8 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
       workflow.before(:floating_tags) { events << :hook }
       workflow.install_tasks
       expect { run_callbacks }.to output(/Floating tags at v2\.0\.0: v2, v2\.0\./).to_stdout
-      expect(objects.fetch(:git)).to have_received(:move_floating_tags!).with('2.0.0', %i[major minor])
-      order = [%i[host publish!], :hook, %i[git move_floating_tags!], %i[publisher verify_visible!]]
+      expect(objects.fetch(:git)).to have_received(:floating_tags!).with('2.0.0', %i[major minor])
+      order = [%i[host publish!], :hook, %i[git floating_tags!], %i[publisher verify_visible!]]
       expect(events.select { |event| order.include?(event) }).to eq(order)
     end
 
@@ -95,18 +95,18 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
       ENV.update('RELEASE_VERSION' => '2.0.0.rc1')
       install(floating_tags: %i[major])
       expect { Rake::Task['release:publish'].invoke }.to output(/not moved for the 2\.0\.0\.rc1 prerelease/).to_stdout
-      expect(objects.fetch(:git)).not_to have_received(:move_floating_tags!)
+      expect(objects.fetch(:git)).not_to have_received(:floating_tags!)
     end
 
     it 'leaves them alone by default' do
       install
       run_callbacks
-      expect(objects.fetch(:git)).not_to have_received(:move_floating_tags!)
+      expect(objects.fetch(:git)).not_to have_received(:floating_tags!)
     end
 
     it 'rejects invalid kinds and a git object that cannot move them', :aggregate_failures do
       expect { install(floating_tags: true) }.to raise_error(ArgumentError, /floating_tags must be a nonempty list/)
-      expect { install(floating_tags: %i[major], git: Object.new) }.to raise_error(ArgumentError, /implements move_floating_tags!/)
+      expect { install(floating_tags: %i[major], git: Object.new) }.to raise_error(ArgumentError, /implements floating_tags!/)
     end
 
     it 'is accepted by the semantic workflow and rejected by the reviewed workflow', :aggregate_failures do
@@ -217,9 +217,9 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
     expect(events).to be_empty
   end
 
-  it 'checkpoints the exact release before publication or authentication' do
+  it 'preserves the exact release before publication or authentication' do
     install
-    Rake::Task['release:workflow:checkpoint'].invoke
+    Rake::Task['release:workflow:preserve'].invoke
     expect(events).to eq([%i[git commit!], %i[package build!], %i[git tag!]])
   end
 
@@ -244,7 +244,7 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
 
     it 'builds assets after the gem and before tagging, named for the gem, and passes them to hosting', :aggregate_failures do
       install(assets: assets)
-      Rake::Task['release:workflow:checkpoint'].invoke
+      Rake::Task['release:workflow:preserve'].invoke
       expect(events).to eq([%i[git commit!], %i[package build!], %i[assets build!], %i[git tag!]])
       expect(assets).to have_received(:build!).with(have_attributes(version: '2.0.0'), name: 'example', reserved: ['example-2.0.0.gem'])
       Rake::Task['release:publish'].invoke
@@ -276,7 +276,7 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
       workflow = described_class.new(version: version, changelog: nil, assets: assets)
       workflow.before(:build_assets) { events << :hook }
       workflow.install_tasks
-      expect { Rake::Task['release:workflow:checkpoint'].invoke }.to raise_error('check failed')
+      expect { Rake::Task['release:workflow:preserve'].invoke }.to raise_error('check failed')
       expect(events).to eq([%i[git commit!], %i[package build!], :hook])
     end
 
@@ -287,7 +287,7 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
       workflow = described_class.new(version: version, changelog: nil, assets: assets, download: download)
       workflow.after(:download_files) { events << :hook }
       workflow.install_tasks
-      Rake::Task['release:workflow:checkpoint'].invoke
+      Rake::Task['release:workflow:preserve'].invoke
       expect(events).to eq([%i[git commit!], %i[download fetch!], :hook, %i[package build!], %i[assets build!], %i[git tag!]])
       expect(workflow.download).to be(download)
     end
@@ -334,7 +334,7 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
     install(next_version: nil)
     expect { Rake::Task['release:bump'].invoke }.to output("The next development version is disabled.\n").to_stdout
     expect(version).not_to have_received(:increment!)
-    expect(objects.fetch(:changelog)).not_to have_received(:prepare_next!)
+    expect(objects.fetch(:changelog)).not_to have_received(:next!)
     expect(objects.fetch(:git)).not_to have_received(:commit_next!)
     expect(objects.fetch(:git)).not_to have_received(:push!)
   end
@@ -405,14 +405,14 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
       described_class.new(version: constant, changelog: objects.fetch(:changelog), **objects.except(:changelog), next_version: :minor).install_tasks
       run_callbacks
       expect(objects.fetch(:host)).to have_received(:publish!).with(have_attributes(version: '2.0.0.rc1'), package: objects.fetch(:package))
-      expect(objects.fetch(:changelog)).to have_received(:prepare_next!).with(have_attributes(version: '2.0.0.rc1', next_version: '2.0.0.rc2'))
+      expect(objects.fetch(:changelog)).to have_received(:next!).with(have_attributes(version: '2.0.0.rc1', next_version: '2.0.0.rc2'))
       expect(File.read(path)).to eq("VERSION = '2.0.0.rc2'\n")
     end
   end
 
-  it 'rejects an Actions checkpoint without a configured workflow' do
+  it 'rejects an Actions preserve step without a configured workflow' do
     RubyGemRelease::Tasks.install
-    expect { Rake::Task['release:workflow:checkpoint'].invoke }.to raise_error(/must implement checkpoint!/)
+    expect { Rake::Task['release:workflow:preserve'].invoke }.to raise_error(/must implement preserve!/)
     expect(events).to be_empty
   end
 
@@ -434,7 +434,7 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
     expect(events).to eq([
                            :read, %i[changelog release!], %i[publisher authenticate!], %i[git commit!], %i[package build!], %i[git tag!],
                            %i[publisher publish!], %i[git push!], %i[host publish!], %i[publisher verify_visible!],
-                           :increment, %i[changelog prepare_next!], %i[git commit_next!], %i[git push!]
+                           :increment, %i[changelog next!], %i[git commit_next!], %i[git push!]
                          ])
   end
 
@@ -479,7 +479,7 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
   it 'preserves the initial context across version copies', :aggregate_failures do
     received = []
     allow(objects.fetch(:changelog)).to receive(:release!) { |release| received << release }
-    allow(objects.fetch(:changelog)).to receive(:prepare_next!) { |release| received << release }
+    allow(objects.fetch(:changelog)).to receive(:next!) { |release| received << release }
     install
     run_callbacks
     expect(received.map { |release| [release.version, release.gemspec_version, release.next_version, release.date] })
@@ -565,7 +565,7 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
     described_class.new(version: version, changelog: nil).install_tasks
     run_callbacks
     expect(events).to include(:increment, %i[git commit_next!])
-    expect(events).not_to include(:read, %i[changelog release!], %i[changelog prepare_next!])
+    expect(events).not_to include(:read, %i[changelog release!], %i[changelog next!])
   end
 
   it 'stops publication immediately after a build failure', :aggregate_failures do
@@ -598,7 +598,7 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
   end
 
   it 'stops before committing when next development iteration changelog preparation fails', :aggregate_failures do
-    allow(objects.fetch(:changelog)).to receive(:prepare_next!).and_raise('changelog failed')
+    allow(objects.fetch(:changelog)).to receive(:next!).and_raise('changelog failed')
     install
     expect { Rake::Task['release:bump'].invoke }.to raise_error('changelog failed')
     expect(events).to eq([:increment])
@@ -652,7 +652,7 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
     workflow.install_tasks
     run_callbacks
     expect(events.last(9)).to eq([
-                                   [:push, nil], %i[host publish!], %i[publisher verify_visible!], :increment, %i[changelog prepare_next!],
+                                   [:push, nil], %i[host publish!], %i[publisher verify_visible!], :increment, %i[changelog next!],
                                    [:next, '2.0.1'], %i[git commit_next!], %i[git push!], [:push_next, '2.0.1']
                                  ])
   end
@@ -707,13 +707,13 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
     expect { workflow.after(:validate) }.to raise_error(ArgumentError, /requires a block/)
   end
 
-  it 'runs checkpoint and publication preparation hooks in both tasks' do
+  it 'runs preservation and publication preparation hooks in both tasks' do
     workflow = described_class.new(version: version, changelog: nil, host: nil)
     %i[preserve commit build tag publish host].each do |stage|
       workflow.before(stage) { events << stage }
     end
     workflow.install_tasks
-    Rake::Task['release:workflow:checkpoint'].invoke
+    Rake::Task['release:workflow:preserve'].invoke
     2.times do
       Rake::Task['release:publish'].reenable
       Rake::Task['release:publish'].invoke

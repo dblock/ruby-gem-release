@@ -10,12 +10,12 @@ RSpec.describe 'Release interface contracts' do
   shared_examples 'a release interface' do
     it 'captures after setup, validates before edits, and uses normal failure gating downstream' do
       setup = steps.index { |step| step['uses'].to_s.start_with?('ruby/setup-ruby@') }
-      capture = steps.index { |step| step['id'] == 'capture_release_context' }
-      validation = steps.index { |step| step['id'] == 'validate_release' }
+      capture = steps.index { |step| step['id'] == 'capture' }
+      validation = steps.index { |step| step['id'] == 'validate' }
       expect(capture).to be > setup
       expect(validation).to be > capture
-      %w[prepare_release resolve_prepared_version test_release checkpoint_release publish_release
-         preserve_release_artifacts verify_release_artifacts prepare_next_development_iteration release_success_callback].each do |id|
+      %w[prepare resolve_version test_release preserve publish
+         upload_artifacts verify_release_artifacts next success].each do |id|
         step = steps.find { |item| item['id'] == id }
         expect(steps.index(step)).to be > validation
         expect(step.fetch('if', '${{ success() }}').delete_suffix(" && #{not_dry_run} }}").delete_suffix(' }}')).to eq('${{ success()').or eq("${{ #{not_dry_run}")
@@ -23,11 +23,11 @@ RSpec.describe 'Release interface contracts' do
     end
 
     it 'builds and preserves the release in a dry run, then stops before publication', :aggregate_failures do
-      built = %w[check_release_prerequisites validate_release prepare_release resolve_prepared_version test_release checkpoint_release preserve_release_artifacts]
+      built = %w[check_release_prerequisites validate prepare resolve_version test_release preserve upload_artifacts]
       built.each { |id| expect(steps.find { |step| step['id'] == id }['if']).to be_nil }
-      after = steps.drop(steps.index { |step| step['id'] == 'preserve_release_artifacts' } + 1)
+      after = steps.drop(steps.index { |step| step['id'] == 'upload_artifacts' } + 1)
       expect(after.map { |step| step['if'] }).to all(include(not_dry_run))
-      expect(steps.find { |step| step['id'] == 'preserve_release_artifacts' }.dig('with', 'name')).to start_with('${{ inputs.dry-run').and include("&& 'dry-run-' || '' }}release-gem-")
+      expect(steps.find { |step| step['id'] == 'upload_artifacts' }.dig('with', 'name')).to start_with('${{ inputs.dry-run').and include("&& 'dry-run-' || '' }}release-gem-")
     end
 
     it 'checks release prerequisites after capture, before validation, edits, or publication' do
@@ -36,12 +36,12 @@ RSpec.describe 'Release interface contracts' do
       expect(preflight.dig('env', 'RELEASE_STEP_ID')).to eq('check_release_prerequisites')
       expect(preflight.dig('env', 'GH_TOKEN')).to eq('${{ github.token }}')
       expect(preflight.fetch('if', '${{ success() }}')).to eq('${{ success() }}')
-      expect(steps.index(preflight)).to be > steps.index { |step| step['id'] == 'capture_release_context' }
-      expect(steps.index(preflight)).to be < steps.index { |step| step['id'] == 'validate_release' }
+      expect(steps.index(preflight)).to be > steps.index { |step| step['id'] == 'capture' }
+      expect(steps.index(preflight)).to be < steps.index { |step| step['id'] == 'validate' }
     end
 
-    it 'passes the GitHub token to preparation, where generated release notes are requested, and to the checkpoint, which downloads files' do
-      %w[prepare_release checkpoint_release publish_release].each do |id|
+    it 'passes the GitHub token to preparation, where generated release notes are requested, and to preservation, which downloads files' do
+      %w[prepare preserve publish].each do |id|
         expect(steps.find { |step| step['id'] == id }.dig('env', 'GH_TOKEN')).to eq('${{ github.token }}')
       end
     end
@@ -55,26 +55,26 @@ RSpec.describe 'Release interface contracts' do
 
     it 'prepares explicitly selected input artifacts before capture and preserves additional paths before publication' do
       preparation = steps.find { |step| step['id'] == 'prepare_input_artifacts' }
-      expect(steps.index(preparation)).to be < steps.index { |step| step['id'] == 'capture_release_context' }
-      first_task = steps.index { |step| %w[configure_release_inputs capture_release_context].include?(step['id']) }
+      expect(steps.index(preparation)).to be < steps.index { |step| step['id'] == 'capture' }
+      first_task = steps.index { |step| %w[configure_release_inputs capture].include?(step['id']) }
       expect(steps.index(preparation)).to be < first_task
       expect(preparation.fetch('if')).to eq("${{ inputs.prepare-artifacts-command != '' }}")
       expect(preparation.dig('env', 'RELEASE_COMMAND')).to eq('${{ inputs.prepare-artifacts-command }}')
-      preservation = steps.find { |step| step['id'] == 'preserve_release_artifacts' }
+      preservation = steps.find { |step| step['id'] == 'upload_artifacts' }
       expect(preservation.dig('with', 'path')).to include('${{ inputs.artifacts }}', '${{ runner.temp }}/release.bundle')
     end
 
     it 'verifies the uploaded recovery artifact by its ID after the upload and before publication', :aggregate_failures do
       verification = steps.find { |step| step['id'] == 'verify_release_artifacts' }
       expect(verification.fetch('run')).to eq('bundle exec rake release:workflow:verify_artifact')
-      expect(verification.fetch('env')).to eq('GH_TOKEN' => '${{ github.token }}', 'RELEASE_ARTIFACT_ID' => '${{ steps.preserve_release_artifacts.outputs.artifact-id }}',
+      expect(verification.fetch('env')).to eq('GH_TOKEN' => '${{ github.token }}', 'RELEASE_ARTIFACT_ID' => '${{ steps.upload_artifacts.outputs.artifact-id }}',
                                               'RELEASE_STEP_ID' => 'verify_release_artifacts')
-      expect(steps.index(verification)).to eq(steps.index { |step| step['id'] == 'preserve_release_artifacts' } + 1)
+      expect(steps.index(verification)).to eq(steps.index { |step| step['id'] == 'upload_artifacts' } + 1)
       expect(steps.index(verification)).to eq(steps.index { |step| step['id'] == 'list_attestation_subjects' } - 1)
     end
 
     it 'attests the verified release files only when asked, after artifact verification and right before publication', :aggregate_failures do
-      subjects, attestation, publication = %w[list_attestation_subjects attest_release_artifacts publish_release].map { |id| steps.find { |step| step['id'] == id } }
+      subjects, attestation, publication = %w[list_attestation_subjects attest_release_artifacts publish].map { |id| steps.find { |step| step['id'] == id } }
       expect(steps.index(subjects)).to eq(steps.index { |step| step['id'] == 'verify_release_artifacts' } + 1)
       expect([steps.index(attestation), steps.index(publication)]).to eq([steps.index(subjects) + 1, steps.index(subjects) + 2])
       expect([subjects.fetch('if'), attestation.fetch('if')]).to all(eq(attest_condition))
@@ -87,26 +87,26 @@ RSpec.describe 'Release interface contracts' do
     end
 
     it 'requires artifacts before publication and handles failures after Ruby setup' do
-      artifacts = steps.find { |step| step['id'] == 'preserve_release_artifacts' }
+      artifacts = steps.find { |step| step['id'] == 'upload_artifacts' }
       expect(artifacts.fetch('if', '')).not_to include('always()')
       expect(artifacts.dig('with', 'if-no-files-found')).to eq('error')
-      expect(steps.index(artifacts)).to be > steps.index { |step| step['id'] == 'checkpoint_release' }
-      expect(steps.index(artifacts)).to be < steps.index { |step| step['id'] == 'publish_release' }
+      expect(steps.index(artifacts)).to be > steps.index { |step| step['id'] == 'preserve' }
+      expect(steps.index(artifacts)).to be < steps.index { |step| step['id'] == 'publish' }
       phase = steps.find { |step| step['id'] == 'determine_release_failure_phase' }
-      failure = steps.find { |step| step['id'] == 'release_failure_callback' }
+      failure = steps.find { |step| step['id'] == 'failure' }
       expect(phase.dig('env', 'RELEASE_STEPS_JSON')).to eq('${{ toJSON(steps) }}')
       expect(phase.fetch('run')).to eq('bundle exec rake release:workflow:failure_phase')
       expect(steps.index(phase)).to be < steps.index(failure)
       expect(failure.fetch('if')).to include("failure() && steps.setup_ruby.outcome == 'success'")
       expect(failure.dig('env', 'RELEASE_FAILED_STEP_ID')).to be_nil
-      success = steps.find { |step| step['id'] == 'release_success_callback' }
+      success = steps.find { |step| step['id'] == 'success' }
       expect(success.fetch('if')).to eq("${{ success() && #{not_dry_run} }}")
-      expect(steps.index(success)).to be > steps.index { |step| step['id'] == 'prepare_next_development_iteration' }
+      expect(steps.index(success)).to be > steps.index { |step| step['id'] == 'next' }
     end
 
     it 'propagates validation command errors without interpreting an output decision' do
       Dir.mktmpdir do |directory|
-        _output, _error, status = run_step('validate_release', directory: directory, command: 'echo invalid >&2; exit 7')
+        _output, _error, status = run_step('validate', directory: directory, command: 'echo invalid >&2; exit 7')
         expect(status.exitstatus).to eq(7)
         expect(File.read(File.join(directory, 'output'))).to eq('')
         expect(File).not_to exist(File.join(directory, 'summary'))
@@ -115,7 +115,7 @@ RSpec.describe 'Release interface contracts' do
 
     it 'accepts a successful validation command without any output protocol' do
       Dir.mktmpdir do |directory|
-        _output, error, status = run_step('validate_release', directory: directory, command: 'true')
+        _output, error, status = run_step('validate', directory: directory, command: 'true')
         expect(status.success?).to be(true), error
         expect(File.read(File.join(directory, 'output'))).to eq('')
       end
@@ -123,23 +123,23 @@ RSpec.describe 'Release interface contracts' do
 
     it 'propagates a custom command failure through the actual shell wrapper' do
       Dir.mktmpdir do |directory|
-        _output, _error, status = run_step('prepare_release', directory: directory, command: 'exit 7')
+        _output, _error, status = run_step('prepare', directory: directory, command: 'exit 7')
         expect(status.exitstatus).to eq(7)
       end
     end
 
     it 'invokes configured validators on every attempt' do
-      prepare = steps.find { |step| step['id'] == 'prepare_release' }
+      prepare = steps.find { |step| step['id'] == 'prepare' }
       expect(prepare['if']).to be_nil
       Dir.mktmpdir do |directory|
         command = 'echo ran >> "$RUNNER_TEMP/validated"'
         2.times do
-          _output, error, status = run_step('validate_release', directory: directory, command: command)
+          _output, error, status = run_step('validate', directory: directory, command: command)
           expect(status.success?).to be(true), error
           expect(File.read(File.join(directory, 'output'))).to eq('')
         end
         expect(File.read(File.join(directory, 'validated'))).to eq("ran\nran\n")
-        _output, _error, status = run_step('validate_release', directory: directory, command: 'exit 7')
+        _output, _error, status = run_step('validate', directory: directory, command: 'exit 7')
         expect(status.exitstatus).to eq(7)
       end
     end

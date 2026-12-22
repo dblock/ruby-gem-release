@@ -107,7 +107,7 @@ module RubyGemRelease
         return if floating_tags.nil?
 
         @floating_tags = Version::FloatingTags.check!(floating_tags)
-        raise ArgumentError, 'floating_tags require a git object that implements move_floating_tags!.' unless @git.respond_to?(:move_floating_tags!)
+        raise ArgumentError, 'floating_tags require a git object that implements floating_tags!.' unless @git.respond_to?(:floating_tags!)
       end
 
       def channel_names(keys)
@@ -298,7 +298,7 @@ module RubyGemRelease
         return puts("Floating tags are not moved for the #{version} prerelease.") if channel || Version::Components.prerelease?(version)
 
         run_stage(:floating_tags, ctx) do
-          moved = @git.move_floating_tags!(version, @floating_tags)
+          moved = @git.floating_tags!(version, @floating_tags)
           puts(moved.empty? ? "No floating tags moved to v#{version}." : "Floating tags at v#{version}: #{moved.join(', ')}.")
         end
       end
@@ -348,7 +348,7 @@ module RubyGemRelease
           run_stage(:next, ctx, after_context: -> { next_ctx }) do
             next_ctx = ctx.with(release: ctx.release.with_next_version(@version.increment!(from: ctx.release.version, **increment_options)))
             @version_references&.update!(next_ctx.release.next_version)
-            @changelog&.prepare_next!(next_ctx.release)
+            @changelog&.next!(next_ctx.release)
           end
         end
         next_ctx

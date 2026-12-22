@@ -11,7 +11,7 @@ end
 
 `Tasks.install` takes optional arguments:
 
-- `workflow:`: the configured workflow. Required on Actions, where its `checkpoint!` builds, tags, and preserves the release before publication.
+- `workflow:`: the configured workflow. Required on Actions, where its `preserve!` builds, tags, and preserves the release before publication.
 - `package:`: found automatically when omitted.
 - `publisher:`: RubyGems by default.
 - `provider:`: the [execution provider](execution.md), detected automatically.
@@ -30,7 +30,7 @@ Every run calls your callbacks again, with no saved progress, so make them [safe
 
 ## Validate
 
-`release:validate` calls `tasks.validate` before any file is edited, with the version that `prepare` will get. Raise or return `false` to fail. Any other result, even `nil`, passes. A failure reaches the failure callback with phase `validate_release`. There is no "skip" result.
+`release:validate` calls `tasks.validate` before any file is edited, with the version that `prepare` will get. Raise or return `false` to fail. Any other result, even `nil`, passes. A failure reaches the failure callback with phase `validate`. There is no "skip" result.
 
 ```ruby
 tasks.validate { |_ctx| changelog.pending? }
@@ -66,7 +66,7 @@ Then update the changelog, call `git.commit_next!(next_release)` and `git.push!`
 
 `release:failure` calls `tasks.failure` when a release fails after Ruby and Bundler are set up. It receives a `RubyGemRelease::ReleaseFailure`:
 
-- `phase`: the ID of the failed Actions step, such as `publish_release`, or `unknown`. It differs from `failure.context.step.id`, which is the failure callback's own step. When several steps fail, the one with a Ruby exception is reported.
+- `phase`: the ID of the failed Actions step, such as `publish`, or `unknown`. It differs from `failure.context.step.id`, which is the failure callback's own step. When several steps fail, the one with a Ruby exception is reported.
 - `error`: the original exception class name, message, and backtrace (`RubyGemRelease::ReleaseFailure::CapturedError`), or `nil` when only GitHub Actions reported the failure.
 - `context`: an execution context. Its `release` can be `nil` after an early failure.
 

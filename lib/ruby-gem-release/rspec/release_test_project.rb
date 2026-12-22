@@ -88,7 +88,7 @@ module RubyGemRelease
         @environment['INPUT_VERSION'] = version
         %w[release:workflow:capture release:validate release:prepare release:workflow:resolve].each { |name| run_task(name) }
         run_task(test_task) if test_task
-        %w[release:workflow:checkpoint release:publish release:bump release:success].each { |name| run_task(name) }
+        %w[release:workflow:preserve release:publish release:bump release:success].each { |name| run_task(name) }
       end
 
       private

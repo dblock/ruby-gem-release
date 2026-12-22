@@ -19,7 +19,7 @@ RSpec.shared_examples 'a patch branch release lifecycle' do
   it 'publishes and bumps on the patch branch without touching the default branch or the latest release', :aggregate_failures do
     master = run_git('--git-dir', remote, 'rev-parse', 'master')
     configure_inputs
-    ['Capture Release Context', 'Validate Release', 'Prepare Release', 'Resolve Prepared Version', 'Checkpoint Release', 'Publish Release'].each { |name| run_phase(name) }
+    ['Capture Release Context', 'Validate Release', 'Prepare Release', 'Resolve Prepared Version', 'Preserve Release', 'Publish Release'].each { |name| run_phase(name) }
     release_commit = run_git('-C', checkout, 'rev-parse', 'HEAD')
     expect(run_git('--git-dir', remote, 'rev-parse', '0-1-stable')).to eq(release_commit)
     expect(run_git('--git-dir', remote, 'rev-parse', 'v0.1.0')).to eq(release_commit)

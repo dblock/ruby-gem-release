@@ -51,38 +51,38 @@ RSpec.describe RubyGemRelease::SourceControl::Git::FloatingTags do
 
   it 'creates the floating tags and moves them forward', :aggregate_failures do
     first = release('1.0.0')
-    expect(git.move_floating_tags!('1.0.0', kinds)).to eq(%w[v1 v1.0])
+    expect(git.floating_tags!('1.0.0', kinds)).to eq(%w[v1 v1.0])
     expect(remote_commit('v1')).to eq(first)
 
     second = release('1.1.0')
-    expect(git.move_floating_tags!('1.1.0', kinds)).to eq(%w[v1 v1.1])
+    expect(git.floating_tags!('1.1.0', kinds)).to eq(%w[v1 v1.1])
     expect([remote_commit('v1'), remote_commit('v1.0'), remote_commit('v1.1')]).to eq([second, first, second])
     expect(command('rev-parse', 'v1')).to eq(second)
   end
 
   it 'moves only the selected kinds' do
     release('1.0.0')
-    expect(git.move_floating_tags!('1.0.0', %i[major])).to eq(%w[v1])
+    expect(git.floating_tags!('1.0.0', %i[major])).to eq(%w[v1])
   end
 
   it 'does not push tags that are already at the release commit', :aggregate_failures do
     release('1.0.0')
-    git.move_floating_tags!('1.0.0', kinds)
+    git.floating_tags!('1.0.0', kinds)
     allow(RubyGemRelease::SourceControl::Git).to receive(:command).and_call_original
-    expect(git.move_floating_tags!('1.0.0', kinds)).to eq(%w[v1 v1.0])
+    expect(git.floating_tags!('1.0.0', kinds)).to eq(%w[v1 v1.0])
     expect(RubyGemRelease::SourceControl::Git).not_to have_received(:command).with('push', any_args)
   end
 
   it 'never moves a tag back to an older release', :aggregate_failures do
     old = release('1.0.0')
     newer = release('1.1.0')
-    git.move_floating_tags!('1.1.0', kinds)
+    git.floating_tags!('1.1.0', kinds)
     command('checkout', '--quiet', '--detach', old)
     command('commit', '--quiet', '--allow-empty', '-m', 'Patch')
     command('tag', 'v1.0.1')
     command('push', '--quiet', 'origin', 'refs/tags/v1.0.1')
 
-    expect(git.move_floating_tags!('1.0.1', kinds)).to eq(%w[v1.0])
+    expect(git.floating_tags!('1.0.1', kinds)).to eq(%w[v1.0])
     expect(remote_commit('v1')).to eq(newer)
   end
 
@@ -94,7 +94,7 @@ RSpec.describe RubyGemRelease::SourceControl::Git::FloatingTags do
     command('tag', 'v1.0.1')
     command('push', '--quiet', 'origin', 'refs/tags/v1.0.1')
 
-    expect(git.move_floating_tags!('1.0.1', kinds)).to eq(%w[v1.0])
+    expect(git.floating_tags!('1.0.1', kinds)).to eq(%w[v1.0])
     expect { remote_commit('v1') }.to raise_error(RuntimeError)
   end
 
@@ -109,21 +109,21 @@ RSpec.describe RubyGemRelease::SourceControl::Git::FloatingTags do
       raise 'Git command failed: connection reset'
     end
 
-    expect { git.move_floating_tags!('1.0.0', kinds) }.to raise_error(/connection reset/)
-    expect(git.move_floating_tags!('1.0.0', kinds)).to eq(%w[v1 v1.0])
+    expect { git.floating_tags!('1.0.0', kinds) }.to raise_error(/connection reset/)
+    expect(git.floating_tags!('1.0.0', kinds)).to eq(%w[v1 v1.0])
     expect(remote_commit('v1')).to eq(second)
   end
 
   it 'moves nothing when a tag changes after it was read', :aggregate_failures do
     first = release('1.0.0')
-    git.move_floating_tags!('1.0.0', kinds)
+    git.floating_tags!('1.0.0', kinds)
     release('1.0.1')
     allow(RubyGemRelease::SourceControl::Git).to receive(:command).and_wrap_original do |original, *arguments|
       original.call('push', '--quiet', 'origin', ':refs/tags/v1') if arguments.first == 'push' && arguments.include?('--atomic')
       original.call(*arguments)
     end
 
-    expect { git.move_floating_tags!('1.0.1', kinds) }.to raise_error(/Git command failed/)
+    expect { git.floating_tags!('1.0.1', kinds) }.to raise_error(/Git command failed/)
     expect(remote_commit('v1.0')).to eq(first)
   end
 
@@ -132,7 +132,7 @@ RSpec.describe RubyGemRelease::SourceControl::Git::FloatingTags do
     command('tag', '--annotate', '-m', 'Major', 'v1')
     command('push', '--quiet', 'origin', 'refs/tags/v1')
     second = release('1.1.0')
-    git.move_floating_tags!('1.1.0', %i[major])
+    git.floating_tags!('1.1.0', %i[major])
     expect(remote_commit('v1')).to eq(second)
   end
 
@@ -144,7 +144,7 @@ RSpec.describe RubyGemRelease::SourceControl::Git::FloatingTags do
     unreleased = git.head
     release('1.1.0')
 
-    expect { git.move_floating_tags!('1.1.0', %i[major]) }.to raise_error('Floating tag v1 points at a commit without a v1 release tag; inspect it before moving it.')
+    expect { git.floating_tags!('1.1.0', %i[major]) }.to raise_error('Floating tag v1 points at a commit without a v1 release tag; inspect it before moving it.')
     expect(remote_commit('v1')).to eq(unreleased)
     expect(unreleased).not_to eq(first)
   end
@@ -152,12 +152,12 @@ RSpec.describe RubyGemRelease::SourceControl::Git::FloatingTags do
   it 'requires the remote release tag at the release commit' do
     release('1.0.0')
     command('commit', '--quiet', '--allow-empty', '-m', 'Later')
-    expect { git.move_floating_tags!('1.0.0', kinds) }.to raise_error('Remote release tag v1.0.0 does not point at the release commit.')
+    expect { git.floating_tags!('1.0.0', kinds) }.to raise_error('Remote release tag v1.0.0 does not point at the release commit.')
   end
 
   it 'fetches after another run moved a floating tag', :aggregate_failures do
     first = release('1.0.0')
-    git.move_floating_tags!('1.0.0', %i[major])
+    git.floating_tags!('1.0.0', %i[major])
     second = release('1.1.0')
     command('push', '--quiet', '--force', 'origin', "#{second}:refs/tags/v1")
 

@@ -114,7 +114,7 @@ RSpec.describe RubyGemRelease::Changelog::GitHubReleaseNotes do
       Dir.chdir(directory) do
         generator = described_class.new(api: api, history: history(nil))
         generator.release!(release)
-        generator.prepare_next!(release.with_next_version('0.2.1'))
+        generator.next!(release.with_next_version('0.2.1'))
         expect(Dir.children(directory)).to be_empty
       end
     end

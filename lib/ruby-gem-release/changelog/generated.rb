@@ -14,7 +14,7 @@ module RubyGemRelease
         File.write(@path, insert_release(content, release, separator))
       end
 
-      def prepare_next!(_release); end
+      def next!(_release); end
 
       private
 

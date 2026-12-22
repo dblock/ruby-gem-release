@@ -14,7 +14,7 @@ RSpec.describe RubyGemRelease::ReleaseHookContext::GitHub do
     ctx = build_ctx(
       'RELEASE_STEP_ID' => 'custom_prepare',
       'RELEASE_STEPS_JSON' => JSON.generate(
-        'validate_release' => { 'outcome' => 'success', 'conclusion' => 'success', 'outputs' => { 'custom' => 'ignored' } },
+        'validate' => { 'outcome' => 'success', 'conclusion' => 'success', 'outputs' => { 'custom' => 'ignored' } },
         'optional_check' => { 'outcome' => 'failure', 'conclusion' => 'success' },
         'unused_auth' => { 'outcome' => 'skipped', 'conclusion' => 'skipped' }
       )
@@ -24,8 +24,8 @@ RSpec.describe RubyGemRelease::ReleaseHookContext::GitHub do
     expect(ctx.steps.fetch('optional_check')).to have_attributes(outcome: 'failure', conclusion: 'success')
     expect(ctx.steps.fetch('unused_auth').outcome).to eq('skipped')
     expect(ctx.steps['not_observed']).to be_nil
-    expect(ctx.steps.fetch('validate_release')).to have_attributes(outcome: 'success', conclusion: 'success')
-    expect { ctx.steps.fetch('validate_release').outcome.replace('failure') }.to raise_error(FrozenError)
+    expect(ctx.steps.fetch('validate')).to have_attributes(outcome: 'success', conclusion: 'success')
+    expect { ctx.steps.fetch('validate').outcome.replace('failure') }.to raise_error(FrozenError)
     expect { ctx.steps.clear }.to raise_error(FrozenError)
     expect(ctx.steps.values).to all(be_frozen)
   end

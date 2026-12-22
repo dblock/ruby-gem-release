@@ -37,7 +37,7 @@ module RubyGemRelease
         Notes.new(path: @path, heading: method(:release_pattern), references: :inline).read(version)
       end
 
-      def prepare_next!(release)
+      def next!(release)
         update_next(version: release.next_version, released_version: release.version)
       end
 

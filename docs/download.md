@@ -42,13 +42,13 @@ A failed download can leave files behind; remove the directory before retrying i
 
 ## Credentials
 
-Artifact and release downloads use the token that `gh` would: `GH_TOKEN`, then `GITHUB_TOKEN`, then `gh auth token`. Both interfaces set `GH_TOKEN` for the checkpoint and publication. They check the size GitHub reports and its SHA-256 digest when GitHub provides one. The token goes only to the GitHub API. Redirects to signed storage, and `Download::Url` downloads, never receive a credential. At most five redirects are followed, all on HTTPS.
+Artifact and release downloads use the token that `gh` would: `GH_TOKEN`, then `GITHUB_TOKEN`, then `gh auth token`. Both interfaces set `GH_TOKEN` for preservation and publication. They check the size GitHub reports and its SHA-256 digest when GitHub provides one. The token goes only to the GitHub API. Redirects to signed storage, and `Download::Url` downloads, never receive a credential. At most five redirects are followed, all on HTTPS.
 
 Artifact downloads work only inside GitHub Actions, with `GITHUB_RUN_ID` and `GITHUB_REPOSITORY`, and need `actions: read`.
 
 ## Retries
 
-Publication reuses the files the checkpoint downloaded in the same attempt, after checking that they are unchanged. A new attempt downloads again. See [Verify and Recover](../RELEASING.md#verify-and-recover).
+Publication reuses the files that preservation downloaded in the same attempt, after checking that they are unchanged. A new attempt downloads again. See [Verify and Recover](../RELEASING.md#verify-and-recover).
 
 ## Files from Other Jobs
 

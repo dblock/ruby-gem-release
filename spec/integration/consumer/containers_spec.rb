@@ -39,15 +39,15 @@ RSpec.describe 'Container publication integration' do
     File.join(project.environment.fetch('RELEASE_DATA_DIR'), 'hosting', '0.2.0.gem')
   end
 
-  def checkpoint(project)
+  def preserve(project)
     project.environment['INPUT_VERSION'] = ''
-    %w[release:workflow:capture release:validate release:prepare release:workflow:resolve release:workflow:checkpoint].each { |name| project.run_task(name) }
+    %w[release:workflow:capture release:validate release:prepare release:workflow:resolve release:workflow:preserve].each { |name| project.run_task(name) }
   end
 
   it 'pushes one index of both platforms after the hosted release, and writes nothing on a retry', :aggregate_failures do
     with_release_project do |project|
       write_project(project)
-      checkpoint(project)
+      preserve(project)
       expect(server.writes).to be_empty
       expect(project.run_task('release:publish')).to include('ghcr.io/acme/widget holds 0.2.0, 0.2, latest.')
       index = JSON.parse(server.manifests.fetch('latest'))
@@ -65,7 +65,7 @@ RSpec.describe 'Container publication integration' do
     with_release_project do |project|
       write_project(project)
       server.manifests['0.2.0'] = '{}'
-      expect { checkpoint(project) }.to raise_error(/never replaced/)
+      expect { preserve(project) }.to raise_error(/never replaced/)
       expect(project.git('tag')).to eq('')
       expect(remote_tags(project)).to eq('')
       expect(File).not_to exist(hosted(project))
@@ -86,7 +86,7 @@ RSpec.describe 'Container publication integration' do
     with_release_project do |project|
       write_project(project)
       project.environment['CONSUMER_IMAGES'] = '*.oci'
-      expect { checkpoint(project) }.to raise_error(/No retained release asset is a container image/)
+      expect { preserve(project) }.to raise_error(/No retained release asset is a container image/)
       expect(project.git('tag')).to eq('')
     end
   end

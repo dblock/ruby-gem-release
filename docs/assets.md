@@ -33,7 +33,7 @@ Commands are argument arrays, not shell strings; they run without a shell from t
 
 ## Order
 
-The `build_assets` [lifecycle stage](workflow/hooks.md) runs after the release commit and the gem build, before the tag, in both the checkpoint and publication:
+The `build_assets` [lifecycle stage](workflow/hooks.md) runs after the release commit and the gem build, before the tag, in both preservation and publication:
 
 1. `package_command` runs on the exact commit that will be tagged, after any [downloads](download.md). It receives `SOURCE_DATE_EPOCH`, the time of the source commit after capture, so it can build reproducibly.
 2. Each glob in `files:` must match at least one regular file. Matches under `.git` and directories are skipped. Symbolic links, and files reached through one, fail. File names must use only letters, digits, `.`, `_`, `+`, and `-`, starting with a letter or digit, so GitHub keeps them unchanged. They must be distinct and must not collide with the gem file names, `release.gem`, `release.json`, `release.bundle`, or the inventory.

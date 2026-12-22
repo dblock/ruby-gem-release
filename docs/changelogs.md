@@ -24,13 +24,13 @@ This applies to `KeepAChangelog` and `Intridea`. Their parent, `Changelog::Base`
 
 `path:` defaults to `'CHANGELOG.md'`.
 
-| Method                   | Does                                                                                                                                                 |
-| ---                      | ---                                                                                                                                                  |
-| `pending?`               | Returns whether the unreleased section has real notes, without writing. A malformed file raises.                                                     |
-| `released?(version)`     | Returns whether that version has a release heading. Duplicates raise.                                                                                |
-| `release!(release)`      | Turns the unreleased heading into a heading with the [Release](release.md) version and date. Does nothing if already released, so it can be retried. |
-| `notes(version)`         | Returns a released section's body, with reference links made inline and trailing link definitions dropped. The file is unchanged.                    |
-| `prepare_next!(release)` | Adds an unreleased section for `release.next_version` above the `release.version` section. Safe to retry.                                            |
+| Method               | Does                                                                                                                                                 |
+| ---                  | ---                                                                                                                                                  |
+| `pending?`           | Returns whether the unreleased section has real notes, without writing. A malformed file raises.                                                     |
+| `released?(version)` | Returns whether that version has a release heading. Duplicates raise.                                                                                |
+| `release!(release)`  | Turns the unreleased heading into a heading with the [Release](release.md) version and date. Does nothing if already released, so it can be retried. |
+| `notes(version)`     | Returns a released section's body, with reference links made inline and trailing link definitions dropped. The file is unchanged.                    |
+| `next!(release)`     | Adds an unreleased section for `release.next_version` above the `release.version` section. Safe to retry.                                            |
 
 A new release needs real notes: text, lists, quotes, or nonempty code. Blank lines, headings, HTML, link definitions, and placeholders do not count, and older releases do not count either. There is no empty-release option. The standard workflow's `release:validate` checks this without writing, unless the version is already released.
 
@@ -59,11 +59,11 @@ changelog = RubyGemRelease::Changelog::KeepAChangelog.new(
 - `placeholder:` defaults to `nil`. It must be one nonempty line.
 - `sections:` defaults to `[]`. Names must be unique, nonempty, and one line.
 - With either set, `release!` removes placeholder lines and empty categories.
-- `prepare_next!` adds each category in order, one level below the release heading, with the placeholder if set.
+- `next!` adds each category in order, one level below the release heading, with the placeholder if set.
 
 ### Reference Links
 
-An `[Unreleased]: https://github.com/owner/repo/compare/v1.0.0...HEAD` link is optional. A release updates it and adds a link for the new version. It must be an `http://` or `https://` URL ending in `VERSION...BRANCH`, with an optional tag prefix such as `v`. Other formats, duplicate `[Unreleased]` links, or an existing link for the new version raise without writing. `prepare_next!` checks that `[Unreleased]` starts at the released version. Handle other link formats in your own callback.
+An `[Unreleased]: https://github.com/owner/repo/compare/v1.0.0...HEAD` link is optional. A release updates it and adds a link for the new version. It must be an `http://` or `https://` URL ending in `VERSION...BRANCH`, with an optional tag prefix such as `v`. Other formats, duplicate `[Unreleased]` links, or an existing link for the new version raise without writing. `next!` checks that `[Unreleased]` starts at the released version. Handle other link formats in your own callback.
 
 ## Intridea
 
@@ -77,9 +77,9 @@ changelog = RubyGemRelease::Changelog::Intridea.new(
 
 - `placeholder:` defaults to `'- Your contribution here.'`. Use `'* Your contribution here.'` for the other bullet. It must be one nonempty line. The same text with a different bullet raises instead of being published. Contributors may delete it once there are notes.
 - `date_format:` defaults to `'%Y/%m/%d'`. Pass a `strftime` string, or a callable that takes the `Date` and returns a String. The result must be one line with a digit, or `release!` raises before writing. Any parenthesized heading with a digit counts as released, so you can change the format later. `(TBD)` does not count.
-- `sections:` is optional. Without it, `prepare_next!` copies the last release's subsection headings into the Next section, each with a placeholder, and empty subsections stay in the release. With it, every Next section starts with those subsections and `release!` removes the empty ones. Names must be unique, nonempty, and one line, and the release heading must be level five or less.
+- `sections:` is optional. Without it, `next!` copies the last release's subsection headings into the Next section, each with a placeholder, and empty subsections stay in the release. With it, every Next section starts with those subsections and `release!` removes the empty ones. Names must be unique, nonempty, and one line, and the release heading must be level five or less.
 
-`release!` removes placeholder lines. `prepare_next!` needs exactly one section for `release.version`, and raises on a Next section for another version.
+`release!` removes placeholder lines. `next!` needs exactly one section for `release.version`, and raises on a Next section for another version.
 
 ## GitHub Release Notes
 
@@ -114,11 +114,11 @@ Options:
 
 The notes are saved in the [release state](execution.md#state), so later steps use the same text even if pull requests or labels change. Publication never generates notes. Without saved notes it fails before publishing; run preparation again.
 
-The release tag keeps the notes. It is annotated, with the message `Release VERSION.`, an empty line, and the notes. A rerun after the tag was pushed reads them from the tag. A release tag without notes in that form stops preparation, and a tag with different notes stops the checkpoint. A tag signature is not part of the notes.
+The release tag keeps the notes. It is annotated, with the message `Release VERSION.`, an empty line, and the notes. A rerun after the tag was pushed reads them from the tag. A release tag without notes in that form stops preparation, and a tag with different notes stops preservation. A tag signature is not part of the notes.
 
 ### Other Generators
 
-The standard workflow accepts any changelog object with `generate_notes(release, source_commit:)` that returns nonempty Markdown, such as one that runs a command. It saves the result once and reuses it. The object also implements `release!(release)` and `prepare_next!(release)`, which may do nothing.
+The standard workflow accepts any changelog object with `generate_notes(release, source_commit:)` that returns nonempty Markdown, such as one that runs a command. It saves the result once and reuses it. The object also implements `release!(release)` and `next!(release)`, which may do nothing.
 
 ## Read-Only Notes
 

@@ -17,7 +17,7 @@ RSpec.describe RubyGemRelease::Changelog::Generated do
   it 'creates a changelog with generated notes and preserves them across release copies' do
     described_class.new.release!(release)
     expect(File.read('CHANGELOG.md')).to eq("# Changelog\n\n## 1.2.3 (2026/11/09)\n\n### Features\n\n- Add an endpoint.\n\n")
-    described_class.new.prepare_next!(release.with_next_version('1.2.4'))
+    described_class.new.next!(release.with_next_version('1.2.4'))
     expect(release.with_version('1.2.3').with_next_version('1.2.4').notes).to eq(release.notes)
     expect(release.notes).to be_frozen
   end

@@ -30,7 +30,7 @@ RSpec.describe 'GitHub release notes integration' do
       requests = -> { RubyGemRelease::RSpec::ReleaseNotesAPI.new(body: '', directory: artifacts).requests }
 
       project.environment.update('INPUT_VERSION' => '', 'CONSUMER_NOTES' => notes)
-      %w[release:workflow:capture release:validate release:prepare release:workflow:resolve release:workflow:checkpoint].each { |name| project.run_task(name) }
+      %w[release:workflow:capture release:validate release:prepare release:workflow:resolve release:workflow:preserve].each { |name| project.run_task(name) }
       expect(requests.call).to eq([{ 'path' => 'releases/generate-notes',
                                      'parameters' => { 'tag_name' => 'v0.2.0', 'target_commitish' => source, 'previous_tag_name' => 'v0.1.0' } }])
 

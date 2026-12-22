@@ -51,7 +51,7 @@ RSpec.describe RubyGemRelease::Changelog::Intridea do
     File.write(path, "## 1.0.0.rc1 (Next)\n\n- Candidate.\n- Your contribution here.\n\n#{history}")
     changelog = described_class.new(path: path)
     changelog.release!(RubyGemRelease::Release.new(version: '1.0.0.rc1', gemspec_version: '1.0.0.rc1', date: date))
-    changelog.prepare_next!(RubyGemRelease::Release.new(version: '1.0.0.rc1', gemspec_version: '1.0.0.rc1', next_version: '1.0.0.rc2', date: date))
+    changelog.next!(RubyGemRelease::Release.new(version: '1.0.0.rc1', gemspec_version: '1.0.0.rc1', next_version: '1.0.0.rc2', date: date))
     expect(File.read(path)).to eq("## 1.0.0.rc2 (Next)\n\n- Your contribution here.\n\n## 1.0.0.rc1 (2026/11/07)\n\n- Candidate.\n\n#{history}")
     expect(changelog.pending?).to be(false)
     File.write(path, File.read(path).sub('## 1.0.0.rc2 (Next)', '## 1.0.0 (Next)').sub("- Your contribution here.\n", "- Final.\n- Your contribution here.\n"))
@@ -67,8 +67,8 @@ RSpec.describe RubyGemRelease::Changelog::Intridea do
       updater = described_class.new(path: path, placeholder: '* Your contribution here.')
       updater.release!(release)
       updater.release!(release)
-      updater.prepare_next!(next_release)
-      updater.prepare_next!(next_release)
+      updater.next!(next_release)
+      updater.next!(next_release)
       expect(File.read(path)).to eq("#{prefix} 1.0.1 (Next)\n\n* Your contribution here.\n\n#{prefix} 1.0.0 (2026/11/07)\n\n* Change.\n\n#{history}")
     end
   end
@@ -95,7 +95,7 @@ RSpec.describe RubyGemRelease::Changelog::Intridea do
     updater = described_class.new(path: path)
     updater.release!(release)
     expect(File.read(path)).to eq("# Changelog\n\n## 1.0.0 (2026/11/07)\n\n- Change.\n")
-    updater.prepare_next!(next_release)
+    updater.next!(next_release)
     expect(File.read(path)).to include("## 1.0.1 (Next)\n\n- Your contribution here.\n\n## 1.0.0 (2026/11/07)")
   end
 
@@ -108,8 +108,8 @@ RSpec.describe RubyGemRelease::Changelog::Intridea do
     updater.release!(release)
     expect(File.read(path)).to eq("### 1.0.0 (2026/11/07)\n\n#### Features\n\n* Feature.\n\n#### Fixes\n\n* Fix.\n\n### 0.9.0 (2026/11/06)\n\n* Older change.\n")
 
-    updater.prepare_next!(next_release)
-    updater.prepare_next!(next_release)
+    updater.next!(next_release)
+    updater.next!(next_release)
     expect(File.read(path)).to eq("### 1.0.1 (Next)\n\n#### Features\n\n* Your contribution here.\n\n#### Fixes\n\n* Your contribution here.\n\n### 1.0.0 (2026/11/07)\n\n#### Features\n\n* Feature.\n\n#### Fixes\n\n* Fix.\n\n### 0.9.0 (2026/11/06)\n\n* Older change.\n")
   end
 
@@ -121,7 +121,7 @@ RSpec.describe RubyGemRelease::Changelog::Intridea do
     2.times { updater.release!(release) }
     expect(File.read(path)).to eq("### 1.0.0 (2026/11/07)\n\n#### Fixes\n\n* Fix.\n\n### 0.9.0 (2026/11/06)\n\n* Older change.\n")
 
-    2.times { updater.prepare_next!(next_release) }
+    2.times { updater.next!(next_release) }
     expect(File.read(path)).to eq("### 1.0.1 (Next)\n\n#### Features\n\n* Your contribution here.\n\n#### Fixes\n\n* Your contribution here.\n\n" \
                                   "### 1.0.0 (2026/11/07)\n\n#### Fixes\n\n* Fix.\n\n### 0.9.0 (2026/11/06)\n\n* Older change.\n")
   end
@@ -137,7 +137,7 @@ RSpec.describe RubyGemRelease::Changelog::Intridea do
       expect { described_class.new(path: path, sections: sections) }.to raise_error(ArgumentError, /sections must be an array of unique nonempty names/)
     end
     File.write(path, "###### 1.0.0 (2026/11/07)\n\n- Change.\n")
-    expect { described_class.new(path: path, sections: %w[Fixes]).prepare_next!(next_release) }.to raise_error(ArgumentError, /deeper than level six/)
+    expect { described_class.new(path: path, sections: %w[Fixes]).next!(next_release) }.to raise_error(ArgumentError, /deeper than level six/)
   end
 
   it 'ignores fenced headings and placeholders while releasing an Intridea section' do
@@ -151,7 +151,7 @@ RSpec.describe RubyGemRelease::Changelog::Intridea do
     File.write(path, "## 1.0.0 (Next)\r\n\r\n* Change.\r\n* Your contribution here.\r\n")
     updater = described_class.new(path: path, placeholder: '* Your contribution here.')
     updater.release!(release)
-    updater.prepare_next!(next_release)
+    updater.next!(next_release)
     expect(File.binread(path)).to eq("## 1.0.1 (Next)\r\n\r\n* Your contribution here.\r\n\r\n## 1.0.0 (2026/11/07)\r\n\r\n* Change.\r\n")
   end
 
@@ -175,7 +175,7 @@ RSpec.describe RubyGemRelease::Changelog::Intridea do
     changelog = described_class.new(path: path)
     changelog.release!(release)
     expect(File.read(path)).to include("## 1.0.0 (#{release.date.strftime('%Y/%m/%d')})\n\n- Change.\n")
-    changelog.prepare_next!(release.with_next_version('1.0.1'))
+    changelog.next!(release.with_next_version('1.0.1'))
     expect(File.read(path)).to start_with("# Changelog\n\n## 1.0.1 (Next)\n\n- Your contribution here.\n")
   end
 
@@ -203,7 +203,7 @@ RSpec.describe RubyGemRelease::Changelog::Intridea do
     File.write(path, "### 1.0.0 (Next)\n\n- Change.\n- Your contribution here.\n")
     changelog = described_class.new(path: path, date_format: '%Y-%m-%d')
     changelog.release!(release)
-    changelog.prepare_next!(next_release)
+    changelog.next!(next_release)
     expect(File.read(path)).to eq("### 1.0.1 (Next)\n\n- Your contribution here.\n\n### 1.0.0 (2026-11-07)\n\n- Change.\n")
   end
 

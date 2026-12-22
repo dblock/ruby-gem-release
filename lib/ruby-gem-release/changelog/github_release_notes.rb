@@ -40,7 +40,7 @@ module RubyGemRelease
       # The release notes are recorded in the release state, so no file changes.
       def release!(_release); end
 
-      def prepare_next!(_release); end
+      def next!(_release); end
 
       # Finds the highest stable release tag reachable from the source commit and below the release version.
       # The release's own tag is skipped, so a rerun after the tag was pushed asks for the same range.

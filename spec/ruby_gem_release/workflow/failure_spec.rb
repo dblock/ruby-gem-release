@@ -18,17 +18,17 @@ RSpec.describe RubyGemRelease::Workflow::Failure do
 
   it 'prefers the failed step with a captured exception when multiple steps fail' do
     ENV['RELEASE_STEPS_JSON'] = JSON.generate(
-      'preserve_release_artifacts' => { 'outcome' => 'failure' },
-      'publish_release' => { 'outcome' => 'failure' }
+      'upload_artifacts' => { 'outcome' => 'failure' },
+      'publish' => { 'outcome' => 'failure' }
     )
-    described_class.capture!('publish_release', RuntimeError.new('publication failed'))
+    described_class.capture!('publish', RuntimeError.new('publication failed'))
     described_class.phase!
-    expect(File.read(ENV.fetch('GITHUB_ENV'))).to include("RELEASE_FAILED_STEP_ID=publish_release\n")
+    expect(File.read(ENV.fetch('GITHUB_ENV'))).to include("RELEASE_FAILED_STEP_ID=publish\n")
   end
 
   it 'uses an unmapped failed step ID without captured exception details' do
     ENV['RELEASE_STEPS_JSON'] = JSON.generate(
-      'prepare_release' => { 'outcome' => 'success' },
+      'prepare' => { 'outcome' => 'success' },
       'custom_validation' => { 'outcome' => 'failure' }
     )
     described_class.phase!
@@ -36,7 +36,7 @@ RSpec.describe RubyGemRelease::Workflow::Failure do
   end
 
   it 'uses unknown when no step failed' do
-    ENV['RELEASE_STEPS_JSON'] = JSON.generate('publish_release' => { 'outcome' => 'success' })
+    ENV['RELEASE_STEPS_JSON'] = JSON.generate('publish' => { 'outcome' => 'success' })
     described_class.phase!
     expect(File.read(ENV.fetch('GITHUB_ENV'))).to include("RELEASE_FAILED_STEP_ID=unknown\n")
   end
@@ -44,10 +44,10 @@ RSpec.describe RubyGemRelease::Workflow::Failure do
   it 'reconstructs a captured Ruby exception only for its failed phase' do
     original = ArgumentError.new('invalid release')
     original.set_backtrace(['release.rb:12'])
-    described_class.capture!('prepare_release', original)
-    error = described_class.error_for('prepare_release')
+    described_class.capture!('prepare', original)
+    error = described_class.error_for('prepare')
     expect(error).to have_attributes(original_class: 'ArgumentError', message: 'invalid release')
     expect(error.backtrace).to eq(original.backtrace)
-    expect(described_class.error_for('publish_release')).to be_nil
+    expect(described_class.error_for('publish')).to be_nil
   end
 end

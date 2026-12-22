@@ -68,7 +68,7 @@ The notes group features, fixes, performance improvements, and other changes wit
 
 By default, the notes go into `CHANGELOG.md`, created if missing, as a `## VERSION (YYYY/MM/DD)` section above earlier ones. The rest of the file is unchanged. Do not point this at a changelog with a handwritten pending section. Duplicate headings and empty notes fail, and no unreleased section is added.
 
-Set `changelog: nil` to skip the file. A custom `changelog:` object implements `release!(release)`, using `release.notes`, and also `prepare_next!(release)` when `next_version:` is set. Handwritten changelog classes do not switch to generated notes. [`GitHubReleaseNotes`](../changelogs.md) is rejected.
+Set `changelog: nil` to skip the file. A custom `changelog:` object implements `release!(release)`, using `release.notes`, and also `next!(release)` when `next_version:` is set. Handwritten changelog classes do not switch to generated notes. [`GitHubReleaseNotes`](../changelogs.md) is rejected.
 
 ## Floating Tags
 

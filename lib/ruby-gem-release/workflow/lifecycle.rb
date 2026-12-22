@@ -45,7 +45,7 @@ module RubyGemRelease
         end
       end
 
-      def checkpoint!(context)
+      def preserve!(context)
         run_stage(:preserve, context) { prepare_publication(context) }
       end
 

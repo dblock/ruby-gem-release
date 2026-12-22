@@ -280,7 +280,7 @@ RSpec.shared_context 'with a GitHub release consumer' do
       run_phase('Validate Release')
       run_phase('Prepare Release')
       run_phase('Resolve Prepared Version')
-      run_phase('Checkpoint Release')
+      run_phase('Preserve Release')
       run_phase('Publish Release')
       exchange = { 'jwt' => 'fixture-oidc-token' }
       exchange['owner'] = owner unless owner.to_s.empty?
@@ -306,11 +306,11 @@ RSpec.shared_context 'with a GitHub release consumer' do
       run_phase('Run Release Success Callback')
       expect(JSON.parse(File.read(File.join(directory, 'success.json')))).to eq(%w[0.1.0 0.1.0 0.1.1])
       execution = JSON.parse(File.read(File.join(directory, 'context.json')))
-      expect(execution).to include('step' => 'release_success_callback', 'repository' => 'owner/example', 'run_id' => '123', 'attempt' => '2')
+      expect(execution).to include('step' => 'success', 'repository' => 'owner/example', 'run_id' => '123', 'attempt' => '2')
       expect(execution.fetch('context_class')).to eq('RubyGemRelease::ReleaseHookContext::GitHub')
-      expect(execution.fetch('steps').fetch('validate_release')).to eq(%w[success success])
-      expect(execution.fetch('steps').fetch('publish_release').first).to eq('success')
-      expect(execution.fetch('steps')).not_to have_key('release_success_callback')
+      expect(execution.fetch('steps').fetch('validate')).to eq(%w[success success])
+      expect(execution.fetch('steps').fetch('publish').first).to eq('success')
+      expect(execution.fetch('steps')).not_to have_key('success')
       expect(run_git('-C', checkout, 'log', '-1', '--format=%s')).to eq('Prepare next development iteration, 0.1.1')
       expect(File.read(File.join(checkout, 'lib/example/version.rb'))).to include("VERSION = '0.1.1'")
       expect(File.read(File.join(checkout, 'CHANGELOG.md'))).to include('## [Unreleased]')
@@ -355,7 +355,7 @@ RSpec.shared_context 'with a GitHub release consumer' do
       run_phase('Determine Release Failure Phase')
       run_phase('Run Release Failure Callback')
       failure = JSON.parse(File.read(File.join(directory, 'failure.json')))
-      expect(failure.first(2)).to eq(['2.0.0', 'validate_release'])
+      expect(failure.first(2)).to eq(['2.0.0', 'validate'])
       expect(failure.last).to include('Nothing to release')
     end
   end
@@ -386,7 +386,7 @@ RSpec.shared_context 'with a GitHub release consumer' do
       run_phase('Prepare Release')
       run_phase('Resolve Prepared Version')
       expect(environment.fetch('RELEASE_AUTH_MODE')).to eq('')
-      run_phase('Checkpoint Release')
+      run_phase('Preserve Release')
       run_phase('Publish Release')
       expect(environment.fetch('FIXTURE_REGISTRY_TOKEN')).to eq('fixture-registry-token')
       path = JSON.parse(File.read(File.join(directory, 'registry-publish.json')))
@@ -413,17 +413,17 @@ RSpec.shared_context 'with a GitHub release consumer' do
       run_phase('Validate Release')
       run_phase('Prepare Release')
       run_phase('Resolve Prepared Version')
-      run_phase('Checkpoint Release')
+      run_phase('Preserve Release')
       expect { run_phase('Publish Release') }.to raise_error(/Publisher command failed/)
       %w[release.gem release.json release.bundle].each { |name| expect(File).to exist(File.join(directory, name)) }
       expect(run_git('--git-dir', remote, 'rev-parse', 'master')).to eq(initial)
       expect(run_git('--git-dir', remote, 'tag')).to eq('')
       expect(File.readlines(File.join(directory, 'publication.jsonl')).length).to eq(1)
-      environment['RELEASE_STEPS_JSON'] = JSON.generate('publish_release' => { 'outcome' => 'failure' })
+      environment['RELEASE_STEPS_JSON'] = JSON.generate('publish' => { 'outcome' => 'failure' })
       run_phase('Determine Release Failure Phase')
       run_phase('Run Release Failure Callback')
       failure = JSON.parse(File.read(File.join(directory, 'failure.json')))
-      expect(failure.first(2)).to eq(['0.1.0', 'publish_release'])
+      expect(failure.first(2)).to eq(['0.1.0', 'publish'])
       expect(failure.last).to include('Publisher command failed')
     end
   end
@@ -431,8 +431,8 @@ RSpec.shared_context 'with a GitHub release consumer' do
   shared_examples 'repeating accepted publication' do
     it 'rebuilds on a fresh runner after a lost upload response without uploading or incrementing twice' do
       source = run_git('-C', checkout, 'rev-parse', 'HEAD')
-      ['Capture Release Context', 'Validate Release', 'Prepare Release', 'Prepare Release', 'Resolve Prepared Version', 'Checkpoint Release'].each { |phase| run_phase(phase) }
-      run_phase('Checkpoint Release')
+      ['Capture Release Context', 'Validate Release', 'Prepare Release', 'Prepare Release', 'Resolve Prepared Version', 'Preserve Release'].each { |phase| run_phase(phase) }
+      run_phase('Preserve Release')
       environment['RELEASE_TEST_LOST_UPLOAD_RESPONSE'] = 'true'
       run_phase('Publish Release')
       expect(run_git('--git-dir', remote, 'tag')).to eq('v0.1.0')
@@ -440,14 +440,14 @@ RSpec.shared_context 'with a GitHub release consumer' do
       environment.delete('RELEASE_TEST_LOST_UPLOAD_RESPONSE')
       fresh_runner(source: source)
       run_phase('Capture Release Context')
-      ['Validate Release', 'Prepare Release', 'Resolve Prepared Version', 'Checkpoint Release', 'Publish Release', 'Prepare Next Development Iteration'].each { |phase| run_phase(phase) }
+      ['Validate Release', 'Prepare Release', 'Resolve Prepared Version', 'Preserve Release', 'Publish Release', 'Prepare Next Development Iteration'].each { |phase| run_phase(phase) }
       head = run_git('--git-dir', remote, 'rev-parse', 'master')
       run_phase('Prepare Next Development Iteration')
       expect(run_git('--git-dir', remote, 'rev-parse', 'master')).to eq(head)
       original = environment.fetch('SOURCE_COMMIT')
       run_git('-C', checkout, 'switch', '--detach', original)
       run_phase('Configure Release Inputs') if steps.any? { |step| step['name'] == 'Configure Release Inputs' }
-      ['Capture Release Context', 'Validate Release', 'Prepare Release', 'Resolve Prepared Version', 'Checkpoint Release', 'Publish Release', 'Prepare Next Development Iteration'].each { |phase| run_phase(phase) }
+      ['Capture Release Context', 'Validate Release', 'Prepare Release', 'Resolve Prepared Version', 'Preserve Release', 'Publish Release', 'Prepare Next Development Iteration'].each { |phase| run_phase(phase) }
       expect(run_git('--git-dir', remote, 'rev-parse', 'master')).to eq(head)
       expect(Digest::SHA256.file(File.join(environment.fetch('RUNNER_TEMP'), 'release.gem')).hexdigest).to eq(digest)
       publications = [directory, environment.fetch('RUNNER_TEMP')].flat_map do |path|

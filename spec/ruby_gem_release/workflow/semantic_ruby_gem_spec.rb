@@ -16,7 +16,7 @@ RSpec.describe RubyGemRelease::Workflow::SemanticRubyGem do
       git: instance_double(RubyGemRelease::SourceControl::Git, commit!: nil, tag!: nil, push!: nil, commit_next!: nil),
       package: instance_double(RubyGemRelease::Package::RubyGem, build!: nil, built?: false),
       publisher: instance_double(RubyGemRelease::Publisher, authenticate!: nil, publish!: nil),
-      changelog: instance_double(RubyGemRelease::Changelog::Generated, release!: nil, prepare_next!: nil)
+      changelog: instance_double(RubyGemRelease::Changelog::Generated, release!: nil, next!: nil)
     }
   end
   let(:semantic) { instance_double(RubyGemRelease::SemanticRelease, analyze: decision) }

@@ -29,7 +29,7 @@ RSpec.describe RubyGemRelease::Changelog::KeepAChangelog do
       expect(released).to include("### Added#{separator}#{separator}- Feature.")
       expect(released).not_to include('Your contribution here.', '### Fixed')
       expect(released).to include("[Unreleased]: https://example.com/compare/v1.0.0...HEAD#{separator}")
-      2.times { updater.prepare_next!(next_release) }
+      2.times { updater.next!(next_release) }
       template = categories.map { |name| "### #{name}#{separator}#{separator}* Your contribution here.#{separator}#{separator}" }.join
       expect(File.binread(path)).to eq("## [Unreleased]#{separator}#{separator}#{template}#{released}")
       expect(updater.pending?).to be(false)
@@ -50,10 +50,10 @@ RSpec.describe RubyGemRelease::Changelog::KeepAChangelog do
 
   it 'supports a plain placeholder or a category template without requiring both options' do
     File.write(path, "### [1.0.0] - 2026-11-07\n\n- Feature.\n")
-    described_class.new(path: path, sections: %w[Added Fixed]).prepare_next!(next_release)
+    described_class.new(path: path, sections: %w[Added Fixed]).next!(next_release)
     expect(File.read(path)).to start_with("### [Unreleased]\n\n#### Added\n\n#### Fixed\n\n")
     File.write(path, "## [1.0.0] - 2026-11-07\n\n- Feature.\n")
-    described_class.new(path: path, placeholder: '- Next change.').prepare_next!(next_release)
+    described_class.new(path: path, placeholder: '- Next change.').next!(next_release)
     expect(File.read(path)).to start_with("## [Unreleased]\n\n- Next change.\n\n")
   end
 
@@ -63,7 +63,7 @@ RSpec.describe RubyGemRelease::Changelog::KeepAChangelog do
     end
     content = "###### [1.0.0] - 2026-11-07\n\n- Feature.\n"
     File.write(path, content)
-    expect { described_class.new(path: path, sections: ['Added']).prepare_next!(next_release) }.to raise_error(ArgumentError, /level six/)
+    expect { described_class.new(path: path, sections: ['Added']).next!(next_release) }.to raise_error(ArgumentError, /level six/)
     expect(File.read(path)).to eq(content)
   end
 
@@ -93,8 +93,8 @@ RSpec.describe RubyGemRelease::Changelog::KeepAChangelog do
       updater = described_class.new(path: path)
       updater.release!(release)
       updater.release!(release)
-      updater.prepare_next!(next_release)
-      updater.prepare_next!(next_release)
+      updater.next!(next_release)
+      updater.next!(next_release)
       expect(File.read(path)).to eq("#{prefix} [Unreleased]\n\n#{prefix} [1.0.0] - 2026-11-07\n\n- Change.\n\n#{history}")
     end
   end
@@ -111,7 +111,7 @@ RSpec.describe RubyGemRelease::Changelog::KeepAChangelog do
     updater = described_class.new(path: path)
     updater.release!(release)
     expect(File.read(path)).to include("## [1.0.0] - 2026-11-07\n")
-    updater.prepare_next!(next_release)
+    updater.next!(next_release)
     expect(File.read(path)).to include("## [Unreleased]\n\n## [1.0.0] - 2026-11-07")
   end
 
@@ -128,7 +128,7 @@ RSpec.describe RubyGemRelease::Changelog::KeepAChangelog do
     File.write(path, "## [Unreleased]\n\n- Change.\n\n[Unreleased]: https://github.com/example/gem/compare/v0.9.0...master\n#{historical}")
     updater = described_class.new(path: path)
     updater.release!(release)
-    updater.prepare_next!(next_release)
+    updater.next!(next_release)
     expect(File.read(path)).to include("[Unreleased]: https://github.com/example/gem/compare/v1.0.0...master\n[1.0.0]: https://github.com/example/gem/compare/v0.9.0...v1.0.0\n#{historical}")
     expect(File.read(path)).to include("## [Unreleased]\n\n## [1.0.0] - 2026-11-07")
   end
@@ -138,7 +138,7 @@ RSpec.describe RubyGemRelease::Changelog::KeepAChangelog do
     updater = described_class.new(path: path)
     candidate = RubyGemRelease::Release.new(version: '1.0.0.rc1', gemspec_version: '1.0.0.rc1', next_version: '1.0.0.rc2', date: date)
     updater.release!(candidate)
-    updater.prepare_next!(candidate)
+    updater.next!(candidate)
     expect(updater.released?('1.0.0.rc1')).to be(true)
     File.write(path, File.read(path).sub("## [Unreleased]\n", "## [Unreleased]\n\n- Final.\n"))
     updater.release!(release)
@@ -184,7 +184,7 @@ RSpec.describe RubyGemRelease::Changelog::KeepAChangelog do
   it 'rejects a stale Unreleased link when preparing the next section', :aggregate_failures do
     content = "## [1.0.0] - 2026-11-07\n\n[Unreleased]: https://example.com/compare/0.9.0...HEAD\n"
     File.write(path, content)
-    expect { described_class.new(path: path).prepare_next!(next_release) }
+    expect { described_class.new(path: path).next!(next_release) }
       .to raise_error(ArgumentError, /released version/)
     expect(File.read(path)).to eq(content)
   end
