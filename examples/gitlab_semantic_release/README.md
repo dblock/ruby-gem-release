@@ -52,7 +52,7 @@ Publication calls the release host last, after the gem is published and the comm
 
 ## 5. Supply the Pipeline and Authentication
 
-Run these tasks in order: capture, validate, prepare, resolve, project tests, checkpoint, artifact upload (required), publish, bump, and success. Stop on any failure, including an empty release, and run failure handling instead of the remaining steps. Every task must follow the [rerun rules](../../RELEASING.md#verify-and-recover). The bump task does nothing unless enabled.
+Run these tasks in order: capture, validate, prepare, resolve, project tests, preserve, artifact upload (required), publish, bump, and success. Stop on any failure, including an empty release, and run failure handling instead of the remaining steps. Every task must follow the [rerun rules](../../RELEASING.md#verify-and-recover). The bump task does nothing unless enabled.
 
 Publication authenticates through the configured publisher. For RubyGems, either implement identity-token exchange with a trusted publisher that supports your platform, or supply protected credentials with an explicit destination authentication policy. Neither this scaffold nor a GitLab identity token sets up registry trust on its own.
 

@@ -112,7 +112,7 @@ RubyGemRelease::Tasks.install(workflow: workflow, package: package, publisher: p
   end
   tasks.publish do |ctx|
     release = ctx.release
-    workflow.checkpoint!(ctx)
+    workflow.preserve!(ctx)
     publisher.publish!(release, package: package)
     git.push!(release)
     github.publish!(release, package: package)
@@ -123,7 +123,7 @@ RubyGemRelease::Tasks.install(workflow: workflow, package: package, publisher: p
     next_release = nil
     git.stage_changes! do
       next_release = release.with_next_version(version.increment!(from: release.version))
-      changelog.prepare_next!(next_release)
+      changelog.next!(next_release)
     end
     git.commit_next!(next_release)
     git.push!
@@ -143,7 +143,7 @@ end
 - Wrap preparation edits in `git.stage_changes!`. Files changed by a custom `prepare-command` are staged before tests run.
 - Publication never stages files. Later changes fail the release instead of entering the commit.
 - Call `record_next_version!` only after the next-version commit is pushed.
-- Pass `workflow:`, so the checkpoint can build and save artifacts before publication.
+- Pass `workflow:`, so that `preserve!` can build and save artifacts before publication.
 - Make every step [safe to rerun](../RELEASING.md#verify-and-recover). An existing gem counts as published only if its checksum matches.
 - Never overwrite a published version or move a release tag.
 

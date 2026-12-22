@@ -64,7 +64,7 @@ RSpec.describe 'Provider-neutral release lifecycle' do
   def prepare_release
     run_task('release:workflow:capture')
     run_task('release:validate')
-    %w[release:prepare release:workflow:resolve test release:workflow:checkpoint].each { |name| run_task(name) }
+    %w[release:prepare release:workflow:resolve test release:workflow:preserve].each { |name| run_task(name) }
   end
 
   def fresh_runner
@@ -144,7 +144,7 @@ RSpec.describe 'Provider-neutral release lifecycle' do
                                'context_class' => 'RubyGemRelease::ReleaseHookContext', 'step' => 'release:success',
                                'provider' => 'RubyGemRelease::RSpec::Provider', 'run' => nil, 'steps' => {})
     invocations = events.select { |event| event['event'] == 'invocation' }
-    expect(invocations.map { |event| event.fetch('task') }).to eq(%w[release:workflow:capture release:validate release:prepare release:workflow:resolve test release:workflow:checkpoint release:publish release:bump release:success])
+    expect(invocations.map { |event| event.fetch('task') }).to eq(%w[release:workflow:capture release:validate release:prepare release:workflow:resolve test release:workflow:preserve release:publish release:bump release:success])
     expect(invocations.map { |event| event.fetch('pid') }.uniq.size).to eq(invocations.size)
   end
 
@@ -240,7 +240,7 @@ RSpec.describe 'Provider-neutral release lifecycle' do
       run_task('release:workflow:capture')
       run_task('release:validate')
       environment['CONSUMER_FORBID_ANALYSIS'] = 'true'
-      %w[release:prepare release:workflow:resolve test release:workflow:checkpoint].each { |name| run_task(name) }
+      %w[release:prepare release:workflow:resolve test release:workflow:preserve].each { |name| run_task(name) }
     end
 
     it 'persists one decision across processes, publishes generated notes, and leaves development bumps disabled' do

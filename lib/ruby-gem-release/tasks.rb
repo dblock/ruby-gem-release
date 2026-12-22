@@ -133,7 +133,7 @@ module RubyGemRelease
     end
 
     def install_workflow_context_tasks
-      install_checkpoint_task
+      install_preserve_task
       install_verify_artifact_task
       install_attestation_subjects_task
       install_capture_task
@@ -162,12 +162,12 @@ module RubyGemRelease
       end
     end
 
-    def install_checkpoint_task
-      task(:checkpoint) do
-        with_failure_capture('release:workflow:checkpoint') do
-          raise 'Workflow must implement checkpoint! before publication' unless @workflow
+    def install_preserve_task
+      task(:preserve) do
+        with_failure_capture('release:workflow:preserve') do
+          raise 'Workflow must implement preserve! before publication' unless @workflow
 
-          @workflow.checkpoint!(context('release:workflow:checkpoint'))
+          @workflow.preserve!(context('release:workflow:preserve'))
         end
       end
     end

@@ -216,11 +216,11 @@ RubyGemRelease::Workflow::RubyGem.new(
 - Tag rulesets must allow creating and updating these tags, or [preflight](../tasks.md#workflow-credentials) fails. A semantic release checks only the tags of the current version.
 - Removing `:minor` later leaves the `vX.Y` tags where they are.
 
-A custom `git:` object must implement `move_floating_tags!(version, kinds)`.
+A custom `git:` object must implement `floating_tags!(version, kinds)`.
 
 ## Changelog
 
-`changelog:` is [`KeepAChangelog` or `Intridea`](../changelogs.md), or your own object with `release!(release)` and `prepare_next!(release)`. Set `changelog: nil` to skip it.
+`changelog:` is [`KeepAChangelog` or `Intridea`](../changelogs.md), or your own object with `release!(release)` and `next!(release)`. Set `changelog: nil` to skip it.
 
 Validation passes when there are pending notes (`pending?`) or a section for this version (`released?(version)`), so reruns work. A custom changelog implements both, or you pass `validate: ->(ctx) { ... }`, which raises or returns `false` to fail.
 

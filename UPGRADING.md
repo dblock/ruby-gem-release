@@ -69,7 +69,38 @@ The `require` paths follow the classes, such as `ruby-gem-release/release_host/g
 | `publish_hosted_release` | `host`     |
 | `prepare_next`           | `next`     |
 
-`before` and `after` raise for an old name. Code that compares `ctx.stage` or `failure.error.stage` with an old name must change too. `failure.phase` holds step IDs and task names, which are the same. The `release:workflow:checkpoint` task and `workflow.checkpoint!` keep their names.
+`before` and `after` raise for an old name. Code that compares `ctx.stage` or `failure.error.stage` with an old name must change too.
+
+#### Tasks and Methods
+
+The task and methods named after a step follow it ([#130](https://github.com/dblock/ruby-gem-release/pull/130)). Upgrade the gem and the pinned workflow or action together, because the older ones run the old task.
+
+| Old                           | New                         |
+| ---                           | ---                         |
+| `release:workflow:checkpoint` | `release:workflow:preserve` |
+| `workflow.checkpoint!`        | `workflow.preserve!`        |
+| `changelog.prepare_next!`     | `changelog.next!`           |
+
+A custom `changelog:` object must rename its method. A changelog that still has `prepare_next!` fails after publication, when the release prepares the next development version.
+
+#### Actions Step IDs
+
+`failure.phase`, `ctx.step.id`, and `ctx.steps` use the new IDs.
+
+| Old                                  | New                |
+| ---                                  | ---                |
+| `capture_release_context`            | `capture`          |
+| `validate_release`                   | `validate`         |
+| `prepare_release`                    | `prepare`          |
+| `resolve_prepared_version`           | `resolve_version`  |
+| `checkpoint_release`                 | `preserve`         |
+| `preserve_release_artifacts`         | `upload_artifacts` |
+| `publish_release`                    | `publish`          |
+| `prepare_next_development_iteration` | `next`             |
+| `release_success_callback`           | `success`          |
+| `release_failure_callback`           | `failure`          |
+
+Outside Actions, `failure.phase` holds a task name, so it can be `release:workflow:preserve`. The other step IDs are the same.
 
 #### Asset Command Variables
 

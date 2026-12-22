@@ -49,4 +49,4 @@ In a [channel](../workflow/ruby_gem.md#prerelease-channels) run, when `INPUT_VER
 
 ## Floating Tags
 
-`move_floating_tags!(version, kinds)` moves the [floating tags](../workflow/ruby_gem.md#floating-tags) of a stable release to the current commit, which the remote `vVERSION` tag must point at, and returns the tags now there. It holds a lease on each value it read. A fetch that fails because such a tag moved is repeated with only the floating tags forced.
+`floating_tags!(version, kinds)` moves the [floating tags](../workflow/ruby_gem.md#floating-tags) of a stable release to the current commit, which the remote `vVERSION` tag must point at, and returns the tags now there. It holds a lease on each value it read. A fetch that fails because such a tag moved is repeated with only the floating tags forced.

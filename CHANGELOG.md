@@ -12,6 +12,7 @@
 - [#126](https://github.com/dblock/ruby-gem-release/pull/126): Keep release settings in an optional `rgr.json`, loaded with `RubyGemRelease::Configuration` - [@dblock](https://github.com/dblock).
 - [#128](https://github.com/dblock/ruby-gem-release/pull/128): Simplify the documentation, merge the small reference pages, and link to the Releases as Code design for shared behavior - [@dblock](https://github.com/dblock).
 - [#129](https://github.com/dblock/ruby-gem-release/pull/129): Rename inputs, keywords, classes, hook stages, and asset command variables to the names that the Releases as Code libraries share. This breaks existing callers. See [Upgrading](UPGRADING.md#upgrading-to-0120) - [@dblock](https://github.com/dblock).
+- [#130](https://github.com/dblock/ruby-gem-release/pull/130): Name the Actions step IDs, the `release:workflow:preserve` task, `preserve!`, `next!`, and `floating_tags!` after the shared hook steps. This breaks existing callers. See [Upgrading](UPGRADING.md#tasks-and-methods) - [@dblock](https://github.com/dblock).
 - Your contribution here.
 
 ## 0.11.0 (2026/12/19)

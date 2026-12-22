@@ -23,7 +23,7 @@ RSpec.describe 'Release assets integration' do
       artifacts = project.environment.fetch('RELEASE_DATA_DIR')
 
       project.environment['INPUT_VERSION'] = ''
-      %w[release:workflow:capture release:validate release:prepare release:workflow:resolve release:workflow:checkpoint release:publish release:publish release:bump].each do |name|
+      %w[release:workflow:capture release:validate release:prepare release:workflow:resolve release:workflow:preserve release:publish release:publish release:bump].each do |name|
         project.run_task(name)
       end
 

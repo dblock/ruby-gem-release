@@ -128,10 +128,10 @@ runs:
         INPUT_ATTESTATIONS: ${{ inputs.attestations }}
       run: bundle exec rake release:workflow:configure
     - name: Capture Release Context
-      id: capture_release_context
+      id: capture
       shell: bash
       env:
-        RELEASE_STEP_ID: capture_release_context
+        RELEASE_STEP_ID: capture
       run: bundle exec rake release:workflow:capture
     - name: Check Release Prerequisites
       id: check_release_prerequisites
@@ -141,27 +141,27 @@ runs:
         RELEASE_STEP_ID: check_release_prerequisites
       run: bundle exec rake release:workflow:preflight
     - name: Validate Release
-      id: validate_release
+      id: validate
       shell: bash
       env:
         RELEASE_COMMAND: ${{ inputs.validate-command }}
-        RELEASE_STEP_ID: validate_release
+        RELEASE_STEP_ID: validate
         RELEASE_STEPS_JSON: ${{ toJSON(steps) }}
       run: bash -euo pipefail -c "$RELEASE_COMMAND"
     - name: Prepare Release
-      id: prepare_release
+      id: prepare
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
         RELEASE_COMMAND: ${{ inputs.prepare-command }}
-        RELEASE_STEP_ID: prepare_release
+        RELEASE_STEP_ID: prepare
         RELEASE_STEPS_JSON: ${{ toJSON(steps) }}
       run: bash -euo pipefail -c "$RELEASE_COMMAND"
     - name: Resolve Prepared Version
-      id: resolve_prepared_version
+      id: resolve_version
       shell: bash
       env:
-        RELEASE_STEP_ID: resolve_prepared_version
+        RELEASE_STEP_ID: resolve_version
       run: bundle exec rake release:workflow:resolve
     - name: Test Release
       id: test_release
@@ -171,15 +171,15 @@ runs:
         RELEASE_STEP_ID: test_release
         RELEASE_STEPS_JSON: ${{ toJSON(steps) }}
       run: bash -euo pipefail -c "$RELEASE_COMMAND"
-    - name: Checkpoint Release
-      id: checkpoint_release
+    - name: Preserve Release
+      id: preserve
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
-        RELEASE_STEP_ID: checkpoint_release
-      run: bundle exec rake release:workflow:checkpoint
-    - name: Preserve Release Artifacts
-      id: preserve_release_artifacts
+        RELEASE_STEP_ID: preserve
+      run: bundle exec rake release:workflow:preserve
+    - name: Upload Release Artifacts
+      id: upload_artifacts
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: ${{ inputs.dry-run == 'true' && 'dry-run-' || '' }}release-gem-${{ env.RELEASE_VERSION }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -197,7 +197,7 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
-        RELEASE_ARTIFACT_ID: ${{ steps.preserve_release_artifacts.outputs.artifact-id }}
+        RELEASE_ARTIFACT_ID: ${{ steps.upload_artifacts.outputs.artifact-id }}
         RELEASE_STEP_ID: verify_release_artifacts
       run: bundle exec rake release:workflow:verify_artifact
     - name: List Attestation Subjects
@@ -214,7 +214,7 @@ runs:
       with:
         subject-checksums: ${{ runner.temp }}/release-attestation-subjects.txt
     - name: Publish Release
-      id: publish_release
+      id: publish
       if: ${{ inputs.dry-run != 'true' }}
       shell: bash
       env:
@@ -222,25 +222,25 @@ runs:
         RELEASE_ATTESTATIONS: ${{ steps.attest_release_artifacts.outcome == 'success' && 'build-provenance' || '' }}
         RELEASE_ATTESTATION_URL: ${{ steps.attest_release_artifacts.outputs.attestation-url }}
         RELEASE_COMMAND: ${{ inputs.publish-command }}
-        RELEASE_STEP_ID: publish_release
+        RELEASE_STEP_ID: publish
         RELEASE_STEPS_JSON: ${{ toJSON(steps) }}
       run: bash -euo pipefail -c "$RELEASE_COMMAND"
     - name: Prepare Next Development Iteration
-      id: prepare_next_development_iteration
+      id: next
       if: ${{ inputs.dry-run != 'true' }}
       shell: bash
       env:
         RELEASE_COMMAND: ${{ inputs.bump-command }}
-        RELEASE_STEP_ID: prepare_next_development_iteration
+        RELEASE_STEP_ID: next
         RELEASE_STEPS_JSON: ${{ toJSON(steps) }}
       run: bash -euo pipefail -c "$RELEASE_COMMAND"
     - name: Run Release Success Callback
-      id: release_success_callback
+      id: success
       if: ${{ success() && inputs.dry-run != 'true' }}
       shell: bash
       env:
         RELEASE_COMMAND: ${{ inputs.success-command }}
-        RELEASE_STEP_ID: release_success_callback
+        RELEASE_STEP_ID: success
         RELEASE_STEPS_JSON: ${{ toJSON(steps) }}
       run: bash -euo pipefail -c "$RELEASE_COMMAND"
     - name: Determine Release Failure Phase
@@ -251,11 +251,11 @@ runs:
         RELEASE_STEPS_JSON: ${{ toJSON(steps) }}
       run: bundle exec rake release:workflow:failure_phase
     - name: Run Release Failure Callback
-      id: release_failure_callback
+      id: failure
       if: ${{ failure() && steps.setup_ruby.outcome == 'success' && inputs.dry-run != 'true' }}
       shell: bash
       env:
         RELEASE_COMMAND: ${{ inputs.failure-command }}
-        RELEASE_STEP_ID: release_failure_callback
+        RELEASE_STEP_ID: failure
         RELEASE_STEPS_JSON: ${{ toJSON(steps) }}
       run: bash -euo pipefail -c "$RELEASE_COMMAND"

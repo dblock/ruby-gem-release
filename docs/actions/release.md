@@ -52,7 +52,7 @@ The release branch is the default branch, or the [listed branch](../workflow/rub
 
 Set `dry-run: true` to rehearse a release in the same job and `release` environment. It checks the [prerequisites](#release-prerequisites), validates, prepares, tests, builds the gem and any release assets, and uploads them as a `dry-run-release-gem-*` workflow artifact. It publishes nothing. See [Dry Run](https://github.com/dblock/releases-as-code/blob/master/DESIGN.md#dry-run).
 
-The `prepare-artifacts-command`, `validate-command`, `prepare-command`, and `test-command` commands run in a dry run. So do the [lifecycle hooks](../workflow/hooks.md) through the checkpoint and the assets package command. None of them may push or publish.
+The `prepare-artifacts-command`, `validate-command`, `prepare-command`, and `test-command` commands run in a dry run. So do the [lifecycle hooks](../workflow/hooks.md) through `preserve` and the assets package command. None of them may push or publish.
 
 A dry run needs what a release needs up to publication. It fails when there is nothing to release, and a reviewed release needs its signed tag. It also catches setup output, such as `vendor/bundle`, that `.gitignore` is missing. To dispatch dry runs, add a boolean input:
 
@@ -164,7 +164,7 @@ After setup, anyone with write access can [dispatch the workflow](https://docs.g
 
 `release:publish` logs in to RubyGems just before publishing, with a short-lived key from [`RubyGemsCredentials`](../workflow/ruby_gems_credentials.md). It sends `rubygems-owner` for a new gem. The key is exported as `RUBYGEMS_API_KEY`, `BUNDLE_GEM__PUSH_KEY`, and `GEM_HOST_API_KEY`; `~/.gem/credentials` is not touched. A [custom publication command](../workflow/ruby_gems_credentials.md#custom-publication-commands) must use these variables, and a `publish-command` override that skips `release:publish` must log in itself. [Custom publishers](../publisher.md) can override the login.
 
-The workflow sets `GH_TOKEN` during preparation, the checkpoint, artifact verification, and publication, so preparation commands and hooks can read it. Branch rules must allow fast-forward pushes; force-push and deletion restrictions can stay.
+The workflow sets `GH_TOKEN` during preparation, preservation, artifact verification, and publication, so preparation commands and hooks can read it. Branch rules must allow fast-forward pushes; force-push and deletion restrictions can stay.
 
 ## Execution
 
@@ -173,7 +173,7 @@ Releases share one concurrency group per repository, so a new release waits rath
 1. **Capture:** records the checkout, gemspec, version, and date. The checkout must be clean: changed, staged, or untracked files fail with their paths. [Ignore what Ruby setup writes](../../README.md#1-configure-your-gem). Tracked dependency files are not allowed.
 2. **Preflight:** checks the [prerequisites](#release-prerequisites).
 3. **Validate, prepare, test:** files changed by `prepare-command` are staged before tests. Publication rejects any later change instead of committing it. Custom bump callbacks wrap edits in `git.stage_changes!`, as in [Detailed Usage](../usage.md#custom-callbacks).
-4. **Checkpoint:** commits, builds, and tags locally, then uploads [recovery artifacts](#recovery-artifacts) and verifies them, and [attests](#build-provenance) the files when asked. This must succeed before `publish-command` and `bump-command`.
+4. **Preserve:** commits, builds, and tags locally, then uploads [recovery artifacts](#recovery-artifacts) and verifies them, and [attests](#build-provenance) the files when asked. This must succeed before `publish-command` and `bump-command`.
 5. **Publish, bump, notify:** any failure stops later steps.
 
 A new release must start from the latest commit of the default branch, or of a [listed branch](../workflow/ruby_gem.md#branches). Commands must be safe to rerun. A rerun reuses a matching release commit and tag without rewinding later remote commits. Conflicting tags and unrelated branch changes fail. See [Verify and Recover](../../RELEASING.md#verify-and-recover).
@@ -184,32 +184,32 @@ To publish reviewed commits, stable branches, existing signed tags, or package c
 
 Commands run with `bash -euo pipefail`. An override replaces the whole step and must do its work; registered callbacks don't run unless your command calls them. To turn off only GitHub Releases, set `host: nil` (or drop `github.publish!` from custom callbacks) rather than overriding `publish-command`.
 
-| Variable                          | Availability                         | Meaning                                                                                          |
-| ---                               | ---                                  | ---                                                                                              |
-| `INPUT_VERSION`                   | All phases                           | Optional selected release version, or a prerelease channel name.                                 |
-| `INPUT_GEMSPEC_PATH`              | All phases                           | Optional gemspec path supplied by the caller.                                                    |
-| `GEMSPEC_PATH`                    | After capture                        | Selected absolute gemspec path.                                                                  |
-| `GEMSPEC_VERSION`                 | After capture                        | Gemspec version captured before preparation, retained across callbacks.                          |
-| `RELEASE_CHANNEL_VERSION`         | After capture                        | Gem version of a prerelease channel run, such as `0.2.0.pre.next.14`, or empty.                  |
-| `SOURCE_REF`                      | Provider-neutral                     | Source Git ref; GitHub uses `GITHUB_REF` instead.                                                |
-| `SOURCE_COMMIT`                   | After capture                        | Source commit hash captured before release preparation.                                          |
-| `RELEASE_VERSION`                 | After resolution                     | Prepared version to publish.                                                                     |
-| `RELEASE_DATE`                    | After capture                        | Date captured once in the configured timezone, as `YYYY-MM-DD`.                                  |
-| `RELEASE_DATA_DIR`                | After capture                        | Artifacts and private task data; maps to `RUNNER_TEMP` on Actions, not the checkout.             |
-| `RELEASE_STATE_FILE`              | After capture                        | Private invocation-specific JSON file for callback data.                                         |
-| `RELEASE_COMMAND`                 | Commands                             | Configured shell command for the current phase.                                                  |
-| `RELEASE_STEP_ID`                 | Commands                             | Current enclosing Actions step ID.                                                               |
-| `RELEASE_STEPS_JSON`              | Commands                             | JSON snapshot of previously observed Actions steps.                                              |
-| `RELEASE_FAILED_STEP_ID`          | Failure callback                     | Failed step or task ID, or `unknown`.                                                            |
-| `RELEASE_AUTH_MODE`               | After resolution                     | Publisher authentication strategy, or empty for existing credentials.                            |
-| `DEFAULT_BRANCH`                  | All phases                           | Repository default branch.                                                                       |
-| `GIT_USER_NAME`, `GIT_USER_EMAIL` | All phases                           | Configured checkout-local commit identity.                                                       |
-| `RUBYGEMS_OWNER_ID`               | All phases                           | Optional numeric RubyGems account ID for owner-bound authentication.                             |
-| `TZ`                              | All phases                           | Configured timezone; defaults to `UTC`.                                                          |
-| `SOURCE_DATE_EPOCH`               | After capture                        | Source commit timestamp for reproducible packages, unless explicitly supplied.                   |
-| `GH_TOKEN`                        | Prepare, checkpoint, verify, publish | GitHub Actions token for generated notes, downloads, artifact verification, and hosted releases. |
-| `RELEASE_ATTESTATIONS`            | Publish                              | Attestation kinds this attempt made for the release files, such as `build-provenance`, or empty. |
-| `RELEASE_ATTESTATION_URL`         | Publish                              | URL of the build provenance attestation, or empty without one.                                   |
+| Variable                          | Availability                       | Meaning                                                                                          |
+| ---                               | ---                                | ---                                                                                              |
+| `INPUT_VERSION`                   | All phases                         | Optional selected release version, or a prerelease channel name.                                 |
+| `INPUT_GEMSPEC_PATH`              | All phases                         | Optional gemspec path supplied by the caller.                                                    |
+| `GEMSPEC_PATH`                    | After capture                      | Selected absolute gemspec path.                                                                  |
+| `GEMSPEC_VERSION`                 | After capture                      | Gemspec version captured before preparation, retained across callbacks.                          |
+| `RELEASE_CHANNEL_VERSION`         | After capture                      | Gem version of a prerelease channel run, such as `0.2.0.pre.next.14`, or empty.                  |
+| `SOURCE_REF`                      | Provider-neutral                   | Source Git ref; GitHub uses `GITHUB_REF` instead.                                                |
+| `SOURCE_COMMIT`                   | After capture                      | Source commit hash captured before release preparation.                                          |
+| `RELEASE_VERSION`                 | After resolution                   | Prepared version to publish.                                                                     |
+| `RELEASE_DATE`                    | After capture                      | Date captured once in the configured timezone, as `YYYY-MM-DD`.                                  |
+| `RELEASE_DATA_DIR`                | After capture                      | Artifacts and private task data; maps to `RUNNER_TEMP` on Actions, not the checkout.             |
+| `RELEASE_STATE_FILE`              | After capture                      | Private invocation-specific JSON file for callback data.                                         |
+| `RELEASE_COMMAND`                 | Commands                           | Configured shell command for the current phase.                                                  |
+| `RELEASE_STEP_ID`                 | Commands                           | Current enclosing Actions step ID.                                                               |
+| `RELEASE_STEPS_JSON`              | Commands                           | JSON snapshot of previously observed Actions steps.                                              |
+| `RELEASE_FAILED_STEP_ID`          | Failure callback                   | Failed step or task ID, or `unknown`.                                                            |
+| `RELEASE_AUTH_MODE`               | After resolution                   | Publisher authentication strategy, or empty for existing credentials.                            |
+| `DEFAULT_BRANCH`                  | All phases                         | Repository default branch.                                                                       |
+| `GIT_USER_NAME`, `GIT_USER_EMAIL` | All phases                         | Configured checkout-local commit identity.                                                       |
+| `RUBYGEMS_OWNER_ID`               | All phases                         | Optional numeric RubyGems account ID for owner-bound authentication.                             |
+| `TZ`                              | All phases                         | Configured timezone; defaults to `UTC`.                                                          |
+| `SOURCE_DATE_EPOCH`               | After capture                      | Source commit timestamp for reproducible packages, unless explicitly supplied.                   |
+| `GH_TOKEN`                        | Prepare, preserve, verify, publish | GitHub Actions token for generated notes, downloads, artifact verification, and hosted releases. |
+| `RELEASE_ATTESTATIONS`            | Publish                            | Attestation kinds this attempt made for the release files, such as `build-provenance`, or empty. |
+| `RELEASE_ATTESTATION_URL`         | Publish                            | URL of the build provenance attestation, or empty without one.                                   |
 
 GitHub also sets variables such as `GITHUB_REPOSITORY` and `RUNNER_TEMP`. See [Execution Context](../execution.md), [`Tasks`](../tasks.md), and [`Workflow::Environment`](../workflow/environment.md).
 

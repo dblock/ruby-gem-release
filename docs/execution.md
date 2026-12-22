@@ -6,7 +6,7 @@ Callbacks receive a context, `ctx`, with the release data. An execution provider
 tasks.prepare do |ctx|
   puts ctx.step.id
   puts ctx.release.version
-  puts ctx.steps['validate_release']&.outcome
+  puts ctx.steps['validate']&.outcome
 end
 ```
 

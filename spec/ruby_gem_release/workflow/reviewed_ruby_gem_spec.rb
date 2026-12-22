@@ -35,7 +35,7 @@ RSpec.describe RubyGemRelease::Workflow::ReviewedRubyGem do
 
   it 'publishes verified notes and makes the preparation and bump phases read-only' do
     workflow.install_tasks
-    %w[validate prepare workflow:checkpoint publish bump].each { |phase| Rake::Task["release:#{phase}"].invoke }
+    %w[validate prepare workflow:preserve publish bump].each { |phase| Rake::Task["release:#{phase}"].invoke }
     expect(objects.fetch(:package)).to have_received(:build!).twice
     expect(objects.fetch(:git)).to have_received(:preserve!).twice
     expect(objects.fetch(:host)).to have_received(:publish!).with(have_attributes(notes: '- Reviewed change.'), package: objects.fetch(:package))
@@ -47,7 +47,7 @@ RSpec.describe RubyGemRelease::Workflow::ReviewedRubyGem do
     allow(objects.fetch(:package)).to receive(:artifact).and_return('example-1.2.3.gem')
     allow(Gem::Package).to receive(:new).with('example-1.2.3.gem').and_return(instance_double(Gem::Package, spec: Gem::Specification.new('example', '1.2.3')))
     described_class.new(branches: ['7-2-stable'], provider: RubyGemRelease::ExecutionProvider.new(environment: values), assets: assets, **objects).install_tasks
-    %w[workflow:checkpoint publish].each { |phase| Rake::Task["release:#{phase}"].invoke }
+    %w[workflow:preserve publish].each { |phase| Rake::Task["release:#{phase}"].invoke }
     expect(assets).to have_received(:build!).with(anything, name: 'example', reserved: ['example-1.2.3.gem']).twice
     expect(objects.fetch(:host)).to have_received(:publish!).with(anything, package: objects.fetch(:package), assets: assets)
   end
@@ -64,7 +64,7 @@ RSpec.describe RubyGemRelease::Workflow::ReviewedRubyGem do
     allow(Gem::Package).to receive(:new).and_return(instance_double(Gem::Package, spec: Gem::Specification.new('example', '1.2.3')))
     assets = instance_double(RubyGemRelease::Assets, package_command: ['make'], build!: nil, artifacts: [])
     described_class.new(branches: ['7-2-stable'], provider: RubyGemRelease::ExecutionProvider.new(environment: values), assets: assets, containers: [:one], **objects).install_tasks
-    %w[workflow:checkpoint publish].each { |phase| Rake::Task["release:#{phase}"].invoke }
+    %w[workflow:preserve publish].each { |phase| Rake::Task["release:#{phase}"].invoke }
     expect(events).to eq(%i[check preserve check preserve hosted containers])
   end
 
@@ -78,7 +78,7 @@ RSpec.describe RubyGemRelease::Workflow::ReviewedRubyGem do
   it 'publishes a signed prerelease tag without bumping' do
     values.update('RELEASE_VERSION' => '1.3.0.rc1', 'GEMSPEC_VERSION' => '1.3.0.rc1')
     workflow.install_tasks
-    %w[validate prepare workflow:checkpoint publish bump].each { |phase| Rake::Task["release:#{phase}"].invoke }
+    %w[validate prepare workflow:preserve publish bump].each { |phase| Rake::Task["release:#{phase}"].invoke }
     expect(objects.fetch(:git)).to have_received(:verify!).with(have_attributes(version: '1.3.0.rc1'), expected: 'a' * 40).at_least(:once)
     expect(objects.fetch(:publisher)).to have_received(:publish!).with(have_attributes(version: '1.3.0.rc1'), package: objects.fetch(:package))
     expect(objects.fetch(:host)).to have_received(:publish!).with(have_attributes(version: '1.3.0.rc1'), package: objects.fetch(:package))
@@ -90,7 +90,7 @@ RSpec.describe RubyGemRelease::Workflow::ReviewedRubyGem do
     allow(download).to receive(:fetch!) { events << :download }
     allow(objects.fetch(:package)).to receive(:build!) { events << :build }
     described_class.new(branches: ['7-2-stable'], provider: RubyGemRelease::ExecutionProvider.new(environment: values), download: download, **objects).install_tasks
-    Rake::Task['release:workflow:checkpoint'].invoke
+    Rake::Task['release:workflow:preserve'].invoke
     expect(events).to eq(%i[download build])
   end
 
@@ -123,7 +123,7 @@ RSpec.describe RubyGemRelease::Workflow::ReviewedRubyGem do
     workflow.before(:validate) { |ctx| events << [ctx.stage, ctx.hook] }
     workflow.after(:build) { |ctx| events << [ctx.stage, ctx.hook] }
     workflow.install_tasks
-    %w[validate workflow:checkpoint].each { |phase| Rake::Task["release:#{phase}"].invoke }
+    %w[validate workflow:preserve].each { |phase| Rake::Task["release:#{phase}"].invoke }
     expect(events).to eq([%i[validate before], %i[build after]])
   end
 end

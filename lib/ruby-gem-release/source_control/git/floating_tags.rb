@@ -12,7 +12,7 @@ module RubyGemRelease
 
         # Moves the floating tags of a released version to its release commit, the current one, and returns their names.
         # A tag moves only to the highest release of its line, and each push holds a lease on the value that was read.
-        def move_floating_tags!(version, kinds)
+        def floating_tags!(version, kinds)
           commit = head
           raise "Remote release tag #{tag_name(version)} does not point at the release commit." unless remote_tag(version) == commit
 

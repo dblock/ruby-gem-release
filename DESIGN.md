@@ -29,7 +29,7 @@ Execution platform, registry, and release host are independent choices. Built-in
 
 Both interfaces run one fixed [step order](docs/actions/release.md#execution), exposed as Rake tasks. Components and hooks can be replaced or added, but they cannot reorder the publication guards. Publication uploads the gem, then pushes the commit and tag together, so a failed upload pushes nothing.
 
-A checkpoint saves the built gem and a Git bundle as a workflow artifact before anything is published. The workflow downloads that upload again by the ID the upload step returned, through the REST API, and checks its run, attempt, digest, and bytes. This reads only what the same attempt uploaded, so it is not artifact discovery. [Build provenance](docs/actions/release.md#build-provenance) is attested after that check through `actions/attest` in YAML, since signing needs the job's OIDC token. Publication rebuilds the files and checks that they are the attested ones.
+The `preserve` step saves the built gem and a Git bundle as a workflow artifact before anything is published. The workflow downloads that upload again by the ID the upload step returned, through the REST API, and checks its run, attempt, digest, and bytes. This reads only what the same attempt uploaded, so it is not artifact discovery. [Build provenance](docs/actions/release.md#build-provenance) is attested after that check through `actions/attest` in YAML, since signing needs the job's OIDC token. Publication rebuilds the files and checks that they are the attested ones.
 
 Release steps do not resume from saved progress. Each rerun checks its own outputs, so there is no recovery state to store, restore, or trust. The rules are in [Verify and Recover](RELEASING.md#verify-and-recover).
 

@@ -41,7 +41,7 @@ RSpec.shared_examples 'a reviewed release lifecycle' do
     2.times do
       configure_inputs
       ['Capture Release Context', 'Validate Release', 'Prepare Release', 'Resolve Prepared Version',
-       'Checkpoint Release', 'Publish Release', 'Prepare Next Development Iteration', 'Run Release Success Callback'].each { |name| run_phase(name) }
+       'Preserve Release', 'Publish Release', 'Prepare Next Development Iteration', 'Run Release Success Callback'].each { |name| run_phase(name) }
     end
     expect(run_git('-C', checkout, 'rev-parse', 'HEAD')).to eq(initial)
     expect(run_git('-C', checkout, 'show-ref', '--heads', '--tags')).to eq(refs)
