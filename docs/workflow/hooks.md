@@ -21,13 +21,13 @@ Hooks receive a read-only context:
 - `ctx.workflow`: the configured workflow.
 - `ctx.release`: the current release, `nil` before `capture`. Its `next_version` is set after `next`, and stays `nil` without a next development version.
 - `ctx.stage`, `ctx.hook` (`:before` or `:after`), and `ctx.hook_index` (from 1).
-- `ctx.analysis`: in semantic workflows, the release decision, after `validate`.
+- `ctx.analysis`: in semantic workflows, the release decision, from the `before(:prepare)` hooks on.
 
 ## Order
 
 This is the Actions order. Every stage takes before and after hooks. A Rake task run by hand runs only its own stages.
 
-1. Setup: `capture`, `validate`, `prepare`, `resolve_version`. The `test` command then runs, and has no hooks.
+1. Setup: `capture`, `prepare`, `validate`, `resolve_version`. The `test` command then runs, and has no hooks.
 2. Preservation: `preserve`, which wraps `commit`, `download_files`, `build`, `build_assets`, `check_containers`, and `tag`.
 3. Publication: `authenticate`, `commit`, `download_files`, `build`, `build_assets`, `tag`, `publish`, `push`, `host`, `publish_containers`, `floating_tags`. A [channel](ruby_gem.md#prerelease-channels) run has `push` before `publish`.
 4. Next development version: `next`, `commit_next`, `push_next`, `success`.

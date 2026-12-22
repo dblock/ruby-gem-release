@@ -6,7 +6,7 @@ The standard workflow releases the version in your repository. Start with [Usage
 
 `version:` is a [version object](../usage.md#version-objects) with `read`, `set!(value)`, and `increment!(from:)`.
 
-A new version must be higher than every release tagged on the current branch's history, so a [listed branch](#branches) can still release an older line. A rerun of the same release is allowed. A [channel](#prerelease-channels) build compares the stable version it previews.
+A new version must be higher than every release tagged on the current branch's history, so a [listed branch](#branches) can still release an older line. A rerun of the same release is allowed. A [channel](#prerelease-channels) build compares the stable version it previews with the stable releases on the branch's latest commit, so prereleases do not block it.
 
 ## Next Version
 
@@ -241,7 +241,7 @@ The GitHub Release uses the release's own notes, or else `changelog.notes(versio
 
 ## Git
 
-`git:` defaults to [`SourceControl::Git`](../source_control/git.md) on the checked-out branch. A custom one implements `stage_changes!`, `commit!`, `tag!`, `push!`, and `commit_next!`. With generated notes, `tag!` also takes `notes:`, and `tag_commit(version)` and `release_notes(version)` let reruns read the notes from the tag.
+`git:` defaults to [`SourceControl::Git`](../source_control/git.md) on the checked-out branch. A custom one implements `stage_changes!`, `commit!`, `tag!`, `push!`, and `commit_next!`. To [restore edited files](../actions/release.md#failed-releases) after a failure, it also implements `stage_release!` and `restore_release!`. With generated notes, `tag!` also takes `notes:`, and `tag_commit(version)` and `release_notes(version)` let reruns read the notes from the tag.
 
 ## Execution Provider
 

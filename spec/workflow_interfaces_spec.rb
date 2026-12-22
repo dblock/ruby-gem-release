@@ -8,13 +8,14 @@ require 'ruby-gem-release/workflow/attestation'
 
 RSpec.describe 'Release interface contracts' do
   shared_examples 'a release interface' do
-    it 'captures after setup, validates before edits, and uses normal failure gating downstream' do
+    it 'captures after setup, validates the prepared edits, and uses normal failure gating downstream' do
       setup = steps.index { |step| step['uses'].to_s.start_with?('ruby/setup-ruby@') }
       capture = steps.index { |step| step['id'] == 'capture' }
       validation = steps.index { |step| step['id'] == 'validate' }
       expect(capture).to be > setup
-      expect(validation).to be > capture
-      %w[prepare resolve_version test_release preserve publish
+      expect(validation).to be > steps.index { |step| step['id'] == 'prepare' }
+      expect(steps.index { |step| step['id'] == 'prepare' }).to be > capture
+      %w[resolve_version test_release preserve publish
          upload_artifacts verify_release_artifacts next success].each do |id|
         step = steps.find { |item| item['id'] == id }
         expect(steps.index(step)).to be > validation
@@ -23,10 +24,10 @@ RSpec.describe 'Release interface contracts' do
     end
 
     it 'builds and preserves the release in a dry run, then stops before publication', :aggregate_failures do
-      built = %w[check_release_prerequisites validate prepare resolve_version test_release preserve upload_artifacts]
+      built = %w[check_release_prerequisites prepare validate resolve_version test_release preserve upload_artifacts]
       built.each { |id| expect(steps.find { |step| step['id'] == id }['if']).to be_nil }
       after = steps.drop(steps.index { |step| step['id'] == 'upload_artifacts' } + 1)
-      expect(after.map { |step| step['if'] }).to all(include(not_dry_run))
+      expect(after.reject { |step| step['id'] == 'restore_release_files' }.map { |step| step['if'] }).to all(include(not_dry_run))
       expect(steps.find { |step| step['id'] == 'upload_artifacts' }.dig('with', 'name')).to start_with('${{ inputs.dry-run').and include("&& 'dry-run-' || '' }}release-gem-")
     end
 
@@ -38,6 +39,13 @@ RSpec.describe 'Release interface contracts' do
       expect(preflight.fetch('if', '${{ success() }}')).to eq('${{ success() }}')
       expect(steps.index(preflight)).to be > steps.index { |step| step['id'] == 'capture' }
       expect(steps.index(preflight)).to be < steps.index { |step| step['id'] == 'validate' }
+    end
+
+    it 'restores the release files after any failure, including a dry run, before reporting it' do
+      restore = steps.find { |step| step['id'] == 'restore_release_files' }
+      expect(restore.fetch('run')).to eq('bundle exec rake release:workflow:restore')
+      expect(restore.fetch('if')).to eq("${{ failure() && steps.setup_ruby.outcome == 'success' }}")
+      expect(steps.index(restore)).to be < steps.index { |step| step['id'] == 'determine_release_failure_phase' }
     end
 
     it 'passes the GitHub token to preparation, where generated release notes are requested, and to preservation, which downloads files' do

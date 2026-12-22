@@ -49,14 +49,18 @@ module RubyGemRelease
       end
 
       def validate_release(ctx)
+        check_newer_version!(analyze!(ctx).version)
+        @validate&.call(ctx)
+      end
+
+      # Analyzes once per run, before any edit, and records the decision for the later steps.
+      def analyze!(ctx)
         check_stable!(ctx.release)
         decision = ctx.analysis || @semantic_release.analyze(head: @provider.fetch('SOURCE_COMMIT'), explicit_version: @provider.fetch('INPUT_VERSION', ''))
         ctx.record_analysis!(decision) unless ctx.analysis
         raise ArgumentError, 'Nothing to release: no release-eligible commits' unless decision.release?
 
-        check_newer_version!(decision.version)
-
-        @validate&.call(ctx)
+        decision
       end
 
       # Versions come from stable release tags, so a prerelease is rejected before analysis.
@@ -76,6 +80,10 @@ module RubyGemRelease
       end
 
       def prepare_release(ctx)
+        unless ctx.analysis
+          analyze!(ctx)
+          ctx = ctx.refresh
+        end
         checked_decision(ctx)
         super
       end

@@ -13,11 +13,14 @@ module RubyGemRelease
 
         def initialize(directory:, &command)
           @path = File.join(directory, 'prepared-tree')
+          @edits = File.join(directory, 'release-edits')
           @command = command
         end
 
         def check_clean!
           entries = changes
+          # A dirty checkout holds work that the release did not make, so there is nothing safe to restore.
+          FileUtils.rm_f(@edits)
           return if entries.empty?
 
           message = unexpected_changes('Release requires a clean checkout after dependency installation', entries)
@@ -38,6 +41,27 @@ module RubyGemRelease
           File.write(@path, run('write-tree').strip)
         end
 
+        # Stages the edits of a release and remembers their paths, so that restore_release! can put them back.
+        # The checkout is verified first, so everything that differs afterwards was changed by the release.
+        def stage_release!
+          forget_edits_unless_verified
+          staged = false
+          begin
+            yield
+            stage_changes!
+            staged = true
+          ensure
+            attempt_restore unless staged
+          end
+          File.write(@edits, run('diff', '--cached', '--name-only', '-z', '--no-renames', 'HEAD'))
+        end
+
+        # Puts the release edits back as HEAD has them. New files and other changes are left and listed.
+        # Does nothing once the release is committed.
+        def restore_release!
+          restore(File.read(@edits).split("\0")) if File.file?(@edits)
+        end
+
         def verify!
           entries = changes
           return if entries.empty? && !File.file?(@path)
@@ -50,10 +74,47 @@ module RubyGemRelease
         end
 
         def clear!
-          FileUtils.rm_f(@path)
+          FileUtils.rm_f([@path, @edits])
         end
 
         private
+
+        # A checkout that changed since the last step holds work that the release did not make.
+        def forget_edits_unless_verified
+          verify!
+        rescue StandardError
+          FileUtils.rm_f(@edits)
+          raise
+        end
+
+        # The error that stopped preparation is the one to report.
+        def attempt_restore
+          restore(changes.reject { |status, _| status == '??' }.flat_map { |_, path, source| [path, source].compact })
+        rescue StandardError => e
+          warn "Restoring the release files failed. #{e.message}"
+        end
+
+        def restore(paths)
+          unless paths.empty?
+            run('reset', '--quiet', 'HEAD', '--', *pathspecs(paths))
+            committed = run('ls-tree', '-r', '-z', '--name-only', '--full-tree', 'HEAD', '--', *paths).split("\0")
+            run('checkout', '--quiet', 'HEAD', '--', *pathspecs(committed)) unless committed.empty?
+          end
+          clear!
+          report_restored(!paths.empty?)
+        end
+
+        def pathspecs(paths)
+          paths.map { |path| ":(top,literal)#{path}" }
+        end
+
+        def report_restored(restored)
+          left = folded(changes).map { |status, path| "  #{status} #{path.inspect}" }
+          return if left.empty? && !restored
+
+          warn 'Restored the release files.' if restored
+          warn "These other changes were left in the checkout:\n#{left.join("\n")}" unless left.empty?
+        end
 
         def changed_paths
           changes.flat_map do |status, path, source|

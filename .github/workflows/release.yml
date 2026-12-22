@@ -53,7 +53,7 @@ on:
         type: string
         default: ''
       validate-command:
-        description: Command validating release preconditions; must exit nonzero on failure.
+        description: Command validating the prepared release files, before the release commit; must exit nonzero on failure.
         type: string
         default: bundle exec rake release:validate
       prepare-command:
@@ -171,19 +171,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_STEP_ID: check_release_prerequisites
         run: bundle exec rake release:workflow:preflight
-      - name: Validate Release
-        id: validate
-        env:
-          RELEASE_COMMAND: ${{ inputs.validate-command }}
-          RELEASE_STEP_ID: validate
-          RELEASE_STEPS_JSON: ${{ toJSON(steps) }}
-        run: bash -euo pipefail -c "$RELEASE_COMMAND"
       - name: Prepare Release
         id: prepare
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_COMMAND: ${{ inputs.prepare-command }}
           RELEASE_STEP_ID: prepare
+          RELEASE_STEPS_JSON: ${{ toJSON(steps) }}
+        run: bash -euo pipefail -c "$RELEASE_COMMAND"
+      - name: Validate Release
+        id: validate
+        env:
+          RELEASE_COMMAND: ${{ inputs.validate-command }}
+          RELEASE_STEP_ID: validate
           RELEASE_STEPS_JSON: ${{ toJSON(steps) }}
         run: bash -euo pipefail -c "$RELEASE_COMMAND"
       - name: Resolve Prepared Version
@@ -264,6 +264,12 @@ jobs:
           RELEASE_STEP_ID: success
           RELEASE_STEPS_JSON: ${{ toJSON(steps) }}
         run: bash -euo pipefail -c "$RELEASE_COMMAND"
+      - name: Restore Release Files
+        id: restore_release_files
+        if: ${{ failure() && steps.setup_ruby.outcome == 'success' }}
+        env:
+          RELEASE_STEP_ID: restore_release_files
+        run: bundle exec rake release:workflow:restore
       - name: Determine Release Failure Phase
         id: determine_release_failure_phase
         if: ${{ failure() && steps.setup_ruby.outcome == 'success' && !inputs.dry-run }}

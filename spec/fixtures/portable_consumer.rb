@@ -4,7 +4,7 @@ require_relative 'portable_consumer_support'
 
 PortableConsumer.install(validate: lambda { |ctx|
   PortableConsumer.record('validate', **PortableConsumer.context(ctx))
-  ctx.workflow.changelog.pending?
+  ctx.workflow.changelog.released?(ctx.release.version) || ctx.workflow.changelog.pending?
 })
 
 desc 'Verify the prepared package'

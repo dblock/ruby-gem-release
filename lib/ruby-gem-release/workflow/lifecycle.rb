@@ -31,6 +31,11 @@ module RubyGemRelease
         hooks.run(stage, context, **, &)
       end
 
+      # Puts back the files that an uncommitted release edited.
+      def restore_release!
+        @git.restore_release! if @git.respond_to?(:restore_release!)
+      end
+
       def failure_details(error)
         hooks.failure_details(error)
       end

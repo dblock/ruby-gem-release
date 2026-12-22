@@ -42,7 +42,7 @@ Your pipeline must provide a full checkout with tags, dependencies, tests, defau
 
 ## 3. Use Built-in Semantic Decisions
 
-The gem analyzes commits, selects the version, and generates notes once during validation, then exposes the decision as `ctx.analysis` in later callbacks. Do not export the version as `INPUT_VERSION` or analyze again in another process. Having no releasable commits fails validation unless you pass an explicit version. See the [semantic workflow reference](../../docs/workflow/semantic_ruby_gem.md) for version rules, first releases, custom rules, changelog options, and `next_version:`.
+The gem analyzes commits, selects the version, and generates notes once during preparation, then exposes the decision as `ctx.analysis` in later callbacks. Do not export the version as `INPUT_VERSION` or analyze again in another process. Having no releasable commits fails the release unless you pass an explicit version. See the [semantic workflow reference](../../docs/workflow/semantic_ruby_gem.md) for version rules, first releases, custom rules, changelog options, and `next_version:`.
 
 ## 4. Implement GitLab Hosting
 
@@ -52,7 +52,7 @@ Publication calls the release host last, after the gem is published and the comm
 
 ## 5. Supply the Pipeline and Authentication
 
-Run these tasks in order: capture, validate, prepare, resolve, project tests, preserve, artifact upload (required), publish, bump, and success. Stop on any failure, including an empty release, and run failure handling instead of the remaining steps. Every task must follow the [rerun rules](../../RELEASING.md#verify-and-recover). The bump task does nothing unless enabled.
+Run these tasks in order: capture, prepare, validate, resolve, project tests, preserve, artifact upload (required), publish, bump, and success. Stop on any failure, including an empty release, and run `release:workflow:restore` and failure handling instead of the remaining steps. Every task must follow the [rerun rules](../../RELEASING.md#verify-and-recover). The bump task does nothing unless enabled.
 
 Publication authenticates through the configured publisher. For RubyGems, either implement identity-token exchange with a trusted publisher that supports your platform, or supply protected credentials with an explicit destination authentication policy. Neither this scaffold nor a GitLab identity token sets up registry trust on its own.
 

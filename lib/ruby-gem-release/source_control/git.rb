@@ -61,6 +61,15 @@ module RubyGemRelease
         preparation.stage_changes!(&)
       end
 
+      # Like stage_changes!, for the edits of a release: a failure puts them back.
+      def stage_release!(&)
+        preparation.stage_release!(&)
+      end
+
+      def restore_release!
+        preparation.restore_release!
+      end
+
       def commit!(release)
         @release = release
         @next_commit_parent = nil
@@ -142,13 +151,12 @@ module RubyGemRelease
 
       # Raises unless version is higher than every release tagged in the history of the checkout, so a
       # maintenance branch can release an older line. A tag at the checked-out commit, or on its release
-      # commit, is a rerun. Channel build tags are on no branch, so they never count.
-      def check_newer_version!(version)
-        return if rerun?(version)
+      # commit, is a rerun. A channel build passes its own version as build:, and the stable version it
+      # previews is compared with the stable releases on its branch, which may have moved on since the checkout.
+      def check_newer_version!(version, build: nil)
+        return if rerun?(build || version)
 
-        tags = run('tag', '--merged', 'HEAD', '--list', 'v*').lines(chomp: true)
-        released = tags.map { |tag| tag.delete_prefix('v') }.grep(Version::Components::WITH_PRERELEASE)
-        highest = released.max_by { |value| Gem::Version.new(value) }
+        highest = highest_release(history: build ? fetched_head : 'HEAD', prereleases: !build)
         return if highest.nil? || Gem::Version.new(version) > Gem::Version.new(highest)
 
         raise ArgumentError, "version #{version} is not higher than #{highest}, which this branch already released as v#{highest}"
@@ -222,6 +230,18 @@ module RubyGemRelease
         raise "Release tag #{tag_name(version)} keeps release notes, but this release has none to keep" if notes.nil?
         raise "Release tag #{tag_name(version)} keeps no release notes" if tagged.nil?
         raise "Release tag #{tag_name(version)} keeps different release notes" unless tagged == self.class.normalized_notes(notes)
+      end
+
+      def fetched_head
+        fetch!
+        remote_head
+      end
+
+      def highest_release(history:, prereleases:)
+        tags = run('tag', '--merged', history, '--list', 'v*').lines(chomp: true)
+        released = tags.map { |tag| tag.delete_prefix('v') }.grep(Version::Components::WITH_PRERELEASE)
+        released.reject! { |version| Version::Components.prerelease?(version) } unless prereleases
+        released.max_by { |version| Gem::Version.new(version) }
       end
 
       def rerun?(version)

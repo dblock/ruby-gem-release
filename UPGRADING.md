@@ -102,6 +102,16 @@ A custom `changelog:` object must rename its method. A changelog that still has 
 
 Outside Actions, `failure.phase` holds a task name, so it can be `release:workflow:preserve`. The other step IDs are the same.
 
+#### Validation After Edits
+
+`validate-command`, `validate:`, and the `validate` hooks now run after `release:prepare`, not before it ([#133](https://github.com/dblock/ruby-gem-release/pull/133)). They see the new version and changelog, and must not change files. Move checks that need the old files to `before(:prepare)`. A check for pending notes alone now fails, because preparing moves the notes into the version's section, so check `released?(ctx.release.version) || pending?`. A custom `prepare` callback calls `git.stage_release!` instead of `git.stage_changes!` to restore its edits.
+
+A failure before the release commit now restores the files that `release:prepare` edited. New files and other changes stay, and are listed. A custom workflow file needs a `release:workflow:restore` step, and a custom `git:` object needs `stage_release!` and `restore_release!` to restore.
+
+A semantic release now analyzes commits in `release:prepare`, before its hooks, so having nothing to release fails in the `prepare` phase. Move setup that analysis needs from `before(:validate)` to `after(:capture)`.
+
+A channel build is now compared with stable releases only, on the latest commit of its branch.
+
 #### Prerelease Channels
 
 A channel release now pushes its tag before it publishes the gem, so `push` hooks run before `publish`. A failed publication leaves the tag, which holds the build number, and a rerun finishes that build. `keep:` no longer deletes draft prereleases or their tags.

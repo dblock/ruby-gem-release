@@ -70,6 +70,16 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
     described_class.new(version: version, changelog: objects.fetch(:changelog), **overrides).install_tasks
   end
 
+  it 'restores the release files when a task fails, and keeps its error if restoring fails too', :aggregate_failures do
+    allow(objects.fetch(:git)).to receive(:restore_release!).and_raise('no index')
+    install(validate: ->(_context) { raise 'invalid' })
+    expect { Rake::Task['release:validate'].invoke }.to raise_error('invalid').and output(/Restoring the release files failed. no index/).to_stderr
+
+    allow(objects.fetch(:git)).to receive(:restore_release!)
+    Rake::Task['release:workflow:restore'].invoke
+    expect(objects.fetch(:git)).to have_received(:restore_release!).twice
+  end
+
   def run_callbacks
     %w[validate prepare publish bump].each { |phase| Rake::Task["release:#{phase}"].invoke }
   end
@@ -977,7 +987,7 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
     it 'compares the previewed stable version, and writes a single line of notes when the changelog is off', :aggregate_failures do
       described_class.new(version: version, changelog: nil, channels: { next: RubyGemRelease::Channel.new }).install_tasks
       invoke('validate', 'prepare', 'publish')
-      expect(objects.fetch(:git)).to have_received(:check_newer_version!).with('1.2.3').at_least(:once)
+      expect(objects.fetch(:git)).to have_received(:check_newer_version!).with('1.2.3', build: '1.2.3.pre.next.4').at_least(:once)
       expect(objects.fetch(:host)).to have_received(:publish!).with(have_attributes(notes: 'Release 1.2.3.pre.next.4.'), package: objects.fetch(:package))
     end
 
