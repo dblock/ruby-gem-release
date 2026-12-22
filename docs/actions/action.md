@@ -38,7 +38,7 @@ jobs:
     environment: release
     steps:
       - name: Release Gem
-        uses: dblock/ruby-gem-release@v0.11.0
+        uses: dblock/ruby-gem-release@v0.12.0
         with:
           ruby-version: '3.3'
           version: ${{ inputs.version }}

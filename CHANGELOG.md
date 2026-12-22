@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.1 (Next)
+
+- Your contribution here.
+
 ## 0.12.0 (2026/12/22)
 
 - [#119](https://github.com/dblock/ruby-gem-release/pull/119): Publish `docker save` release assets to container registries with `containers:` and `RubyGemRelease::ContainerTarget`, without Docker in the release job. The GitHub token logs in only to `ghcr.io`, and other registries need `auth: :variables` - [@dblock](https://github.com/dblock).

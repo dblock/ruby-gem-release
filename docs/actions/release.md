@@ -67,7 +67,7 @@ on:
 
 jobs:
   release:
-    uses: dblock/ruby-gem-release/.github/workflows/release.yml@v0.11.0
+    uses: dblock/ruby-gem-release/.github/workflows/release.yml@v0.12.0
     with:
       ruby-version: '3.3'
       dry-run: ${{ inputs.dry-run }}
@@ -138,7 +138,7 @@ Install missing packages with `system-setup-command`. `sh -eu` runs it first in 
 ```yaml
 jobs:
   release:
-    uses: dblock/ruby-gem-release/.github/workflows/release.yml@v0.11.0
+    uses: dblock/ruby-gem-release/.github/workflows/release.yml@v0.12.0
     with:
       ruby-version: '3.3'
       runs-on: ubuntu-24.04
