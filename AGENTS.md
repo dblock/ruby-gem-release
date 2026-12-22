@@ -25,3 +25,7 @@ Do not break these:
 - Do not merge, publish, or create release tags without authorization.
 - Never force-push `master`.
 - Preserve unrelated worktree changes, and never discard changes to clean up.
+
+## Sibling Projects
+
+This is one of several [Releases as Code](https://code.dblock.org/2026/11/12/releases-as-code.html) libraries, whose features we keep uniform. Before you add, change or remove a feature, or fix a bug the others may share, read and follow <https://raw.githubusercontent.com/dblock/releases-as-code/master/CONVENTIONS.md>. If you cannot read it, tell the user.

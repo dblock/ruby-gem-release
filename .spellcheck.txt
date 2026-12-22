@@ -79,3 +79,4 @@ BuildKit's
 eStargz
 ghcr
 io
+nuget
