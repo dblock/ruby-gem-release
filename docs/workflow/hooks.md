@@ -30,7 +30,7 @@ Every stage below supports both timings. This is the Actions order; a Rake task 
 
 1. Setup: `capture`, `validate`, `prepare_release`, `resolve_version`. The `test` command runs next; it is not a hook stage.
 2. Checkpoint: `checkpoint`, which wraps `commit_release`, `download_files` (when [downloads](../download.md) are configured), `build_package`, `build_assets` (when [assets](../assets.md) are configured), `check_containers` (when [containers](../containers.md) are configured), and `tag_release`.
-3. Publication: Actions saves artifacts, then runs `authenticate`, `commit_release`, `download_files`, `build_package`, `build_assets`, `tag_release`, `publish_registry`, `push_release`, `publish_hosted_release` (when hosting is enabled), and `publish_containers` (when containers are configured).
+3. Publication: Actions saves artifacts, then runs `authenticate`, `commit_release`, `download_files`, `build_package`, `build_assets`, `tag_release`, `publish_registry`, `push_release`, `publish_hosted_release` (when hosting is enabled), `publish_containers` (when containers are configured), and `move_floating_tags` (when a stable release has [floating tags](ruby_gem.md#floating-tags)).
 4. Next development version: `prepare_next`, `commit_next`, `push_next`, `success`.
 5. On failure: `failure`, inside the failure-reporting task.
 

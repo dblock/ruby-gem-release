@@ -52,6 +52,16 @@ RSpec.describe RubyGemRelease::Workflow::GitHubPermissions do
     expect { permissions.check! }.to raise_error('GitHub rules would reject the release push: tag v1.2.3: ruleset "Rules 1" requires creation')
   end
 
+  it 'rejects rulesets that would block creating or moving a floating tag', :aggregate_failures do
+    permissions = described_class.new(branch: 'main', tag: 'v1.2.3', floating_tags: %w[v1 v1.2], api: api)
+    responses['rulesets?includes_parents=true&targets=tag'] = [{ 'id' => 5 }]
+    ruleset(5, enforcement: 'active', conditions: { 'ref_name' => { 'include' => ['refs/tags/v*'], 'exclude' => ['refs/tags/v*.*.*'] } },
+               rules: [{ 'type' => 'update' }, { 'type' => 'deletion' }])
+    expect { permissions.check! }.to raise_error(
+      'GitHub rules would reject the release push: tag v1: ruleset "Rules 5" requires update; tag v1.2: ruleset "Rules 5" requires update'
+    )
+  end
+
   it 'checks only the tag of a prerelease channel run, which never pushes the branch', :aggregate_failures do
     responses['rules/branches/main'] = [{ 'type' => 'pull_request', 'ruleset_id' => 1 }]
     responses['branches/main'] = { 'protected' => true }

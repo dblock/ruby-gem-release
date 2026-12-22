@@ -6,13 +6,14 @@ require_relative 'ruby_gems_credentials'
 require_relative 'github_permissions'
 require_relative 'environment'
 require_relative '../version/channel'
+require_relative '../version/floating_tags'
 
 module RubyGemRelease
   module Workflow
     # Checks release prerequisites without editing files, pushing, or publishing.
     class Preflight
       # publish: lists where the run publishes, :hosting and :destination; without :destination, Trusted Publishing is not checked.
-      def initialize(destination:, provider: ExecutionProvider.current, output: $stdout, github: nil, branch: nil, publish: %i[hosting destination], containers: nil)
+      def initialize(destination:, provider: ExecutionProvider.current, output: $stdout, github: nil, branch: nil, publish: %i[hosting destination], containers: nil, floating_tags: nil)
         @branch = branch
         raise ArgumentError, 'publish must be a list of :hosting and :destination' unless publish.is_a?(Array) && (publish - %i[hosting destination]).empty?
 
@@ -22,6 +23,7 @@ module RubyGemRelease
         @output = output
         @github = github
         @containers = containers
+        @floating_tags = floating_tags
       end
 
       def check!
@@ -36,12 +38,20 @@ module RubyGemRelease
         return 'Skipped GitHub permissions: not running on GitHub Actions' unless @github || @provider.is_a?(ExecutionProvider::GitHub)
 
         (@github || GitHubPermissions.new(branch: @branch || @provider.fetch('DEFAULT_BRANCH', ''), tag: release_tag, push: channel ? :tag : :branch,
+                                          floating_tags: floating_tag_names,
                                           api: GitHubAPI.new(repository: @provider.fetch('GITHUB_REPOSITORY', nil)))).check!
       end
 
       def release_tag
         version = release_version
         Version::Channel.tag(version, name: channel) if version
+      end
+
+      def floating_tag_names
+        version = release_version
+        return [] unless @floating_tags && version && !channel && Version::Components::WITH_PRERELEASE.match?(version)
+
+        Version::FloatingTags.names(version, @floating_tags)
       end
 
       def release_version

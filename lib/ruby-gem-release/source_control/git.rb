@@ -3,6 +3,7 @@
 require 'open3'
 require 'tmpdir'
 require 'fileutils'
+require_relative 'git/floating_tags'
 require_relative 'git/preparation'
 require_relative '../version/components'
 require_relative '../version/channel'
@@ -10,6 +11,8 @@ require_relative '../version/channel'
 module RubyGemRelease
   module SourceControl
     class Git
+      include FloatingTags
+
       # Release notes as a tag keeps them: without surrounding blank space and with Unix line endings.
       def self.normalized_notes(notes)
         notes.gsub("\r\n", "\n").strip
@@ -46,7 +49,7 @@ module RubyGemRelease
       end
 
       def check_current!(expected: head, allow_ancestor: false)
-        run('fetch', @remote, branch, '--tags')
+        fetch_tags
         raise advanced unless remote_head == expected || (allow_ancestor && ancestor?(expected, remote_head))
       end
 
@@ -117,7 +120,7 @@ module RubyGemRelease
       # A channel run fetched the tags at capture; later, a tag another run pushed must not clobber the local one,
       # so the push can report it.
       def fetch!
-        channel ? run('fetch', @remote, branch) : run('fetch', @remote, branch, '--tags')
+        channel ? run('fetch', @remote, branch) : fetch_tags
       end
 
       def tag_commit(version)

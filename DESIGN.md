@@ -47,6 +47,8 @@ Version and changelog objects edit source text without evaluating it, so formatt
 
 [Container images](docs/containers.md) are the one artifact the library publishes besides the gem and hosted files. The registry client is a small part of the OCI distribution API on Ruby's standard library, so the release job needs no container runtime and no new dependency. It pushes the retained assets and never builds. Images are checked before the tag exists and pushed after the hosted release, because a registry push cannot be atomic with it. Registries are independent, and a rerun completes what is missing. A version tag is never replaced, and moving tags never go back. The GitHub token logs in only to `ghcr.io`, so a wrong or foreign registry never receives it. Other registries name their own login variables. GitHub Enterprise Server registries get no exception, because the release workflows do not support that server.
 
+Release tags never move. [Floating tags](docs/workflow/ruby_gem.md#floating-tags) such as `v1` are separate, opt-in aliases. They move last, after the hosted release, so they never name a release that is incomplete. They never go back, and a tag that no release of its line explains is left for a person to inspect. A later fetch would refuse to overwrite a moved local tag, so Git retries it with only those tags forced.
+
 ## Contexts and State
 
 Each Actions step runs in a separate process, so every process rebuilds the workflow from the Rakefile. Callbacks receive a frozen context that is plain data, not a platform client, and domain operations receive only the immutable `Release`. See [execution contexts](docs/execution_context.md) and [tasks](docs/tasks.md).
