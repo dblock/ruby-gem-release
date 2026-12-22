@@ -189,9 +189,9 @@ jobs:
       version: next
 ```
 
-- The run builds the commit that was tested. A `workflow_run` channel run fails unless it was a push to this repository, so fork and pull request code never gets release credentials.
+- The run builds the commit that was tested, from the branch `Test` ran on. To also build from a maintenance branch, list it under the trigger's `branches:` and in the workflow's `branches:`. A `workflow_run` channel run fails unless it was a push to this repository, so fork and pull request code never gets release credentials.
 - `contents: write` pushes tags and releases, and `actions: read` verifies the [recovery artifact](../actions/release.md#recovery-artifacts). Add `id-token: write` to publish to RubyGems, and both `id-token: write` and `attestations: write` to attest.
-- The concurrency group runs one build at a time, and keeps only the newest waiting one. Channel runs queue apart from releases.
+- The concurrency group runs one build at a time, and keeps only the newest waiting one, even when that one builds another branch. Channel runs queue apart from releases.
 - Builds run in the `release` environment. Allow the default branch there. Required reviewers would have to approve every build.
 
 ### Workflows with Channels

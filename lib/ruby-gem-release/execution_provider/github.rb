@@ -3,6 +3,7 @@
 require 'net/http'
 require 'json'
 require 'uri'
+require_relative '../version/channel'
 require_relative '../execution_provider'
 require_relative '../release_hook_context/github'
 
@@ -14,8 +15,11 @@ module RubyGemRelease
         value unless value.to_s.empty?
       end
 
+      # The GITHUB_REF of a workflow_run is the default branch; only its event payload names the branch CI ran on,
+      # which a channel build releases from.
       def ref
-        fetch('GITHUB_REF')
+        branch = workflow_run_branch if Version::Channel.name?(fetch('INPUT_VERSION', ''))
+        branch ? "refs/heads/#{branch}" : fetch('GITHUB_REF')
       end
 
       def git_identity
@@ -52,6 +56,13 @@ module RubyGemRelease
       end
 
       private
+
+      def workflow_run_branch
+        return unless fetch('GITHUB_EVENT_NAME', nil) == 'workflow_run'
+
+        path = fetch('GITHUB_EVENT_PATH', '')
+        JSON.parse(File.read(path)).dig('workflow_run', 'head_branch') unless path.empty?
+      end
 
       def append_file(name, values)
         validate_values(values)

@@ -46,7 +46,7 @@ Every release runs `bundle exec rake release:workflow:preflight` after capture, 
 
 It cannot confirm that the publisher belongs to this gem, or that RubyGems will accept the package.
 
-The release branch is the default branch, or the [listed branch](../workflow/ruby_gem.md#branches) the run was dispatched from.
+The release branch is the default branch, or the [listed branch](../workflow/ruby_gem.md#branches) the run was dispatched from. A channel build after CI uses the branch that CI ran on.
 
 ### Dry Run
 

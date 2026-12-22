@@ -15,6 +15,7 @@
 - [#130](https://github.com/dblock/ruby-gem-release/pull/130): Name the Actions step IDs, the `release:workflow:preserve` task, `preserve!`, `next!`, and `floating_tags!` after the shared hook steps. This breaks existing callers. See [Upgrading](UPGRADING.md#tasks-and-methods) - [@dblock](https://github.com/dblock).
 - [#131](https://github.com/dblock/ruby-gem-release/pull/131): Push a channel tag before publishing the gem, keep draft prereleases with `keep:`, require a version higher than the branch's releases, use `Release X.Y.Z.` notes with `changelog: nil`, and always set `SOURCE_DATE_EPOCH` to the source commit time - [@dblock](https://github.com/dblock).
 - [#133](https://github.com/dblock/ruby-gem-release/pull/133): Run validation after the version and changelog edits, restore the edited files when a release fails before its commit, and compare channel builds with stable releases only - [@dblock](https://github.com/dblock).
+- [#135](https://github.com/dblock/ruby-gem-release/pull/135): Build a channel after CI from a listed maintenance branch, using the branch that the `workflow_run` tested instead of the default branch - [@dblock](https://github.com/dblock).
 - Your contribution here.
 
 ## 0.11.0 (2026/12/19)
