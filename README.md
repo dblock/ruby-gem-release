@@ -53,6 +53,8 @@ With these defaults, a release:
 - bumps the patch version afterwards (pass `next_version: :minor` or `:major` to [bump another part](docs/workflow/ruby_gem.md#next-version)),
 - dates the release in UTC.
 
+To keep these settings in `rgr.json` instead, use the [configuration file](docs/configuration.md).
+
 To publish GitHub's generated notes from merged pull requests instead of keeping a changelog, use [`Changelog::GitHubReleaseNotes`](docs/changelog/github_release_notes.md).
 
 If your Rakefile also installs the Bundler gem tasks, disable the local Bundler `release` tasks so nobody can publish around the workflow. See [Bundler Release Tasks](docs/usage.md#bundler-release-tasks).
@@ -159,6 +161,7 @@ The defaults include [clean-checkout checks](docs/source_control/git.md), [dupli
 ## Documentation
 
 - [Detailed Usage](docs/usage.md): the Ruby API, version objects, changelog objects, and configuration.
+- [Configuration File](docs/configuration.md): release settings in `rgr.json`.
 - [GitHub Actions Release Workflow](docs/actions/release.md) and [Composite Release Action](docs/actions/action.md): inputs, dry runs, and recovery.
 - [Standard Workflow](docs/workflow/ruby_gem.md) and [Semantic Releases](docs/workflow/semantic_ruby_gem.md): defaults and Conventional Commits versioning.
 - [Lifecycle Hooks](docs/workflow/hooks.md) and [Custom Callbacks](docs/tasks.md): extra and replaced release steps.
