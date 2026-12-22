@@ -6,6 +6,8 @@ To publish an existing signed tag whose changes are already reviewed and merged,
 
 To release patches from a maintenance branch with the standard workflow, list it in [`branches:`](workflow/ruby_gem.md#branches).
 
+To keep the settings in `rgr.json` instead of Ruby, use the [configuration file](configuration.md).
+
 ## Project Files
 
 For a version file such as `lib/example/version.rb`:
