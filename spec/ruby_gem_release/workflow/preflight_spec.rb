@@ -37,10 +37,15 @@ RSpec.describe RubyGemRelease::Workflow::Preflight do
   it 'skips RubyGems Trusted Publishing when a channel prerelease is published only to GitHub' do
     allow(RubyGemRelease::Workflow::RubyGemsCredentials).to receive(:new)
     channel = RubyGemRelease::ExecutionProvider.new(environment: { 'INPUT_VERSION' => 'next' })
-    expect { described_class.new(destination: RubyGemRelease::Destination::RubyGems.new, publish: true) }.to raise_error(ArgumentError, 'publish must be a list of :hosting and :destination')
-    described_class.new(destination: RubyGemRelease::Destination::RubyGems.new, provider: channel, output: output, publish: %i[hosting]).check!
+    expect { described_class.new(destination: RubyGemRelease::Destination::RubyGems.new, publish: true) }.to raise_error(ArgumentError, 'publish must be a list of :github and :rubygems')
+    described_class.new(destination: RubyGemRelease::Destination::RubyGems.new, provider: channel, output: output, publish: %i[github]).check!
     expect(output.string.lines.first).to eq("Skipped RubyGems Trusted Publishing: the next prerelease is published only to GitHub\n")
     expect(RubyGemRelease::Workflow::RubyGemsCredentials).not_to have_received(:new)
+  end
+
+  it 'says when a stable release is published only to GitHub' do
+    described_class.new(destination: RubyGemRelease::Destination::RubyGems.new, provider: RubyGemRelease::ExecutionProvider.new(environment: { 'INPUT_VERSION' => '' }), output: output, publish: %i[github]).check!
+    expect(output.string.lines.first).to eq("Skipped RubyGems Trusted Publishing: this release is published only to GitHub\n")
   end
 
   context 'with GitHub Actions' do

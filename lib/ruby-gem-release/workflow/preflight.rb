@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative '../channel'
 require_relative '../execution_provider'
 require_relative '../execution_provider/github'
 require_relative 'ruby_gems_credentials'
@@ -12,12 +13,13 @@ module RubyGemRelease
   module Workflow
     # Checks release prerequisites without editing files, pushing, or publishing.
     class Preflight
-      # publish: lists where the run publishes, :hosting and :destination; without :destination, Trusted Publishing is not checked.
-      def initialize(destination:, provider: ExecutionProvider.current, output: $stdout, github: nil, branch: nil, publish: %i[hosting destination], containers: nil, floating_tags: nil)
+      # publish: lists where the run publishes, `:github` and `:rubygems`; without `:rubygems`, Trusted Publishing is not checked.
+      def initialize(destination:, provider: ExecutionProvider.current, output: $stdout, github: nil, branch: nil, publish: Channel::PUBLISH, containers: nil, floating_tags: nil)
         @branch = branch
-        raise ArgumentError, 'publish must be a list of :hosting and :destination' unless publish.is_a?(Array) && (publish - %i[hosting destination]).empty?
+        targets = publish.map { |value| Channel.target(value) } if publish.is_a?(Array)
+        raise ArgumentError, 'publish must be a list of :github and :rubygems' unless targets && (targets - Channel::PUBLISH).empty?
 
-        @registry = publish.include?(:destination)
+        @registry = targets.include?(:rubygems)
         @destination = destination
         @provider = provider
         @output = output
@@ -64,7 +66,7 @@ module RubyGemRelease
 
       def trusted_publishing
         return 'Skipped RubyGems Trusted Publishing: the destination does not use RubyGems authentication' unless @destination.authentication == 'rubygems'
-        return "Skipped RubyGems Trusted Publishing: the #{channel} prerelease is published only to GitHub" unless @registry
+        return "Skipped RubyGems Trusted Publishing: #{channel ? "the #{channel} prerelease" : 'this release'} is published only to GitHub" unless @registry
 
         summary = RubyGemsCredentials.new(owner: @provider.fetch('RUBYGEMS_OWNER_ID', ''), provider: @provider).check!
         details = summary.except('scopes').map { |name, value| "#{name} #{value}" }

@@ -17,7 +17,7 @@ Do not break these:
 - Do not stub environment exports or installed-gem loading in the portable consumer specs.
 - Profile the test harness before and after changing it; do not assume a speedup.
 - Keep the logo, its provenance, and its README placement as described in [DESIGN.md](DESIGN.md#self-release-and-artwork).
-- Public parameters take values that say what they mean, not true/false switches. This covers workflow and action inputs, keyword arguments, Rake task arguments, and environment variables given to callbacks. For example, a version such as `1.2.0.rc1` makes a prerelease, not `prerelease: true`. Version `next` selects a channel build. A channel lists where its builds go, as in `publish: %i[hosting destination]`. Attestations are a list of kinds, as in `attestations: build-provenance`, not `attest: true`. `dry-run` is the exception and stays a boolean. Released switches, such as `latest:` on `Hosting::GitHubRelease`, stay until a breaking release replaces them; don't add new ones.
+- Public parameters take values that say what they mean, not true/false switches. This covers workflow and action inputs, keyword arguments, Rake task arguments, and environment variables given to callbacks. For example, a version such as `1.2.0.rc1` makes a prerelease, not `prerelease: true`. Version `next` selects a channel build. A channel lists where its builds go, as in `publish: %i[github rubygems]`. Attestations are a list of kinds, as in `attestations: build-provenance`, not `attest: true`. `dry-run` is the exception and stays a boolean. Released switches, such as `latest:` on `Hosting::GitHubRelease`, stay until a breaking release replaces them; don't add new ones.
 
 ## Safety
 

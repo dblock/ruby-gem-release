@@ -61,6 +61,15 @@ RSpec.describe RubyGemRelease::Workflow::SemanticRubyGem do
     expect(received).to have_attributes(analysis: have_attributes(version: '1.3.0'), release: have_attributes(version: '1.3.0', gemspec_version: '9.9.9', next_version: nil))
   end
 
+  it 'releases only to GitHub with publish: [:github]', :aggregate_failures do
+    hosting = instance_double(RubyGemRelease::Hosting::GitHubRelease, publish!: nil)
+    install(publish: [:github], hosting: hosting)
+    invoke('validate', 'prepare', 'publish')
+    expect(hosting).to have_received(:publish!)
+    expect(components.fetch(:destination)).not_to have_received(:authenticate!)
+    expect(components.fetch(:destination)).not_to have_received(:publish!)
+  end
+
   it 'bumps the part next_version: names, as a Symbol or String' do
     install(next_version: 'minor')
     invoke('validate', 'prepare', 'publish', 'bump')

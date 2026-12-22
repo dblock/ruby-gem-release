@@ -192,11 +192,11 @@ module RubyGemRelease
 
     # Where the run publishes; a prerelease channel lists its own places.
     def publication
-      @workflow.respond_to?(:publication) ? @workflow.publication : %i[hosting destination]
+      @workflow.respond_to?(:publication) ? @workflow.publication : %i[github rubygems]
     end
 
     def registry_publication?
-      publication.include?(:destination)
+      publication.include?(:rubygems)
     end
 
     # A channel run prepares the version capture computed; the channel is checked first, so an undeclared one names the declared ones.
