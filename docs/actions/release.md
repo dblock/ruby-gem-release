@@ -221,7 +221,7 @@ GitHub also sets variables such as `GITHUB_REPOSITORY` and `RUNNER_TEMP`. See [E
 
 Before publishing, the workflow must upload `release.gem` (the built gem), `release.json` (its name, version, and digest), `release.bundle` (the release commit and tag), and `release-assets/` (any [release assets](../assets.md) and their inventory). They are kept 30 days as `release-gem-VERSION-RUN_ID-RUN_ATTEMPT`, for manual inspection; nothing restores them.
 
-`bundle exec rake release:workflow:verify_artifact` then downloads the upload again and checks that it belongs to this run and attempt and holds the same bytes. A missing or partial upload stops the release before anything is published. Extra `artifacts` paths are kept but not compared. It needs `actions: read`.
+`bundle exec rake release:workflow:verify_artifact` then downloads the upload again and checks that it belongs to this run and attempt and holds the same bytes. A missing or partial upload stops the release before anything is published. GitHub may not show a new upload at once, so an artifact that is not found is read up to 6 times, 5 seconds apart. Extra `artifacts` paths are kept but not compared. It needs `actions: read`.
 
 ### Default Branch Advanced During Publication
 

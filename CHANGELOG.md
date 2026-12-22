@@ -18,6 +18,7 @@
 - [#135](https://github.com/dblock/ruby-gem-release/pull/135): Build a channel after CI from a listed maintenance branch, using the branch that the `workflow_run` tested instead of the default branch - [@dblock](https://github.com/dblock).
 - [#136](https://github.com/dblock/ruby-gem-release/pull/136): Cancel superseded pull request checks in CI - [@dblock](https://github.com/dblock).
 - [#138](https://github.com/dblock/ruby-gem-release/pull/138): Retry GitHub Release creation while GitHub does not see the pushed tag, and let a rerun from the source commit pass the push access check once the release commit is pushed - [@dblock](https://github.com/dblock).
+- [#139](https://github.com/dblock/ruby-gem-release/pull/139): Retry reading the uploaded recovery artifact while GitHub does not show it yet, instead of failing the release - [@dblock](https://github.com/dblock).
 - Your contribution here.
 
 ## 0.11.0 (2026/12/19)

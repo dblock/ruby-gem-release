@@ -11,10 +11,13 @@ module RubyGemRelease
     # upload step returned, through GitHub's REST API. Before anything is published,
     # it checks that the artifact belongs to this run and attempt, matches its digest,
     # and holds the exact bytes of every retained file. The ID selects remote bytes to
-    # check; it is not trusted as proof of a complete upload.
+    # check; it is not trusted as proof of a complete upload. GitHub can answer 404 for
+    # a moment after an upload, so only "not found" is read again, a bounded number of times.
     class RecoveryArtifact
       FILES = %w[release.gem release.json release.bundle].freeze
       ASSETS = 'release-assets'
+      READ_ATTEMPTS = 6
+      READ_DELAY_SECONDS = 5
 
       def initialize(provider:, api: nil)
         @provider = provider
@@ -23,9 +26,9 @@ module RubyGemRelease
 
       def verify!(id:)
         id = checked_id(id)
-        metadata = with_permission_hint { @api.get("actions/artifacts/#{id}") }
+        metadata = with_permission_hint { read_metadata(id) }
         check_metadata!(metadata, id)
-        bytes = with_permission_hint { @api.download("actions/artifacts/#{id}/zip", accept: 'application/vnd.github+json').b }
+        bytes = with_permission_hint { download(id).b }
         check_digest!(bytes, metadata)
         check_files!(entries(bytes))
         puts "Verified recovery artifact #{metadata.fetch('name')} before publication."
@@ -39,6 +42,23 @@ module RubyGemRelease
         raise e unless e.message.include?('HTTP 403')
 
         raise "#{e.message}; reading the recovery artifact needs the actions: read permission"
+      end
+
+      def read_metadata(id, attempt: 1)
+        metadata = @api.get("actions/artifacts/#{id}")
+        return metadata unless attempt < READ_ATTEMPTS && metadata.nil?
+
+        Kernel.sleep(READ_DELAY_SECONDS)
+        read_metadata(id, attempt: attempt + 1)
+      end
+
+      def download(id, attempt: 1)
+        @api.download("actions/artifacts/#{id}/zip", accept: 'application/vnd.github+json')
+      rescue RuntimeError => e
+        raise unless attempt < READ_ATTEMPTS && e.message.include?('HTTP 404')
+
+        Kernel.sleep(READ_DELAY_SECONDS)
+        download(id, attempt: attempt + 1)
       end
 
       def checked_id(id)
