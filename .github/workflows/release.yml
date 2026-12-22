@@ -85,7 +85,7 @@ on:
         type: string
         default: ''
       dry-run:
-        description: Check release prerequisites, such as RubyGems Trusted Publishing, without editing files, pushing, or publishing.
+        description: Check, validate, test, and build the release, then stop before publication. Nothing is pushed or published.
         type: boolean
         default: false
 
@@ -96,75 +96,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  preflight:
-    if: ${{ inputs.dry-run }}
-    runs-on: ${{ inputs.runs-on }}
-    container: ${{ inputs.container }}
-    environment: release
-    env:
-      INPUT_VERSION: ${{ inputs.version }}
-      INPUT_GEMSPEC_PATH: ${{ inputs.gemspec }}
-      INPUT_ATTESTATIONS: ${{ inputs.attestations }}
-      BUNDLE_GEMFILE: ${{ inputs.gemfile }}
-      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-      GIT_USER_NAME: ${{ inputs.git-user-name }}
-      GIT_USER_EMAIL: ${{ inputs.git-user-email }}
-      RUBYGEMS_OWNER_ID: ${{ inputs.rubygems-owner }}
-      TZ: ${{ inputs.timezone }}
-    steps:
-      - name: Require GitHub-Hosted Runner
-        if: ${{ runner.environment != 'github-hosted' }}
-        shell: sh
-        run: |
-          echo '::error::The release job runs only on GitHub-hosted runners; set runs-on to a GitHub-hosted runner label.'
-          exit 1
-      - name: Keep Container Search Path
-        if: ${{ inputs.container != '' }}
-        shell: sh
-        # GitHub replaces PATH in a container once a step adds to it, starting from the image's
-        # PATH. An image without one would then lose its system directories.
-        run: echo "$PATH" >> "$GITHUB_PATH"
-      - name: Set Up System
-        id: set_up_system
-        if: ${{ inputs.system-setup != '' }}
-        shell: sh
-        env:
-          RELEASE_SYSTEM_SETUP: ${{ inputs.system-setup }}
-        # The command gets no ACTIONS_* runner credentials, such as the OIDC request token.
-        run: |
-          for name in $(env | sed -n 's/^\(ACTIONS_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$name"; done
-          exec sh -euc "$RELEASE_SYSTEM_SETUP"
-      - name: Check Channel Source
-        # A channel build from workflow_run runs only for a push to this repository, never for fork or pull request code.
-        if: ${{ inputs.version >= 'a' && github.event_name == 'workflow_run' && (github.event.workflow_run.event != 'push' || github.event.workflow_run.head_repository.full_name != github.repository) }}
-        shell: sh
-        run: |
-          echo '::error::A prerelease channel builds only a push to this repository; this workflow_run came from another event or repository.'
-          exit 1
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        id: checkout
-        with:
-          fetch-depth: 0
-          # A channel prerelease started by workflow_run builds the commit that CI tested.
-          ref: ${{ inputs.version >= 'a' && github.event.workflow_run.head_sha || '' }}
-      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
-        id: setup_ruby
-        with:
-          ruby-version: ${{ inputs.ruby-version }}
-          bundler-cache: true
-      - name: Capture Release Context
-        id: capture_release_context
-        env:
-          RELEASE_STEP_ID: capture_release_context
-        run: bundle exec rake release:workflow:capture
-      - name: Check Release Prerequisites
-        id: check_release_prerequisites
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_STEP_ID: check_release_prerequisites
-        run: bundle exec rake release:workflow:preflight
   release:
-    if: ${{ !inputs.dry-run }}
     runs-on: ${{ inputs.runs-on }}
     container: ${{ inputs.container }}
     environment: release
@@ -276,7 +208,7 @@ jobs:
         id: preserve_release_artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release-gem-${{ env.RELEASE_VERSION }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ${{ inputs.dry-run && 'dry-run-' || '' }}release-gem-${{ env.RELEASE_VERSION }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ inputs.artifacts }}
             ${{ runner.temp }}/release.gem
@@ -287,6 +219,7 @@ jobs:
           retention-days: 30
       - name: Verify Release Artifacts
         id: verify_release_artifacts
+        if: ${{ !inputs.dry-run }}
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_ARTIFACT_ID: ${{ steps.preserve_release_artifacts.outputs.artifact-id }}
@@ -294,18 +227,19 @@ jobs:
         run: bundle exec rake release:workflow:verify_artifact
       - name: List Attestation Subjects
         id: list_attestation_subjects
-        if: ${{ contains(inputs.attestations, 'build-provenance') }}
+        if: ${{ contains(inputs.attestations, 'build-provenance') && !inputs.dry-run }}
         env:
           RELEASE_STEP_ID: list_attestation_subjects
         run: bundle exec rake release:workflow:attestation_subjects
       - name: Attest Release Artifacts
         id: attest_release_artifacts
-        if: ${{ contains(inputs.attestations, 'build-provenance') }}
+        if: ${{ contains(inputs.attestations, 'build-provenance') && !inputs.dry-run }}
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-checksums: ${{ runner.temp }}/release-attestation-subjects.txt
       - name: Publish Release
         id: publish_release
+        if: ${{ !inputs.dry-run }}
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_ATTESTATIONS: ${{ steps.attest_release_artifacts.outcome == 'success' && 'build-provenance' || '' }}
@@ -316,6 +250,7 @@ jobs:
         run: bash -euo pipefail -c "$RELEASE_COMMAND"
       - name: Prepare Next Development Iteration
         id: prepare_next_development_iteration
+        if: ${{ !inputs.dry-run }}
         env:
           RELEASE_COMMAND: ${{ inputs.bump }}
           RELEASE_STEP_ID: prepare_next_development_iteration
@@ -323,7 +258,7 @@ jobs:
         run: bash -euo pipefail -c "$RELEASE_COMMAND"
       - name: Run Release Success Callback
         id: release_success_callback
-        if: ${{ success() }}
+        if: ${{ success() && !inputs.dry-run }}
         env:
           RELEASE_COMMAND: ${{ inputs.success }}
           RELEASE_STEP_ID: release_success_callback
@@ -331,13 +266,13 @@ jobs:
         run: bash -euo pipefail -c "$RELEASE_COMMAND"
       - name: Determine Release Failure Phase
         id: determine_release_failure_phase
-        if: ${{ failure() && steps.setup_ruby.outcome == 'success' }}
+        if: ${{ failure() && steps.setup_ruby.outcome == 'success' && !inputs.dry-run }}
         env:
           RELEASE_STEPS_JSON: ${{ toJSON(steps) }}
         run: bundle exec rake release:workflow:failure_phase
       - name: Run Release Failure Callback
         id: release_failure_callback
-        if: ${{ failure() && steps.setup_ruby.outcome == 'success' }}
+        if: ${{ failure() && steps.setup_ruby.outcome == 'success' && !inputs.dry-run }}
         env:
           RELEASE_COMMAND: ${{ inputs.failure }}
           RELEASE_STEP_ID: release_failure_callback

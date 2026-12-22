@@ -9,7 +9,7 @@ module RubyGemRelease
     # name or a glob, each ZIP extracted into `into:`. The workflow's own recovery
     # artifacts never match.
     class Artifact < Download
-      RESERVED = /\Arelease-gem-/
+      RESERVED = /\A(?:dry-run-)?release-gem-/
 
       attr_reader :name
 

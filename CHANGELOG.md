@@ -8,6 +8,7 @@
 - [#122](https://github.com/dblock/ruby-gem-release/pull/122): Add `release:trust:add` and `release:trust:list` to set up RubyGems trusted publishers - [@dblock](https://github.com/dblock).
 - [#123](https://github.com/dblock/ruby-gem-release/pull/123): Turn off the next development version with `next_version: nil` in `Workflow::RubyGem` - [@dblock](https://github.com/dblock).
 - [#124](https://github.com/dblock/ruby-gem-release/pull/124): Release only to GitHub with `publish: [:github]`. `publish:` takes `:github` and `:rubygems`, on stable releases and prerelease channels, and still accepts `:hosting` and `:destination` - [@dblock](https://github.com/dblock).
+- [#125](https://github.com/dblock/ruby-gem-release/pull/125): Build and test the release in a dry run, without pushing or publishing it, and add a `dry-run` input to the action. Custom `prepare-artifacts`, `validate`, `prepare`, and `test` commands now run in dry runs - [@dblock](https://github.com/dblock).
 - Your contribution here.
 
 ## 0.11.0 (2026/12/19)

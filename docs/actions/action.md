@@ -52,7 +52,7 @@ The action checks out your repository with full history, sets up Ruby with Bundl
 Inputs, defaults, callbacks, and environment variables match the [workflow reference](release.md#inputs), with these differences:
 
 - Set inputs under the step's `with:`, not the job's.
-- All inputs are strings, and there is no `dry-run` input.
+- All inputs are strings. `dry-run` takes `'true'` or `'false'`, and works as the workflow's [dry run](release.md#dry-run) does.
 - `attestations` takes the same kinds as the workflow input. An unknown kind fails before the release starts. Add `attestations: write` to your permissions when you set `build-provenance`.
 - `gemfile` defaults to empty, which keeps any `BUNDLE_GEMFILE` your job already sets. A value is exported for all later steps before Ruby setup.
 - Inputs are exported through `GITHUB_ENV`, so they stay set for later steps in your job. `release:workflow:configure` rejects line breaks before exporting anything.
@@ -72,7 +72,7 @@ For first publication, pass the numeric account ID from the pending trusted publ
 
 To require approval from a maintainer, protect the `release` environment with [Maintainer-Approved Publication](../../RELEASING.md#maintainer-approved-publication). Other writers can still dispatch, but publication waits for approval. Environments can't limit who dispatches, and one without protection rules restricts nothing.
 
-The action runs the [release prerequisites](release.md#release-prerequisites) check before any edit or publication. To check without releasing, run `bundle exec rake release:workflow:preflight` in a job in the same workflow file and `release` environment, with `id-token: write`. RubyGems matches the workflow file and environment, so a check from elsewhere proves nothing about the release job.
+The action runs the [release prerequisites](release.md#release-prerequisites) check before any edit or publication. To check without releasing, set `dry-run: 'true'` on the action, as a [dry run](release.md#dry-run) does. Run it from the same workflow file and `release` environment, since RubyGems matches both, so a check from elsewhere proves nothing about the release job.
 
 ## Container Images
 

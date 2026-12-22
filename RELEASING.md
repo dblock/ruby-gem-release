@@ -38,7 +38,7 @@ bundle exec rake build
 
 The manual **Release** workflow is [`.github/workflows/publish.yml`](.github/workflows/publish.yml); the [self-release walkthrough](examples/self_release/README.md) explains its configuration. Merges and schedules never publish.
 
-1. Check the trusted publisher with a [dry run](docs/actions/release.md#dry-run), which exchanges credentials without releasing: `gh workflow run publish.yml --ref master -f dry-run=true`.
+1. Check the trusted publisher with a [dry run](docs/actions/release.md#dry-run), which exchanges credentials and builds the gem without releasing: `gh workflow run publish.yml --ref master -f dry-run=true`.
 2. Only with explicit authorization, passing validation, and confirmed setup, dispatch the release. A required reviewer then approves the `release` environment.
 
 ```sh

@@ -33,7 +33,7 @@ Set these under `with:`. Only `ruby-version` is required.
 | `git-user-name`     | String  | `github-actions[bot]`                          | Author name for release and version bump commits.                                                                                                                                                                                                                 |
 | `git-user-email`    | String  | `github-actions[bot]@users.noreply.github.com` | Author email for release and version bump commits.                                                                                                                                                                                                                |
 | `attestations`      | String  | Empty                                          | Space- or comma-separated attestation kinds to make before publication. The only kind is `build-provenance`. See [Build Provenance](#build-provenance).                                                                                                           |
-| `dry-run`           | Boolean | `false`                                        | Only checks prerequisites. Edits, pushes, and publishes nothing. See [Dry Run](#dry-run).                                                                                                                                                                         |
+| `dry-run`           | Boolean | `false`                                        | Checks, tests, and builds the release. Pushes and publishes nothing. See [Dry Run](#dry-run).                                                                                                                                                                     |
 
 "Capture" is the first release step. It records the checkout, gemspec, version, and date for later steps. The author name and email must be nonempty single lines; they affect commit authorship only, not authentication.
 
@@ -53,14 +53,20 @@ The release branch is the default branch, or the [listed branch](../workflow/rub
 
 ### Dry Run
 
-Set `dry-run: true` to run only the [prerequisite checks](#release-prerequisites). A separate `preflight` job replaces the `release` job, in the same `release` environment, so required reviewers still approve it. It never edits, commits, tags, pushes, builds, or publishes. It also checks that the checkout is clean after Ruby setup, so a dry run catches setup output such as `vendor/bundle` that `.gitignore` is missing. To dispatch dry runs, add a boolean input:
+Set `dry-run: true` to run the release up to publication. The same `release` job, in the same `release` environment, captures the context, checks the [prerequisites](#release-prerequisites), and runs the validate, prepare, test, and checkpoint steps. It builds the gem and any release assets, and uploads them as a `dry-run-release-gem-*` workflow artifact.
+
+Then it stops. It does not push, publish, create a GitHub Release, attest, bump the version, or run the success and failure callbacks. Version edits, commits, and tags stay on the runner and are discarded with it.
+
+The `prepare-artifacts`, `validate`, `prepare`, and `test` commands run in a dry run. So do the [lifecycle hooks](../workflow/hooks.md) through the checkpoint and the assets package command. None of them may push or publish.
+
+A dry run needs what a release needs up to publication. It fails when there is nothing to release, and a reviewed release needs its signed tag. A dry run also catches setup output such as `vendor/bundle` that `.gitignore` is missing. To dispatch dry runs, add a boolean input:
 
 ```yaml
 on:
   workflow_dispatch:
     inputs:
       dry-run:
-        description: Check release prerequisites without releasing.
+        description: Build and check the release without publishing it.
         type: boolean
         default: false
 
@@ -130,7 +136,7 @@ Use a name from `/usr/share/zoneinfo`, not a fixed offset. Unknown names, empty 
 
 ### Runner and Container
 
-By default both jobs run on `ubuntu-latest`. To release on the same environment as your CI, pin the runner label with `runs-on`, such as `ubuntu-24.04` or a larger runner, and run the job in a container image with `container`. The label must name a GitHub-hosted runner: the job fails on a self-hosted runner before checkout. Pin the image by digest. An empty `container` runs the job on the runner itself.
+By default the release job runs on `ubuntu-latest`. To release on the same environment as your CI, pin the runner label with `runs-on`, such as `ubuntu-24.04` or a larger runner, and run the job in a container image with `container`. The label must name a GitHub-hosted runner: the job fails on a self-hosted runner before checkout. Pin the image by digest. An empty `container` runs the job on the runner itself.
 
 A minimal image may lack what the release needs. Checkout needs Git 2.18 or later; otherwise it downloads the files without Git history and the release fails. [`ruby/setup-ruby`](https://github.com/ruby/setup-ruby) installs prebuilt Rubies, so the image must be close to the runner's: the same Ubuntu release as `runs-on`, with `libssl`, `libyaml`, and `libgmp`. Release commands run with Bash, capture checks the timezone, and GitHub API calls go through `gh`, so the image also needs `bash`, `tzdata`, and `gh`. The image must use the GNU C library, because GitHub runs JavaScript actions such as checkout with its own Node runtime inside the container.
 
