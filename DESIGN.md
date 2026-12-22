@@ -27,7 +27,7 @@ Execution platform, registry, and release host are independent choices. Built-in
 
 ## Lifecycle and Publication
 
-Both interfaces run one fixed [step order](docs/actions/release.md#execution), exposed as Rake tasks. Components and hooks can be replaced or added, but they cannot reorder the publication guards. Publication uploads the gem, then pushes the commit and tag together, so a failed upload pushes nothing.
+Both interfaces run one fixed [step order](docs/actions/release.md#execution), exposed as Rake tasks. Components and hooks can be replaced or added, but they cannot reorder the publication guards. Publication uploads the gem, then pushes the commit and tag together, so a failed upload pushes nothing. A prerelease channel pushes its tag first, to hold the build number.
 
 The `preserve` step saves the built gem and a Git bundle as a workflow artifact before anything is published. The workflow downloads that upload again by the ID the upload step returned, through the REST API, and checks its run, attempt, digest, and bytes. This reads only what the same attempt uploaded, so it is not artifact discovery. [Build provenance](docs/actions/release.md#build-provenance) is attested after that check through `actions/attest` in YAML, since signing needs the job's OIDC token. Publication rebuilds the files and checks that they are the attested ones.
 
@@ -64,8 +64,7 @@ The optional [`ruby-gem-release/rspec`](docs/testing.md) helper tests a project'
 - Workflow commands such as `test` and `prepare` are shell commands, and so is `system-setup-command`.
 - The timezone is the workflow `timezone` input, not an `rgr.json` key.
 - There is no `verify` command. Publication checks that RubyGems shows the gem as its last step.
-- With `changelog: nil`, GitHub generates the release notes.
-- A channel's `keep:` also deletes its prerelease drafts, and keeps the highest build of each unreleased version, which numbers the next build.
+- A channel's `keep:` keeps the highest build of each unreleased version, which numbers the next build.
 - RubyGems has no API for a new gem's pending publisher, so there is no `reserve` or `bootstrap`. See [New Packages](https://github.com/dblock/releases-as-code/blob/master/DESIGN.md#new-packages).
 
 ## Self-Release and Artwork

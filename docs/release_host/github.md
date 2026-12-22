@@ -38,7 +38,7 @@ Failed commands raise without retries. See [Verify and Recover](../../RELEASING.
 
 `prune_prereleases!(channel:, keep:, current:)` deletes a channel's GitHub prereleases and their tags beyond the newest `keep`, by version then number. The workflow calls it for a channel with [`keep:`](../workflow/ruby_gem.md#keeping-channel-builds).
 
-- It deletes only prereleases, including drafts, whose tags match the channel exactly, and channel tags left without a release.
+- It deletes only published prereleases whose tags match the channel exactly, and channel tags left without a release. Drafts stay.
 - It never deletes the `current` tag or the highest build of a version without a stable release.
 - It deletes the release before the tag, as [immutable releases](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/immutable-releases) require.
 - Releases and tags already gone are skipped. Other failures raise.

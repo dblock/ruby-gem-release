@@ -108,16 +108,11 @@ module RubyGemRelease
         { 'TZ' => @provider.fetch('TZ', 'UTC'), 'GEMSPEC_PATH' => gemspec_path(package), 'GEMSPEC_VERSION' => release.version,
           'RELEASE_DATA_DIR' => @provider.directory.to_s,
           'RELEASE_DATE' => release.date.iso8601, 'SOURCE_COMMIT' => commit, 'RELEASE_STATE_FILE' => state.to_s,
-          'SOURCE_DATE_EPOCH' => source_date_epoch(git, commit), 'RELEASE_CHANNEL_VERSION' => channel_version(git, release.version, channel) }
+          'SOURCE_DATE_EPOCH' => git.timestamp(commit), 'RELEASE_CHANNEL_VERSION' => channel_version(git, release.version, channel) }
       end
 
       def gemspec_path(package)
         package.respond_to?(:gemspec) ? package.gemspec.to_s : ''
-      end
-
-      def source_date_epoch(git, commit)
-        value = @provider.fetch('SOURCE_DATE_EPOCH', '').strip
-        value.empty? ? git.timestamp(commit) : value
       end
 
       def prepared_version(package, analysis)

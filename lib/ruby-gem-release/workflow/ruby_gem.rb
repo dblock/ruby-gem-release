@@ -180,7 +180,16 @@ module RubyGemRelease
         tasks.failure(&@failure) if @failure
       end
 
+      # A channel build previews the next stable version, so that version is the one compared.
+      def check_newer_version!(version)
+        return unless @git.respond_to?(:check_newer_version!)
+
+        base = channel && Version::Channel.parse(version, channel)&.first
+        @git.check_newer_version!(base || version)
+      end
+
       def validate_release(ctx)
+        check_newer_version!(ctx.release.version)
         return @validate.call(ctx) if @validate
 
         return if @changelog.nil? || generated_notes? || @changelog.released?(ctx.release.version) || @changelog.pending?
@@ -193,12 +202,13 @@ module RubyGemRelease
         @changelog.respond_to?(:generate_notes)
       end
 
-      # A prerelease channel run never edits the changelog, so it always generates its notes.
+      # A prerelease channel run never edits the changelog, so it generates its notes, unless the changelog is off.
       def generated_notes?
-        notes_generator? || !channel.nil?
+        notes_generator? || (!channel.nil? && !@changelog.nil?)
       end
 
       def prepare_release(ctx)
+        check_newer_version!(ctx.release.version)
         ctx = record_generated_notes(ctx)
         @git.stage_changes! do
           run_stage(:prepare, ctx) do
@@ -225,12 +235,17 @@ module RubyGemRelease
       end
 
       def prepare_publication(ctx)
-        run_stage(:commit, ctx) { @git.commit!(ctx.release) }
+        commit_release(ctx)
         download_files(ctx)
         run_stage(:build, ctx) { @package.build!(ctx.release) }
         build_assets(ctx)
         check_containers(ctx)
         run_stage(:tag, ctx) { generated_notes? ? @git.tag!(ctx.release, notes: ctx.release_notes) : @git.tag!(ctx.release) }
+      end
+
+      def commit_release(ctx)
+        check_newer_version!(ctx.release.version)
+        run_stage(:commit, ctx) { @git.commit!(ctx.release) }
       end
 
       # Generates notes once, before any edits; later steps reuse the recorded text, and a rerun after the
@@ -277,12 +292,18 @@ module RubyGemRelease
         hosted = hosted_release(ctx.release) if @host
         prepare_publication(ctx)
         check_attestation!(ctx)
-        publish_registry(ctx)
-        run_stage(:push, ctx) { @git.push!(ctx.release) }
+        push_and_publish(ctx)
         publish_hosted(hosted, ctx) if host_publication?
         move_floating_tags(ctx)
         verify_registry(ctx) if registry_publication?
         prune_channel(ctx)
+      end
+
+      # A channel tag reserves the build number, so it is pushed before any destination gets the build.
+      def push_and_publish(ctx)
+        push_release(ctx) if channel
+        publish_registry(ctx)
+        push_release(ctx) unless channel
       end
 
       def publish_hosted(hosted, ctx)
@@ -318,15 +339,19 @@ module RubyGemRelease
         raise "#{tag} is published, but removing old #{channel} prereleases failed; rerun to finish. #{e.message}"
       end
 
-      # A channel tag that is taken, or a stable version released meanwhile, stops the run before the registry gets the gem.
+      def push_release(ctx)
+        run_stage(:push, ctx) { @git.push!(ctx.release) }
+      end
+
       def publish_registry(ctx)
-        @git.check_prerelease_tag!(ctx.release) if channel
         run_stage(:publish, ctx) { @publisher.publish!(ctx.release, package: @package) } if registry_publication?
       end
 
       # Reads changelog notes before any publication, so a missing section fails before the gem is pushed.
       def hosted_release(release)
-        return release if release.notes || !@changelog.respond_to?(:notes)
+        return release if release.notes
+        return release.with_notes("Release #{release.version}.") if @changelog.nil?
+        return release unless @changelog.respond_to?(:notes)
 
         release.with_notes(@changelog.notes(release.version))
       end

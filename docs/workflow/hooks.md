@@ -29,7 +29,7 @@ This is the Actions order. Every stage takes before and after hooks. A Rake task
 
 1. Setup: `capture`, `validate`, `prepare`, `resolve_version`. The `test` command then runs, and has no hooks.
 2. Preservation: `preserve`, which wraps `commit`, `download_files`, `build`, `build_assets`, `check_containers`, and `tag`.
-3. Publication: `authenticate`, `commit`, `download_files`, `build`, `build_assets`, `tag`, `publish`, `push`, `host`, `publish_containers`, `floating_tags`.
+3. Publication: `authenticate`, `commit`, `download_files`, `build`, `build_assets`, `tag`, `publish`, `push`, `host`, `publish_containers`, `floating_tags`. A [channel](ruby_gem.md#prerelease-channels) run has `push` before `publish`.
 4. Next development version: `next`, `commit_next`, `push_next`, `success`.
 5. On failure: `failure`.
 

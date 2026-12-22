@@ -79,4 +79,24 @@ RSpec.describe 'Prerelease channel integration' do
       expect(remote(project, 'rev-parse', 'master')).to eq(source)
     end
   end
+
+  it 'pushes the tag before publishing the gem, and a rerun finishes that build', :aggregate_failures do
+    with_release_project do |project|
+      write_project(project)
+      project.environment.update('CONSUMER_PUBLISH' => 'github rubygems', 'CONSUMER_REGISTRY_DOWN' => '1')
+      artifacts = project.environment.fetch('RELEASE_DATA_DIR')
+
+      expect { build(project, 'Add a feature (#7)') }.to raise_error(/The registry is unavailable/)
+      expect(remote(project, 'tag')).to eq("v0.1.0\nv0.2.0-next.1")
+      expect(File).not_to exist(File.join(artifacts, 'registry'))
+      tagged = remote(project, 'rev-parse', 'v0.2.0-next.1^{commit}')
+
+      project.environment.delete('CONSUMER_REGISTRY_DOWN')
+      build(project, nil)
+      expect(remote(project, 'tag')).to eq("v0.1.0\nv0.2.0-next.1")
+      expect(remote(project, 'rev-parse', 'v0.2.0-next.1^{commit}')).to eq(tagged)
+      expect(File).to exist(File.join(artifacts, 'registry', '0.2.0.pre.next.1.gem'))
+      expect(File).to exist(File.join(artifacts, 'hosting', '0.2.0.pre.next.1.gem'))
+    end
+  end
 end

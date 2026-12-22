@@ -102,6 +102,16 @@ A custom `changelog:` object must rename its method. A changelog that still has 
 
 Outside Actions, `failure.phase` holds a task name, so it can be `release:workflow:preserve`. The other step IDs are the same.
 
+#### Prerelease Channels
+
+A channel release now pushes its tag before it publishes the gem, so `push` hooks run before `publish`. A failed publication leaves the tag, which holds the build number, and a rerun finishes that build. `keep:` no longer deletes draft prereleases or their tags.
+
+#### Versions, Notes, and Source Dates
+
+- A new version must be higher than every release tagged on the current branch's history. A release that is not higher now fails before any change. Reruns of a release still work.
+- With `changelog: nil`, or an `rgr.json` project that turns the changelog off or has none, the notes are `Release X.Y.Z.`. To keep GitHub's generated notes, pass `changelog: RubyGemRelease::Changelog::GitHubReleaseNotes.new`, or set `"changelog-format": "github-release-notes"`. Rerunning an older release replaces its generated notes with the new line.
+- Capture always sets `SOURCE_DATE_EPOCH` to the source commit time and replaces a value that you set.
+
 #### Asset Command Variables
 
 | Old                       | New                   |

@@ -180,6 +180,13 @@ RSpec.describe RubyGemRelease::ReleaseHost::GitHub do
       expect(publisher.prune_prereleases!(channel: 'next', keep: 6, current: 'v0.3.0-next.3', api: api)).to eq([])
     end
 
+    it 'leaves draft prereleases and their tags', :aggregate_failures do
+      drafted = releases.map { |item| item['id'] == 4 ? item.merge('draft' => true) : item }
+      allow(api).to receive(:list).and_return(drafted)
+      expect(publisher.prune_prereleases!(channel: 'next', keep: 2, current: 'v0.3.0-next.3', api: api)).to eq(%w[v0.3.0-next.1 v0.2.0-next.9])
+      expect(deleted).not_to include('releases/4', 'git/refs/tags/v0.2.0-next.2')
+    end
+
     it 'removes the highest build of a version once that version is released, but never the release itself', :aggregate_failures do
       allow(api).to receive(:list).and_return(releases + [{ 'id' => 12, 'tag_name' => 'v0.2.0', 'prerelease' => false }])
       expect(publisher.prune_prereleases!(channel: 'next', keep: 2, current: 'v0.3.0-next.3', api: api)).to eq(%w[v0.3.0-next.1 v0.2.0-next.10 v0.2.0-next.9 v0.2.0-next.2])

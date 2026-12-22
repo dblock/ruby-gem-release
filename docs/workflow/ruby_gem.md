@@ -6,6 +6,8 @@ The standard workflow releases the version in your repository. Start with [Usage
 
 `version:` is a [version object](../usage.md#version-objects) with `read`, `set!(value)`, and `increment!(from:)`.
 
+A new version must be higher than every release tagged on the current branch's history, so a [listed branch](#branches) can still release an older line. A rerun of the same release is allowed. A [channel](#prerelease-channels) build compares the stable version it previews.
+
 ## Next Version
 
 `next_version:` picks the part to increment after a release: `:patch` (default), `:minor`, or `:major`, as a Symbol or String. For example, `:minor` starts `1.3.0` after `1.2.1`. A custom version object needs `increment!(from:, part:)` for `:minor` and `:major`.
@@ -112,10 +114,11 @@ It runs the same steps as a release, except:
 
 - Only the version file and `version_references` change, not the changelog or `release_references`. No pending notes are needed.
 - The change is committed outside any branch, and only the tag is pushed. Nothing is committed back.
+- The tag is pushed before the gem is published, because it reserves the number. If publication then fails, the tag stays and a rerun finishes the build.
 - The branch may move on during the run, as long as it still holds the built commit. It follows `branches:`, so it can build a maintenance branch.
 - A rerun reuses the tag of the commit and [reconciles that prerelease](../../RELEASING.md#verify-and-recover). A run for an older commit that the newest build already includes fails.
-- If another run pushed the tag first, the run fails: start a new one. If the stable version was released meanwhile, the tag is not pushed.
-- Notes come from a changelog that generates them, such as [`GitHubReleaseNotes`](../changelogs.md). Otherwise they list up to 250 commit subjects since the last stable tag.
+- If another run pushed the tag first, the run fails: start a new one. If the stable version was released meanwhile, nothing is published.
+- Notes come from a changelog that generates them, such as [`GitHubReleaseNotes`](../changelogs.md). Otherwise they list up to 250 commit subjects since the last stable tag. With `changelog: nil`, they are the single line `Release X.Y.Z.`.
 - The GitHub Release is a prerelease, never latest, with the same gem, [assets](../assets.md), [downloads](../download.md), and [attestation](../actions/release.md#build-provenance) as a release.
 
 ### Publishing Channel Gems
@@ -140,7 +143,7 @@ gem install ./example-*.gem
 
 ### Keeping Channel Builds
 
-All builds are kept by default. `keep: 10` keeps the newest 10 GitHub Releases of the channel, ranked by version, then number:
+All builds are kept by default. A failed publication leaves a channel tag without a GitHub Release, and `keep:` counts it as a build. `keep: 10` keeps the newest 10 GitHub Releases of the channel, ranked by version, then number:
 
 ```ruby
 RubyGemRelease::Workflow::RubyGem.new(
@@ -150,7 +153,7 @@ RubyGemRelease::Workflow::RubyGem.new(
 ).install_tasks
 ```
 
-- Older releases are deleted with their tags after each build, including drafts marked as prereleases.
+- Older releases are deleted with their tags after each build. Drafts stay.
 - The current build is always kept. So is the highest build of each unreleased version, which numbers the next one. So more than 10 may remain.
 - Real releases, manual prereleases, other channels, and RubyGems versions are never touched.
 - A tag left without a release is deleted on the next run.
@@ -226,7 +229,7 @@ Validation passes when there are pending notes (`pending?`) or a section for thi
 
 An object with `generate_notes(release, source_commit:)`, such as [`GitHubReleaseNotes`](../changelogs.md), supplies the notes instead of editing a file. It is called once, and reruns reuse the saved notes.
 
-The GitHub Release uses the release's own notes, or else `changelog.notes(version)`. A missing or empty section fails before anything is published. With `changelog: nil`, or a changelog without `notes`, GitHub generates the notes.
+The GitHub Release uses the release's own notes, or else `changelog.notes(version)`. A missing or empty section fails before anything is published. With `changelog: nil`, the notes are the single line `Release X.Y.Z.`, on channel builds too. With a changelog without `notes`, GitHub generates them. For GitHub's notes without a changelog file, pass [`GitHubReleaseNotes`](../changelogs.md#github-release-notes).
 
 ## Package
 

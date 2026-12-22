@@ -36,6 +36,7 @@ module RubyGemRelease
       # Removes the channel's GitHub prereleases and their tags beyond the newest keep. It never removes the current
       # build, or the highest build of an unreleased version, which numbers that version's next build. Only releases
       # marked as prereleases whose tags match the channel, and channel tags left without a release, are touched.
+      # Drafts stay.
       # Returns the tags it removed.
       def prune_prereleases!(channel:, keep:, current:, api: GitHubAPI.new(repository: @repository))
         releases = api.list('releases')
@@ -51,7 +52,7 @@ module RubyGemRelease
         builds.group_by { |build| build[:base] }.reject { |base, _| tags.include?("v#{base}") }.values.map(&:first)
       end
 
-      # The channel's GitHub prereleases, including drafts, and its tags without a release, such as one left when
+      # The channel's published GitHub prereleases, and its tags without a release, such as one left when
       # deleting a tag failed after its release went. Newest first by version, then by number.
       def channel_builds(releases, channel, refs)
         pattern = Version::Channel.tag_pattern(channel)
@@ -66,7 +67,7 @@ module RubyGemRelease
       end
 
       def channel_build(item, pattern)
-        match = item['prerelease'] && pattern.match(item['tag_name'].to_s)
+        match = item['prerelease'] && !item['draft'] && pattern.match(item['tag_name'].to_s)
         { id: item.fetch('id'), tag: item['tag_name'], base: match[1], number: Integer(match[2], 10) } if match
       end
 

@@ -61,6 +61,14 @@ RSpec.describe RubyGemRelease::Workflow::SemanticRubyGem do
     expect(received).to have_attributes(analysis: have_attributes(version: '1.3.0'), release: have_attributes(version: '1.3.0', gemspec_version: '9.9.9', next_version: nil))
   end
 
+  it 'refuses an analyzed version that is not higher than the releases before any edit', :aggregate_failures do
+    allow(components.fetch(:git)).to receive(:check_newer_version!).with('1.3.0').and_raise(ArgumentError, 'version 1.3.0 is not higher than 2.0.0.rc1')
+    install
+    expect { invoke('validate') }.to raise_error(ArgumentError, /not higher/)
+    expect(components.fetch(:version)).not_to have_received(:set!)
+    expect(components.fetch(:git)).not_to have_received(:commit!)
+  end
+
   it 'releases only to GitHub with destinations: [:github]', :aggregate_failures do
     hosting = instance_double(RubyGemRelease::ReleaseHost::GitHub, publish!: nil)
     install(destinations: [:github], host: hosting)

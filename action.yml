@@ -112,7 +112,7 @@ runs:
         RELEASE_COMMAND: ${{ inputs.prepare-artifacts-command }}
         RELEASE_STEP_ID: prepare_input_artifacts
         RELEASE_STEPS_JSON: ${{ toJSON(steps) }}
-      run: bash -euo pipefail -c "$RELEASE_COMMAND"
+      run: SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" bash -euo pipefail -c "$RELEASE_COMMAND"
     - name: Configure Release Inputs
       id: configure_release_inputs
       shell: bash

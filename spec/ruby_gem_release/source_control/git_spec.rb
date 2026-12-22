@@ -64,6 +64,34 @@ RSpec.describe RubyGemRelease::SourceControl::Git do
     git.tag!(ctx)
   end
 
+  it 'requires a version higher than every release in the history of the checkout', :aggregate_failures do
+    command('tag', 'v1.2.0')
+    command('commit', '--quiet', '--allow-empty', '-m', 'Fix')
+    command('tag', 'v1.3.0.rc1')
+    command('tag', 'v1')
+    command('switch', '--quiet', '-c', 'newer')
+    command('commit', '--quiet', '--allow-empty', '-m', 'Next major')
+    command('tag', 'v2.0.0')
+    command('switch', '--quiet', 'master')
+
+    expect { git.check_newer_version!('1.3.0') }.not_to raise_error
+    expect { git.check_newer_version!('1.3.0.rc2') }.not_to raise_error
+    expect { git.check_newer_version!('1.3.0.rc1') }.not_to raise_error
+    expect { git.check_newer_version!('1.2.0') }.to raise_error(ArgumentError, /not higher than 1\.3\.0\.rc1/)
+    expect { git.check_newer_version!('1.2.1') }.to raise_error(ArgumentError, /not higher than 1\.3\.0\.rc1/)
+    expect { git.check_newer_version!('1.3.0.beta1') }.to raise_error(ArgumentError, /not higher than 1\.3\.0\.rc1/)
+  end
+
+  it 'allows a rerun from the source commit of a tagged release commit' do
+    source = git.head
+    command('commit', '--quiet', '--allow-empty', '-m', 'Release')
+    command('tag', 'v1.2.0')
+    command('tag', 'v1.3.0')
+    command('reset', '--quiet', '--hard', source)
+
+    expect { git.check_newer_version!('1.2.0') }.not_to raise_error
+  end
+
   it 'reads a selected source commit committer timestamp independently of its author date and later commits' do
     ENV.update('GIT_AUTHOR_DATE' => '2000-01-01T00:00:00Z', 'GIT_COMMITTER_DATE' => '2002-03-04T05:06:07Z')
     command('commit', '--quiet', '--allow-empty', '-m', 'Source')

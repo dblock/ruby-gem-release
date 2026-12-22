@@ -78,11 +78,10 @@ RSpec.describe RubyGemRelease::Workflow::Environment do
     expect(git).to have_received(:timestamp).with('initial-commit')
   end
 
-  it 'preserves an explicitly supplied source timestamp without consulting Git timestamps' do
-    ENV['SOURCE_DATE_EPOCH'] = ' 1700000000 '
+  it 'replaces a supplied timestamp with the source commit timestamp' do
+    ENV['SOURCE_DATE_EPOCH'] = '1700000000'
     described_class.new.capture!
-    expect(File.read(environment_file)).to include("SOURCE_DATE_EPOCH=1700000000\n")
-    expect(git).not_to have_received(:timestamp)
+    expect(File.read(environment_file)).to include("SOURCE_DATE_EPOCH=1794054896\n")
   end
 
   it 'defaults the calendar date to UTC rather than the server timezone' do
