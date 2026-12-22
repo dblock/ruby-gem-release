@@ -57,6 +57,9 @@ inputs:
   failure:
     description: Command to run after a release job failure.
     default: bundle exec rake release:failure
+  dry-run:
+    description: Set to true to check, validate, test, and build the release without pushing or publishing anything.
+    default: 'false'
   attestations:
     description: Attestation kinds for the gems, release assets, and inventory before publication, space- or comma-separated; build-provenance needs the attestations and id-token write permissions.
     default: ''
@@ -64,6 +67,15 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Check Dry Run Input
+      shell: sh
+      env:
+        INPUT_DRY_RUN: ${{ inputs.dry-run }}
+      run: |
+        if [ "$INPUT_DRY_RUN" != true ] && [ "$INPUT_DRY_RUN" != false ]; then
+          echo '::error::dry-run must be true or false.'
+          exit 1
+        fi
     - name: Check Channel Source
       # A channel build from workflow_run runs only for a push to this repository, never for fork or pull request code.
       if: ${{ inputs.version >= 'a' && github.event_name == 'workflow_run' && (github.event.workflow_run.event != 'push' || github.event.workflow_run.head_repository.full_name != github.repository) }}
@@ -170,7 +182,7 @@ runs:
       id: preserve_release_artifacts
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
-        name: release-gem-${{ env.RELEASE_VERSION }}-${{ github.run_id }}-${{ github.run_attempt }}
+        name: ${{ inputs.dry-run == 'true' && 'dry-run-' || '' }}release-gem-${{ env.RELEASE_VERSION }}-${{ github.run_id }}-${{ github.run_attempt }}
         path: |
           ${{ inputs.artifacts }}
           ${{ runner.temp }}/release.gem
@@ -181,6 +193,7 @@ runs:
         retention-days: 30
     - name: Verify Release Artifacts
       id: verify_release_artifacts
+      if: ${{ inputs.dry-run != 'true' }}
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
@@ -189,19 +202,20 @@ runs:
       run: bundle exec rake release:workflow:verify_artifact
     - name: List Attestation Subjects
       id: list_attestation_subjects
-      if: ${{ contains(inputs.attestations, 'build-provenance') }}
+      if: ${{ contains(inputs.attestations, 'build-provenance') && inputs.dry-run != 'true' }}
       shell: bash
       env:
         RELEASE_STEP_ID: list_attestation_subjects
       run: bundle exec rake release:workflow:attestation_subjects
     - name: Attest Release Artifacts
       id: attest_release_artifacts
-      if: ${{ contains(inputs.attestations, 'build-provenance') }}
+      if: ${{ contains(inputs.attestations, 'build-provenance') && inputs.dry-run != 'true' }}
       uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
       with:
         subject-checksums: ${{ runner.temp }}/release-attestation-subjects.txt
     - name: Publish Release
       id: publish_release
+      if: ${{ inputs.dry-run != 'true' }}
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
@@ -213,6 +227,7 @@ runs:
       run: bash -euo pipefail -c "$RELEASE_COMMAND"
     - name: Prepare Next Development Iteration
       id: prepare_next_development_iteration
+      if: ${{ inputs.dry-run != 'true' }}
       shell: bash
       env:
         RELEASE_COMMAND: ${{ inputs.bump }}
@@ -221,7 +236,7 @@ runs:
       run: bash -euo pipefail -c "$RELEASE_COMMAND"
     - name: Run Release Success Callback
       id: release_success_callback
-      if: ${{ success() }}
+      if: ${{ success() && inputs.dry-run != 'true' }}
       shell: bash
       env:
         RELEASE_COMMAND: ${{ inputs.success }}
@@ -230,14 +245,14 @@ runs:
       run: bash -euo pipefail -c "$RELEASE_COMMAND"
     - name: Determine Release Failure Phase
       id: determine_release_failure_phase
-      if: ${{ failure() && steps.setup_ruby.outcome == 'success' }}
+      if: ${{ failure() && steps.setup_ruby.outcome == 'success' && inputs.dry-run != 'true' }}
       shell: bash
       env:
         RELEASE_STEPS_JSON: ${{ toJSON(steps) }}
       run: bundle exec rake release:workflow:failure_phase
     - name: Run Release Failure Callback
       id: release_failure_callback
-      if: ${{ failure() && steps.setup_ruby.outcome == 'success' }}
+      if: ${{ failure() && steps.setup_ruby.outcome == 'success' && inputs.dry-run != 'true' }}
       shell: bash
       env:
         RELEASE_COMMAND: ${{ inputs.failure }}

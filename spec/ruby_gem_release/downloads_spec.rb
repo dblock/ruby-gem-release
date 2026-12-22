@@ -60,6 +60,7 @@ RSpec.describe RubyGemRelease::Downloads do
       'gems-x86_64-linux' => zip.write('example-1.2.3-x86_64-linux.gem' => 'linux', 'nested/' => '', 'nested/notes.txt' => 'notes'),
       'gems-java' => zip.write_deflated('example-1.2.3-java.gem' => 'java'),
       'release-gem-1.2.3-7-1' => zip.write('release.gem' => 'recovery'),
+      'dry-run-release-gem-1.2.3-7-1' => zip.write('release.gem' => 'dry run'),
       'other' => zip.write('x' => 'x')
     }
     source[:releases] = { 'v1.2.0' => { 'example-1.2.0.tar.gz' => 'old', 'example-1.2.0.zip' => 'zip' } }

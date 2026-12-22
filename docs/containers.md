@@ -78,7 +78,7 @@ Credentials go only to the registry's own origin and the HTTPS token service it 
 
 ## Order and Checks
 
-1. The [dry run](actions/release.md#dry-run) and every release's [prerequisite checks](actions/release.md#release-prerequisites) log in and list each repository's tags. Nothing is built yet, so they can only report that the version is already there.
+1. Every release's and [dry run](actions/release.md#dry-run)'s [prerequisite checks](actions/release.md#release-prerequisites) log in and list each repository's tags. Nothing is built yet, so they can only report that the version is already there.
 2. The checkpoint runs `check_containers` after the assets are built and before the tag. It reads every image, and for a stable version fails if the version tag holds other images. Publication checks again before it uploads.
 3. `publish_containers` runs after `publish_hosted_release`. It uploads the blobs the registry lacks, then the image manifests and the index, decides the tags again, writes them, and reads each one back.
 

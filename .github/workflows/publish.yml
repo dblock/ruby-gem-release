@@ -8,7 +8,7 @@ on:
         type: string
         required: false
       dry-run:
-        description: Check release prerequisites without editing files, pushing, or publishing.
+        description: Build and check the release without pushing or publishing it.
         type: boolean
         default: false
 
