@@ -13,8 +13,8 @@ RSpec.describe 'Documented release configurations' do
     {
       git: instance_double(RubyGemRelease::SourceControl::Git, commit!: nil, tag!: nil, push!: nil, commit_next!: nil),
       package: instance_double(RubyGemRelease::Package::RubyGem, build!: nil, built?: false),
-      destination: instance_double(RubyGemRelease::Destination::RubyGems, authentication: nil, authenticate!: nil, publish!: nil, verify_visible!: nil),
-      hosting: instance_double(RubyGemRelease::Hosting::GitHubRelease, publish!: nil)
+      publisher: instance_double(RubyGemRelease::Publisher::RubyGems, authentication: nil, authenticate!: nil, publish!: nil, verify_visible!: nil),
+      host: instance_double(RubyGemRelease::ReleaseHost::GitHub, publish!: nil)
     }
   end
 
@@ -36,8 +36,8 @@ RSpec.describe 'Documented release configurations' do
     allow(objects.fetch(:git)).to receive(:stage_changes!) { |&block| block&.call }
     allow(RubyGemRelease::Package::RubyGem).to receive(:new).and_return(objects.fetch(:package))
     allow(objects.fetch(:package)).to receive(:version) { version.read }
-    allow(RubyGemRelease::Destination::RubyGems).to receive(:new).and_return(objects.fetch(:destination))
-    allow(RubyGemRelease::Hosting::GitHubRelease).to receive(:new).and_return(objects.fetch(:hosting))
+    allow(RubyGemRelease::Publisher::RubyGems).to receive(:new).and_return(objects.fetch(:publisher))
+    allow(RubyGemRelease::ReleaseHost::GitHub).to receive(:new).and_return(objects.fetch(:host))
     allow(Open3).to receive(:capture3).and_raise('Unexpected subprocess in release configuration spec')
     allow(Net::HTTP).to receive(:start).and_raise('Unexpected network request in release configuration spec')
     FileUtils.mkdir_p('lib/example')
@@ -55,8 +55,8 @@ RSpec.describe 'Documented release configurations' do
         next_version = selection.empty? ? '0.1.1' : '2.0.1'
         %w[validate prepare workflow:resolve publish bump].each { |task| Rake::Task["release:#{task}"].invoke }
         expect(objects.fetch(:package)).to have_received(:build!).with(have_attributes(version: expected, gemspec_version: '0.1.0', date: Date.new(2026, 11, 9)))
-        expect(objects.fetch(:destination)).to have_received(:publish!).with(have_attributes(version: expected), package: objects.fetch(:package))
-        expect(objects.fetch(:destination)).to have_received(:verify_visible!).with(have_attributes(version: expected), package: objects.fetch(:package))
+        expect(objects.fetch(:publisher)).to have_received(:publish!).with(have_attributes(version: expected), package: objects.fetch(:package))
+        expect(objects.fetch(:publisher)).to have_received(:verify_visible!).with(have_attributes(version: expected), package: objects.fetch(:package))
         expect(objects.fetch(:git)).to have_received(:commit_next!).with(have_attributes(version: expected, next_version: next_version))
         expect(version.read).to eq(next_version)
         heading = format == :intridea ? "### #{next_version} (Next)" : '## [Unreleased]'

@@ -10,7 +10,7 @@ stable = RubyGemRelease::Markdown::Section.new(
 )
 
 workflow.before(:validate) { |_ctx| stable.validate! }
-workflow.after(:prepare_release) do |ctx|
+workflow.after(:prepare) do |ctx|
   stable.replace!("You're reading the documentation for version #{ctx.release.version}.")
 end
 ```

@@ -181,15 +181,15 @@ RSpec.describe RubyGemRelease::Workflow::Environment do
   end
 
   it 'uses the supplied destination authentication policy without contacting RubyGems' do
-    destination = instance_double(RubyGemRelease::Destination, authentication: nil)
-    described_class.new.resolve!(destination: destination)
+    destination = instance_double(RubyGemRelease::Publisher, authentication: nil)
+    described_class.new.resolve!(publisher: destination)
     expect(Net::HTTP).not_to have_received(:start)
     expect(File.read(environment_file)).to include("RELEASE_VERSION=1.2.3\n", "RELEASE_AUTH_MODE=\n")
   end
 
   it 'rejects unsupported automatic authentication before version checks or staging' do
-    destination = instance_double(RubyGemRelease::Destination, authentication: 'unsupported')
-    expect { described_class.new.resolve!(destination: destination) }.to raise_error(ArgumentError, /unsupported destination authentication/)
+    destination = instance_double(RubyGemRelease::Publisher, authentication: 'unsupported')
+    expect { described_class.new.resolve!(publisher: destination) }.to raise_error(ArgumentError, /unsupported publisher authentication/)
     expect(git).not_to have_received(:stage_changes!)
     expect(File.read(environment_file)).to eq('')
   end
@@ -217,11 +217,11 @@ RSpec.describe RubyGemRelease::Workflow::Environment do
     it 'captures and resolves without using Actions files or RubyGems' do
       File.write('other.gemspec', "raise 'unselected gemspec must not load'\n")
       values['INPUT_GEMSPEC_PATH'] = 'fixture.gemspec'
-      destination = instance_double(RubyGemRelease::Destination, authentication: nil)
+      destination = instance_double(RubyGemRelease::Publisher, authentication: nil)
       instance = described_class.new(provider: provider)
       instance.capture!
       File.write('version.rb', "VERSION = '2.0.0'\n")
-      instance.resolve!(destination: destination)
+      instance.resolve!(publisher: destination)
       expect(values).to include('GEMSPEC_VERSION' => '1.2.3', 'RELEASE_VERSION' => '2.0.0', 'RELEASE_DATA_DIR' => directory)
       expect(File).to exist(values.fetch('RELEASE_STATE_FILE'))
       expect(git).to have_received(:configure!).with(name: 'ruby-gem-release', email: 'ruby-gem-release@localhost')

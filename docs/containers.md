@@ -1,10 +1,10 @@
 # Container Images
 
-`containers:` pushes `docker save` archives that are [release assets](assets.md) to container registries, after the GitHub Release is published. The release job needs no Docker. It needs hosting and `assets:`, and works with the [standard](workflow/ruby_gem.md), [semantic](workflow/semantic_ruby_gem.md), and [reviewed](workflow/reviewed_ruby_gem.md) workflows. See [Container Images](https://github.com/dblock/releases-as-code/blob/master/DESIGN.md#container-images).
+`containers:` pushes `docker save` archives that are [release assets](assets.md) to container registries, after the GitHub Release is published. The release job needs no Docker. It needs a `host:` and `assets:`, and works with the [standard](workflow/ruby_gem.md), [semantic](workflow/semantic_ruby_gem.md), and [reviewed](workflow/reviewed_ruby_gem.md) workflows. See [Container Images](https://github.com/dblock/releases-as-code/blob/master/DESIGN.md#container-images).
 
 ```ruby
 require 'ruby-gem-release/assets'
-require 'ruby-gem-release/container'
+require 'ruby-gem-release/container_target'
 
 RubyGemRelease::Workflow::RubyGem.new(
   version: version,
@@ -15,21 +15,22 @@ RubyGemRelease::Workflow::RubyGem.new(
     artifact_check_command: ['ruby', 'tasks/check_images.rb', '{artifact-directory}']
   ),
   containers: [
-    RubyGemRelease::Container.new(registry: 'ghcr.io', repository: 'octocat/example', images: ['example-*.tar'])
+    RubyGemRelease::ContainerTarget.new(registry: 'ghcr.io', repository: 'octocat/example', images: ['example-*.tar'])
   ]
 ).install_tasks
 ```
 
 ## Settings
 
-| Keyword       | Meaning                                                                                                                                                        |
-| ---           | ---                                                                                                                                                            |
-| `registry:`   | Required registry host, with an optional port, such as `ghcr.io`.                                                                                              |
-| `repository:` | Required lowercase repository path, such as `octocat/example`.                                                                                                 |
-| `images:`     | Required globs over the names of the release assets to publish.                                                                                                |
-| `auth:`       | `:github_token` (default, only for `ghcr.io`), or `{ username_variable: 'NAME', token_variable: 'NAME' }` with the names of the environment variables to read. |
+| Keyword                                 | Meaning                                                                                           |
+| ---                                     | ---                                                                                               |
+| `registry:`                             | Required registry host, with an optional port, such as `ghcr.io`.                                 |
+| `repository:`                           | Required lowercase repository path, such as `octocat/example`.                                    |
+| `images:`                               | Required globs over the names of the release assets to publish.                                   |
+| `auth:`                                 | `:github_token` (default, only for `ghcr.io`) or `:variables`.                                    |
+| `username_variable:`, `token_variable:` | With `auth: :variables`, the names of the environment variables that hold the username and token. |
 
-List one `Container` for each repository; the same registry and repository cannot appear twice.
+List one `ContainerTarget` for each repository; the same registry and repository cannot appear twice.
 
 ## Images
 
@@ -47,7 +48,7 @@ Docker Hub is `registry-1.docker.io`, not `docker.io`. The first push to `ghcr.i
 
 ## Authentication
 
-With `:github_token`, the default, the library logs in as `GITHUB_ACTOR` with `GH_TOKEN`, or else `GITHUB_TOKEN`. It is only for `ghcr.io`: any other `registry:`, including one with a port, must set `auth:` to variables, or the Rakefile fails to load. The token also goes to the HTTPS token realm that `ghcr.io` names when it asks for a login. The [reusable workflow](actions/release.md) and the [composite action](actions/action.md) already pass the token, and for `ghcr.io` the job needs `packages: write`:
+With `:github_token`, the default, the library logs in as `GITHUB_ACTOR` with `GH_TOKEN`, or else `GITHUB_TOKEN`. It is only for `ghcr.io`: any other `registry:`, including one with a port, must set `auth: :variables`, or the Rakefile fails to load. The token also goes to the HTTPS token realm that `ghcr.io` names when it asks for a login. The [reusable workflow](actions/release.md) and the [composite action](actions/action.md) already pass the token, and for `ghcr.io` the job needs `packages: write`:
 
 ```yaml
 permissions:
@@ -68,9 +69,9 @@ jobs:
 ```
 
 ```ruby
-RubyGemRelease::Container.new(
+RubyGemRelease::ContainerTarget.new(
   registry: 'registry.example.com', repository: 'example/app', images: ['app-*.tar'],
-  auth: { username_variable: 'REGISTRY_USERNAME', token_variable: 'REGISTRY_TOKEN' }
+  auth: :variables, username_variable: 'REGISTRY_USERNAME', token_variable: 'REGISTRY_TOKEN'
 )
 ```
 
@@ -80,7 +81,7 @@ Credentials go only to the registry and the HTTPS token service it names, and ar
 
 1. The [prerequisite checks](actions/release.md#release-prerequisites), also in a [dry run](actions/release.md#dry-run), log in and list each repository's tags. Nothing is built yet, so they can only report that the version is already there.
 2. The `check_containers` stage runs after the assets are built and before the tag. It reads every image, and for a stable version fails if the version tag holds other images. Publication checks again before it uploads.
-3. The `publish_containers` stage runs after `publish_hosted_release`.
+3. The `publish_containers` stage runs after `host`.
 
 Registries are independent. A failure in one does not stop the others, and the error names each one that failed. A rerun publishes only what a registry lacks. The gem and the GitHub Release are already published when a registry fails.
 

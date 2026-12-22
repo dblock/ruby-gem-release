@@ -13,6 +13,6 @@ RubyGemRelease::Workflow::RubyGem.new(
     artifact_check_command: [Gem.ruby, 'tasks/check.rb', '{artifact-directory}', '{release-version}']
   ),
   provider: RubyGemRelease::RSpec::Provider.new,
-  destination: RubyGemRelease::RSpec::Destination.new,
-  hosting: RubyGemRelease::RSpec::Hosting.new
+  publisher: RubyGemRelease::RSpec::SimulatedRegistry.new,
+  host: RubyGemRelease::RSpec::SimulatedReleaseHost.new
 ).install_tasks

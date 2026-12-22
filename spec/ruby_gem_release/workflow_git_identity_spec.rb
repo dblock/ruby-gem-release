@@ -31,7 +31,7 @@ RSpec.describe 'Workflow Git identity' do
   it 'retains bot defaults', :aggregate_failures do
     inputs = workflow.fetch(true).fetch('workflow_call').fetch('inputs')
     expect(inputs.fetch('git-user-name').fetch('default')).to eq('github-actions[bot]')
-    expect(inputs.fetch('git-user-email').fetch('default')).to eq('github-actions[bot]@users.noreply.github.com')
+    expect(inputs.fetch('git-user-email').fetch('default')).to eq('41898282+github-actions[bot]@users.noreply.github.com')
   end
 
   it 'rejects blank and multiline identity values', :aggregate_failures do

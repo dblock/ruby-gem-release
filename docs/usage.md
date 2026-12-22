@@ -68,13 +68,13 @@ end
 
 ## Object Overrides
 
-Replace `package:`, `destination:`, `git:`, `hosting:`, or `provider:` and keep the same steps. For example, publish to RubyGems without a GitHub Release:
+Replace `package:`, `publisher:`, `git:`, `host:`, or `provider:` and keep the same steps. For example, publish to RubyGems without a GitHub Release:
 
 ```ruby
 RubyGemRelease::Workflow::RubyGem.new(
   version: RubyGemRelease::Version::RubyConstant.new(path: 'lib/example/version.rb', constant: 'VERSION'),
   changelog: RubyGemRelease::Changelog::KeepAChangelog.new,
-  hosting: nil
+  host: nil
 ).install_tasks
 ```
 
@@ -87,21 +87,21 @@ Write callbacks only when you need different release steps. For smaller changes,
 ```ruby
 require 'ruby-gem-release/workflow/ruby_gem'
 require 'ruby-gem-release/changelog'
-require 'ruby-gem-release/hosting/github_release'
+require 'ruby-gem-release/release_host/github'
 require 'ruby-gem-release/package/ruby_gem'
-require 'ruby-gem-release/destination/ruby_gems'
+require 'ruby-gem-release/publisher/ruby_gems'
 require 'ruby-gem-release/source_control/git'
 
 provider = RubyGemRelease::ExecutionProvider.current
 package = RubyGemRelease::Package::RubyGem.new(directory: provider.directory)
-destination = RubyGemRelease::Destination::RubyGems.new
+publisher = RubyGemRelease::Publisher::RubyGems.new
 version = RubyGemRelease::Version::RubyConstant.new(path: 'lib/example/version.rb', constant: 'VERSION')
 changelog = RubyGemRelease::Changelog::KeepAChangelog.new
 git = RubyGemRelease::SourceControl::Git.new(directory: provider.directory)
-github = RubyGemRelease::Hosting::GitHubRelease.new
-workflow = RubyGemRelease::Workflow::RubyGem.new(version: version, changelog: changelog, package: package, destination: destination,
-                                                 git: git, hosting: github, provider: provider)
-RubyGemRelease::Tasks.install(workflow: workflow, package: package, destination: destination, provider: provider) do |tasks|
+github = RubyGemRelease::ReleaseHost::GitHub.new
+workflow = RubyGemRelease::Workflow::RubyGem.new(version: version, changelog: changelog, package: package, publisher: publisher,
+                                                 git: git, host: github, provider: provider)
+RubyGemRelease::Tasks.install(workflow: workflow, package: package, publisher: publisher, provider: provider) do |tasks|
   tasks.validate { |ctx| changelog.released?(ctx.release.version) || changelog.pending? }
   tasks.prepare do |ctx|
     release = ctx.release
@@ -113,10 +113,10 @@ RubyGemRelease::Tasks.install(workflow: workflow, package: package, destination:
   tasks.publish do |ctx|
     release = ctx.release
     workflow.checkpoint!(ctx)
-    destination.publish!(release, package: package)
+    publisher.publish!(release, package: package)
     git.push!(release)
     github.publish!(release, package: package)
-    destination.verify_visible!(release, package: package)
+    publisher.verify_visible!(release, package: package)
   end
   tasks.bump do |ctx|
     release = ctx.release
@@ -138,9 +138,9 @@ RubyGemRelease::Tasks.install(workflow: workflow, package: package, destination:
 end
 ```
 
-- Callbacks receive an [`ExecutionContext`](execution.md) with an immutable [`Release`](release.md). Version changes return a copy.
+- Callbacks receive a [`ReleaseHookContext`](execution.md) with an immutable [`Release`](release.md). Version changes return a copy.
 - [`Tasks`](tasks.md) does not edit files. Your callbacks do.
-- Wrap preparation edits in `git.stage_changes!`. Files changed by a custom `prepare` command are staged before tests run.
+- Wrap preparation edits in `git.stage_changes!`. Files changed by a custom `prepare-command` are staged before tests run.
 - Publication never stages files. Later changes fail the release instead of entering the commit.
 - Call `record_next_version!` only after the next-version commit is pushed.
 - Pass `workflow:`, so the checkpoint can build and save artifacts before publication.
@@ -170,7 +170,7 @@ A version object implements `read`, `set!(value)`, and `increment!(from:)`. Writ
 An unregistered callback does nothing, and an exception fails the task. Callbacks run with release credentials, so use only trusted code.
 
 - [`Tasks`](tasks.md): registers callbacks and their Rake tasks.
-- [`ExecutionContext`](execution.md): release data, steps, the workflow, and run details.
+- [`ReleaseHookContext`](execution.md): release data, steps, the workflow, and run details.
 - [`ExecutionProvider`](execution.md): access to the CI platform.
 - [`Release`](release.md): the immutable version and date of a release.
 
@@ -183,18 +183,18 @@ An unregistered callback does nothing, and an exception fails the task. Callback
 
 - [`Package::RubyGem` and collections](packages.md): read gem metadata, build, and verify.
 
-### Registry Destinations
+### Publisher Objects
 
-- [`Destination` and `Destination::RubyGems`](destination.md): publish the built gem. A custom destination brings its own version checks, uploads, and credentials.
+- [`Publisher` and `Publisher::RubyGems`](publisher.md): publish the built gem. A custom publisher brings its own version checks, uploads, and credentials.
 
 ### Source Control Objects
 
 - [`SourceControl::Git`](source_control/git.md): commits, tags, recovery bundles, branch checks, and pushes.
 
-### Hosting Objects
+### Release Host Objects
 
-Set `hosting: nil`, or leave out the hosting call in custom callbacks, to skip the GitHub Release.
+Set `host: nil`, or leave out the release host call in custom callbacks, to skip the GitHub Release.
 
-- [`Hosting::GitHubRelease`](hosting/github_release.md): the GitHub Release with notes and the gem.
+- [`ReleaseHost::GitHub`](release_host/github.md): the GitHub Release with notes and the gem.
 - [`Assets`](assets.md): project-built files attached next to the gem.
 - [`Download`](download.md): files built elsewhere, downloaded before the build.

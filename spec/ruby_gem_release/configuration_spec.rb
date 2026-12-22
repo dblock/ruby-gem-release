@@ -71,8 +71,8 @@ RSpec.describe RubyGemRelease::Configuration do
                           'branches' => ['1.x'], 'floating-tags' => ['major'],
                           'version-references' => [{ 'file' => 'README.md', 'pattern' => '@v(?<version>[\d.]+)' }],
                           'release-references' => [{ 'file' => 'docs/*.md', 'pattern' => 'v(?<version>\d+)' }] })
-    expect(options).to include(next_version: nil, publish: [:github], branches: ['1.x'], floating_tags: ['major'])
-    expect(options[:channels].transform_values(&:publish)).to eq('next' => [:github], 'beta' => %i[rubygems github])
+    expect(options).to include(next_version: nil, destinations: [:github], branches: ['1.x'], floating_tags: ['major'])
+    expect(options[:channels].transform_values(&:destinations)).to eq('next' => [:github], 'beta' => %i[rubygems github])
     expect(options[:channels]['beta'].keep).to eq(2)
     expect(options[:version_references]).to eq('README.md' => [/@v(?<version>[\d.]+)/])
     expect(options[:release_references]).to eq('docs/*.md' => [/v(?<version>\d+)/])

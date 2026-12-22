@@ -5,7 +5,7 @@ require_relative 'release_workflow'
 
 PortableConsumer.configure_network
 workflow = ProjectReleaseWorkflow.build(**PortableConsumer.workflow_options(nil).except(:version, :changelog))
-RubyGemRelease::Workflow::Hooks::STAGES.each do |stage|
+RubyGemRelease::Workflow::LifecycleHooks::STAGES.each do |stage|
   %i[before after].each do |timing|
     workflow.public_send(timing, stage) do |ctx|
       PortableConsumer.record('hook', stage: ctx.stage, timing: ctx.hook, index: ctx.hook_index, **PortableConsumer.context(ctx))

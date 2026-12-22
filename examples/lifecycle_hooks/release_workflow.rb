@@ -21,7 +21,7 @@ module ProjectReleaseWorkflow
   def self.add_hooks(workflow)
     notes = ProjectReleaseNotes.new
     workflow.before(:validate) { |ctx| notes.validate!(ctx) }
-    workflow.after(:prepare_release) { |ctx| notes.update_stable_readme!(ctx) }
-    workflow.after(:prepare_next) { |ctx| notes.update_development_readme!(ctx) }
+    workflow.after(:prepare) { |ctx| notes.update_stable_readme!(ctx) }
+    workflow.after(:next) { |ctx| notes.update_development_readme!(ctx) }
   end
 end

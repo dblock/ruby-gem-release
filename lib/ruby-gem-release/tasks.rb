@@ -11,23 +11,23 @@ require_relative 'workflow/ruby_gems_credentials'
 require_relative 'workflow/preflight'
 require_relative 'workflow/recovery_artifact'
 require_relative 'workflow/attestation'
-require_relative 'destination/ruby_gems'
+require_relative 'publisher/ruby_gems'
 require_relative 'trusted_publishers/setup'
 
 module RubyGemRelease
   class Tasks
     include Rake::DSL
 
-    def self.install(workflow: nil, package: nil, destination: Destination::RubyGems.new, provider: ExecutionProvider.current)
-      instance = new(workflow: workflow, package: package, destination: destination, provider: provider)
+    def self.install(workflow: nil, package: nil, publisher: Publisher::RubyGems.new, provider: ExecutionProvider.current)
+      instance = new(workflow: workflow, package: package, publisher: publisher, provider: provider)
       yield instance if block_given?
       instance.install
     end
 
-    def initialize(workflow: nil, package: nil, destination: Destination::RubyGems.new, provider: ExecutionProvider.current)
+    def initialize(workflow: nil, package: nil, publisher: Publisher::RubyGems.new, provider: ExecutionProvider.current)
       @workflow = workflow
       @package = package
-      @destination = destination
+      @publisher = publisher
       @provider = provider
     end
 
@@ -127,7 +127,7 @@ module RubyGemRelease
           branch = @workflow.release_branch if @workflow.respond_to?(:release_branch)
           options = { containers: (@workflow.containers if @workflow.respond_to?(:containers)),
                       floating_tags: (@workflow.floating_tags if @workflow.respond_to?(:floating_tags)) }.compact
-          Workflow::Preflight.new(destination: @destination, provider: @provider, branch: branch, publish: publication, **options).check!
+          Workflow::Preflight.new(publisher: @publisher, provider: @provider, branch: branch, destinations: publication, **options).check!
         end
       end
     end
@@ -156,7 +156,7 @@ module RubyGemRelease
       task(:resolve) do
         with_failure_capture('release:workflow:resolve') do
           lifecycle(:resolve_version, context('release:workflow:resolve', preparing: true), after_context: -> { context('release:workflow:resolve') }) do
-            workflow_environment.resolve!(package: @package, destination: @destination, analysis: state.analysis)
+            workflow_environment.resolve!(package: @package, publisher: @publisher, analysis: state.analysis)
           end
         end
       end
@@ -218,7 +218,7 @@ module RubyGemRelease
           next unless @publish
 
           ctx = context('release:publish')
-          lifecycle(:authenticate, ctx) { @destination.authenticate!(provider: @provider) } if registry_publication? && !@workflow&.published?(ctx.release)
+          lifecycle(:authenticate, ctx) { @publisher.authenticate!(provider: @provider) } if registry_publication? && !@workflow&.published?(ctx.release)
           @publish.call(ctx)
         end
       end

@@ -4,7 +4,7 @@ require 'net/http'
 require 'json'
 require 'uri'
 require_relative '../execution_provider'
-require_relative '../execution_context/github'
+require_relative '../release_hook_context/github'
 
 module RubyGemRelease
   class ExecutionProvider
@@ -19,7 +19,7 @@ module RubyGemRelease
       end
 
       def git_identity
-        { name: fetch('GIT_USER_NAME', 'github-actions[bot]'), email: fetch('GIT_USER_EMAIL', 'github-actions[bot]@users.noreply.github.com') }
+        { name: fetch('GIT_USER_NAME', 'github-actions[bot]'), email: fetch('GIT_USER_EMAIL', '41898282+github-actions[bot]@users.noreply.github.com') }
       end
 
       def export(values)
@@ -28,15 +28,15 @@ module RubyGemRelease
       end
 
       def context(**attributes)
-        ExecutionContext::GitHub.new(**attributes, environment: @environment)
+        ReleaseHookContext::GitHub.new(**attributes, environment: @environment)
       end
 
       def step_id(task)
-        ExecutionContext::GitHub.step_id(task, environment: @environment)
+        ReleaseHookContext::GitHub.step_id(task, environment: @environment)
       end
 
       def failed_steps
-        ExecutionContext::GitHub.steps(environment: @environment).select { |_id, step| step.outcome == 'failure' }.keys
+        ReleaseHookContext::GitHub.steps(environment: @environment).select { |_id, step| step.outcome == 'failure' }.keys
       end
 
       def oidc_token(audience:)

@@ -11,7 +11,7 @@ on:
         description: Optional container image for the release job, such as an image pinned by digest.
         type: string
         default: ''
-      system-setup:
+      system-setup-command:
         description: Optional trusted command run with sh before checkout, without the token or runner credentials, to install system packages.
         type: string
         default: ''
@@ -35,7 +35,7 @@ on:
       git-user-email:
         description: Author email for release and next development iteration commits.
         type: string
-        default: github-actions[bot]@users.noreply.github.com
+        default: 41898282+github-actions[bot]@users.noreply.github.com
       ruby-version:
         description: Ruby version used to validate and build.
         type: string
@@ -44,7 +44,7 @@ on:
         description: Timezone for release dates and Git timestamps.
         type: string
         default: UTC
-      prepare-artifacts:
+      prepare-artifacts-command:
         description: Optional command preparing explicitly selected input archives before context capture.
         type: string
         default: ''
@@ -52,31 +52,31 @@ on:
         description: Additional newline-separated artifact paths to preserve before publication.
         type: string
         default: ''
-      validate:
+      validate-command:
         description: Command validating release preconditions; must exit nonzero on failure.
         type: string
         default: bundle exec rake release:validate
-      prepare:
+      prepare-command:
         description: Command to prepare release files; INPUT_VERSION is the selected release version, or for a prerelease channel, RELEASE_CHANNEL_VERSION is.
         type: string
         default: bundle exec rake release:prepare
-      test:
+      test-command:
         description: Command to test the prepared release.
         type: string
         default: bundle exec rake
-      publish:
+      publish-command:
         description: Idempotent publication command; runs after recovery artifacts are preserved.
         type: string
         default: bundle exec rake release:publish
-      bump:
+      bump-command:
         description: Command to prepare, commit, and push the next development iteration.
         type: string
         default: bundle exec rake release:bump
-      success:
+      success-command:
         description: Command to run after the release and next development iteration succeed.
         type: string
         default: bundle exec rake release:success
-      failure:
+      failure-command:
         description: Command to run after a release job failure.
         type: string
         default: bundle exec rake release:failure
@@ -125,10 +125,10 @@ jobs:
         run: echo "$PATH" >> "$GITHUB_PATH"
       - name: Set Up System
         id: set_up_system
-        if: ${{ inputs.system-setup != '' }}
+        if: ${{ inputs.system-setup-command != '' }}
         shell: sh
         env:
-          RELEASE_SYSTEM_SETUP: ${{ inputs.system-setup }}
+          RELEASE_SYSTEM_SETUP: ${{ inputs.system-setup-command }}
         # The command gets no ACTIONS_* runner credentials, such as the OIDC request token.
         run: |
           for name in $(env | sed -n 's/^\(ACTIONS_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$name"; done
@@ -153,10 +153,10 @@ jobs:
           bundler-cache: true
       - name: Prepare Input Artifacts
         id: prepare_input_artifacts
-        if: ${{ inputs.prepare-artifacts != '' }}
+        if: ${{ inputs.prepare-artifacts-command != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_COMMAND: ${{ inputs.prepare-artifacts }}
+          RELEASE_COMMAND: ${{ inputs.prepare-artifacts-command }}
           RELEASE_STEP_ID: prepare_input_artifacts
           RELEASE_STEPS_JSON: ${{ toJSON(steps) }}
         run: bash -euo pipefail -c "$RELEASE_COMMAND"
@@ -174,7 +174,7 @@ jobs:
       - name: Validate Release
         id: validate_release
         env:
-          RELEASE_COMMAND: ${{ inputs.validate }}
+          RELEASE_COMMAND: ${{ inputs.validate-command }}
           RELEASE_STEP_ID: validate_release
           RELEASE_STEPS_JSON: ${{ toJSON(steps) }}
         run: bash -euo pipefail -c "$RELEASE_COMMAND"
@@ -182,7 +182,7 @@ jobs:
         id: prepare_release
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_COMMAND: ${{ inputs.prepare }}
+          RELEASE_COMMAND: ${{ inputs.prepare-command }}
           RELEASE_STEP_ID: prepare_release
           RELEASE_STEPS_JSON: ${{ toJSON(steps) }}
         run: bash -euo pipefail -c "$RELEASE_COMMAND"
@@ -194,7 +194,7 @@ jobs:
       - name: Test Release
         id: test_release
         env:
-          RELEASE_COMMAND: ${{ inputs.test }}
+          RELEASE_COMMAND: ${{ inputs.test-command }}
           RELEASE_STEP_ID: test_release
           RELEASE_STEPS_JSON: ${{ toJSON(steps) }}
         run: bash -euo pipefail -c "$RELEASE_COMMAND"
@@ -244,7 +244,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_ATTESTATIONS: ${{ steps.attest_release_artifacts.outcome == 'success' && 'build-provenance' || '' }}
           RELEASE_ATTESTATION_URL: ${{ steps.attest_release_artifacts.outputs.attestation-url }}
-          RELEASE_COMMAND: ${{ inputs.publish }}
+          RELEASE_COMMAND: ${{ inputs.publish-command }}
           RELEASE_STEP_ID: publish_release
           RELEASE_STEPS_JSON: ${{ toJSON(steps) }}
         run: bash -euo pipefail -c "$RELEASE_COMMAND"
@@ -252,7 +252,7 @@ jobs:
         id: prepare_next_development_iteration
         if: ${{ !inputs.dry-run }}
         env:
-          RELEASE_COMMAND: ${{ inputs.bump }}
+          RELEASE_COMMAND: ${{ inputs.bump-command }}
           RELEASE_STEP_ID: prepare_next_development_iteration
           RELEASE_STEPS_JSON: ${{ toJSON(steps) }}
         run: bash -euo pipefail -c "$RELEASE_COMMAND"
@@ -260,7 +260,7 @@ jobs:
         id: release_success_callback
         if: ${{ success() && !inputs.dry-run }}
         env:
-          RELEASE_COMMAND: ${{ inputs.success }}
+          RELEASE_COMMAND: ${{ inputs.success-command }}
           RELEASE_STEP_ID: release_success_callback
           RELEASE_STEPS_JSON: ${{ toJSON(steps) }}
         run: bash -euo pipefail -c "$RELEASE_COMMAND"
@@ -274,7 +274,7 @@ jobs:
         id: release_failure_callback
         if: ${{ failure() && steps.setup_ruby.outcome == 'success' && !inputs.dry-run }}
         env:
-          RELEASE_COMMAND: ${{ inputs.failure }}
+          RELEASE_COMMAND: ${{ inputs.failure-command }}
           RELEASE_STEP_ID: release_failure_callback
           RELEASE_STEPS_JSON: ${{ toJSON(steps) }}
         run: bash -euo pipefail -c "$RELEASE_COMMAND"

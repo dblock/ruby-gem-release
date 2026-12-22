@@ -2,9 +2,9 @@
 
 require_relative 'lifecycle'
 require_relative '../package/ruby_gem'
-require_relative '../destination/ruby_gems'
+require_relative '../publisher/ruby_gems'
 require_relative '../source_control/git'
-require_relative '../hosting/github_release'
+require_relative '../release_host/github'
 require_relative '../version/interface'
 require_relative '../version/reference_set'
 require_relative '../version/channel'
@@ -20,28 +20,28 @@ module RubyGemRelease
 
       NEXT_VERSIONS = %i[major minor patch].freeze
       CHANNEL_NOTES_LIMIT = 250
-      DEFAULT_HOSTING = Object.new.freeze
-      private_constant :DEFAULT_HOSTING
+      DEFAULT_HOST = Object.new.freeze
+      private_constant :DEFAULT_HOST
 
-      attr_reader :version, :changelog, :package, :destination, :git, :hosting, :provider, :assets, :download
+      attr_reader :version, :changelog, :package, :publisher, :git, :host, :provider, :assets, :download
 
       # The kinds of floating tags, :major and :minor, that a stable release moves, or nil.
       attr_reader :floating_tags
 
       def initialize(version:, changelog:, provider: ExecutionProvider.current,
                      package: Package::RubyGem.new(gemspec: provider.fetch('GEMSPEC_PATH', provider.fetch('INPUT_GEMSPEC_PATH', '')) || '', directory: provider.directory),
-                     destination: Destination::RubyGems.new,
-                     git: nil, hosting: DEFAULT_HOSTING, branches: nil, assets: nil, download: nil,
+                     publisher: Publisher::RubyGems.new,
+                     git: nil, host: DEFAULT_HOST, branches: nil, assets: nil, download: nil,
                      validate: nil, success: nil, failure: nil, next_version: :patch, version_references: nil, release_references: nil,
-                     channels: {}, containers: nil, floating_tags: nil, publish: Channel::PUBLISH)
+                     channels: {}, containers: nil, floating_tags: nil, destinations: Channel::DESTINATIONS)
         configure_version!(version, next_version, version_references, release_references)
         configure_channels!(channels)
         @changelog = changelog
         @package = package
-        @destination = destination
+        @publisher = publisher
         @provider = provider
-        configure_branch!(branches, git, hosting)
-        check_publishing!(floating_tags, publish)
+        configure_branch!(branches, git, host)
+        check_publishing!(floating_tags, destinations)
         configure_files!(assets, download, containers)
         configure_callbacks!(validate, success, failure)
       end
@@ -50,9 +50,9 @@ module RubyGemRelease
         Environment.new(provider: @provider, branches: @branches, channels: @channels.keys)
       end
 
-      # Where the run publishes: publish:, or for a prerelease channel, what the channel lists.
+      # Where the run publishes: destinations:, or for a prerelease channel, what the channel lists.
       def publication
-        channel.nil? ? @publish : @channels.fetch(channel).publish
+        channel.nil? ? @destinations : @channels.fetch(channel).destinations
       end
 
       def registry_publication?
@@ -78,28 +78,28 @@ module RubyGemRelease
         @channels = channel_names(channels.keys).zip(channels.values).to_h.freeze
       end
 
-      def configure_publication!(publish)
-        @publish = Channel.check_publish!(publish, name: 'publish')
-        raise ArgumentError, 'publish: [:github] needs hosting, but hosting is nil.' if @hosting.nil? && !@publish.include?(:rubygems)
+      def configure_destinations!(destinations)
+        @destinations = Channel.check_destinations!(destinations, name: 'destinations')
+        raise ArgumentError, 'destinations: [:github] needs a host:, but host: is nil.' if @host.nil? && !@destinations.include?(:rubygems)
       end
 
       # Images follow the GitHub Release, so a release without one would silently leave them out.
       def configure_containers!(containers)
         super
-        raise ArgumentError, 'containers require publish: to include :github.' if containers && !@publish.include?(:github)
+        raise ArgumentError, 'containers require destinations: to include :github.' if containers && !@destinations.include?(:github)
       end
 
-      def check_channel_hosting!
-        missing = @channels.select { |_, settings| settings.publish?(:github) }.keys
-        raise ArgumentError, "channels #{missing.join(', ')} publish to :github, but hosting is nil; use publish: [:rubygems]" if @hosting.nil? && !missing.empty?
+      def check_channel_host!
+        missing = @channels.select { |_, settings| settings.destination?(:github) }.keys
+        raise ArgumentError, "channels #{missing.join(', ')} publish to :github, but host: is nil; use destinations: [:rubygems]" if @host.nil? && !missing.empty?
 
         kept = @channels.select { |_, settings| settings.keep }.keys
-        raise ArgumentError, "channels #{kept.join(', ')} use keep:, but hosting does not implement prune_prereleases!" unless kept.empty? || @hosting.respond_to?(:prune_prereleases!)
+        raise ArgumentError, "channels #{kept.join(', ')} use keep:, but host does not implement prune_prereleases!" unless kept.empty? || @host.respond_to?(:prune_prereleases!)
       end
 
-      def check_publishing!(floating_tags, publish)
-        configure_publication!(publish)
-        check_channel_hosting!
+      def check_publishing!(floating_tags, destinations)
+        configure_destinations!(destinations)
+        check_channel_host!
         configure_floating_tags!(floating_tags)
       end
 
@@ -123,20 +123,20 @@ module RubyGemRelease
         Version::Channel.requested(@provider, channels: @channels.keys)
       end
 
-      def hosted_publication?
-        @hosting && publication.include?(:github)
+      def host_publication?
+        @host && publication.include?(:github)
       end
 
-      def configure_branch!(branches, git, hosting)
+      def configure_branch!(branches, git, host)
         @branches = branches
         @branch = ReleaseBranch.new(provider: @provider, branches: branches)
         @git = git || SourceControl::Git.new(branch: release_branch, directory: @provider.directory)
-        @hosting = hosting.equal?(DEFAULT_HOSTING) ? default_hosting : hosting
+        @host = host.equal?(DEFAULT_HOST) ? default_host : host
       end
 
       # A release from another branch must not replace the latest release of the default branch.
-      def default_hosting
-        release_branch ? Hosting::GitHubRelease.new(latest: false) : Hosting::GitHubRelease.new
+      def default_host
+        release_branch ? ReleaseHost::GitHub.new(latest: false) : ReleaseHost::GitHub.new
       end
 
       def configure_version!(version, next_version, version_references, release_references)
@@ -201,7 +201,7 @@ module RubyGemRelease
       def prepare_release(ctx)
         ctx = record_generated_notes(ctx)
         @git.stage_changes! do
-          run_stage(:prepare_release, ctx) do
+          run_stage(:prepare, ctx) do
             channel ? prepare_channel_files(ctx.release) : prepare_release_files(ctx.release)
             update_release_references(@version.read) if @release_references && !channel
           end
@@ -225,12 +225,12 @@ module RubyGemRelease
       end
 
       def prepare_publication(ctx)
-        run_stage(:commit_release, ctx) { @git.commit!(ctx.release) }
+        run_stage(:commit, ctx) { @git.commit!(ctx.release) }
         download_files(ctx)
-        run_stage(:build_package, ctx) { @package.build!(ctx.release) }
+        run_stage(:build, ctx) { @package.build!(ctx.release) }
         build_assets(ctx)
         check_containers(ctx)
-        run_stage(:tag_release, ctx) { generated_notes? ? @git.tag!(ctx.release, notes: ctx.release_notes) : @git.tag!(ctx.release) }
+        run_stage(:tag, ctx) { generated_notes? ? @git.tag!(ctx.release, notes: ctx.release_notes) : @git.tag!(ctx.release) }
       end
 
       # Generates notes once, before any edits; later steps reuse the recorded text, and a rerun after the
@@ -274,19 +274,19 @@ module RubyGemRelease
 
       def publish(ctx)
         check_generated_notes!(ctx)
-        hosted = hosted_release(ctx.release) if @hosting
+        hosted = hosted_release(ctx.release) if @host
         prepare_publication(ctx)
         check_attestation!(ctx)
         publish_registry(ctx)
-        run_stage(:push_release, ctx) { @git.push!(ctx.release) }
-        publish_hosted(hosted, ctx) if hosted_publication?
+        run_stage(:push, ctx) { @git.push!(ctx.release) }
+        publish_hosted(hosted, ctx) if host_publication?
         move_floating_tags(ctx)
         verify_registry(ctx) if registry_publication?
         prune_channel(ctx)
       end
 
       def publish_hosted(hosted, ctx)
-        run_stage(:publish_hosted_release, ctx) { @hosting.publish!(hosted, package: @package, **hosting_options) }
+        run_stage(:host, ctx) { @host.publish!(hosted, package: @package, **host_options) }
         publish_containers(ctx)
       end
 
@@ -297,7 +297,7 @@ module RubyGemRelease
         version = ctx.release.version
         return puts("Floating tags are not moved for the #{version} prerelease.") if channel || Version::Components.prerelease?(version)
 
-        run_stage(:move_floating_tags, ctx) do
+        run_stage(:floating_tags, ctx) do
           moved = @git.move_floating_tags!(version, @floating_tags)
           puts(moved.empty? ? "No floating tags moved to v#{version}." : "Floating tags at v#{version}: #{moved.join(', ')}.")
         end
@@ -313,7 +313,7 @@ module RubyGemRelease
       end
 
       def prune_prereleases(tag, keep)
-        @hosting.prune_prereleases!(channel: channel, keep: keep, current: tag)
+        @host.prune_prereleases!(channel: channel, keep: keep, current: tag)
       rescue StandardError => e
         raise "#{tag} is published, but removing old #{channel} prereleases failed; rerun to finish. #{e.message}"
       end
@@ -321,7 +321,7 @@ module RubyGemRelease
       # A channel tag that is taken, or a stable version released meanwhile, stops the run before the registry gets the gem.
       def publish_registry(ctx)
         @git.check_prerelease_tag!(ctx.release) if channel
-        run_stage(:publish_registry, ctx) { @destination.publish!(ctx.release, package: @package) } if registry_publication?
+        run_stage(:publish, ctx) { @publisher.publish!(ctx.release, package: @package) } if registry_publication?
       end
 
       # Reads changelog notes before any publication, so a missing section fails before the gem is pushed.
@@ -345,7 +345,7 @@ module RubyGemRelease
       def stage_next!(ctx)
         next_ctx = ctx
         @git.stage_changes! do
-          run_stage(:prepare_next, ctx, after_context: -> { next_ctx }) do
+          run_stage(:next, ctx, after_context: -> { next_ctx }) do
             next_ctx = ctx.with(release: ctx.release.with_next_version(@version.increment!(from: ctx.release.version, **increment_options)))
             @version_references&.update!(next_ctx.release.next_version)
             @changelog&.prepare_next!(next_ctx.release)

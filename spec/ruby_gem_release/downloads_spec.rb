@@ -36,7 +36,7 @@ RSpec.describe RubyGemRelease::Downloads do
   end
 
   def url(**)
-    RubyGemRelease::Download::URL.new(**)
+    RubyGemRelease::Download::Url.new(**)
   end
 
   def read(path)

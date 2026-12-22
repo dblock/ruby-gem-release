@@ -40,7 +40,7 @@ module PortableConsumer
     output.lines.map(&:strip)
   end
 
-  class Destination < RubyGemRelease::Destination
+  class Registry < RubyGemRelease::Publisher
     def authenticate!(**)
       PortableConsumer.record('authenticate')
     end
@@ -64,7 +64,7 @@ module PortableConsumer
     end
   end
 
-  class Hosting
+  class Host
     def publish!(release, package:)
       return if published?(release, package: package)
 
@@ -144,8 +144,8 @@ module PortableConsumer
       version: reference_version,
       changelog: changelog,
       provider: RubyGemRelease::RSpec::Provider.new,
-      destination: Destination.new,
-      hosting: Hosting.new,
+      publisher: Registry.new,
+      host: Host.new,
       **callback_options
     }
   end

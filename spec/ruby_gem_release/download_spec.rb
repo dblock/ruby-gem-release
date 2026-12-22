@@ -7,7 +7,7 @@ RSpec.describe RubyGemRelease::Download do
   let(:sha256) { 'A' * 64 }
   let(:artifact) { RubyGemRelease::Download::Artifact }
   let(:release_asset) { RubyGemRelease::Download::ReleaseAsset }
-  let(:url) { RubyGemRelease::Download::URL }
+  let(:url) { RubyGemRelease::Download::Url }
 
   it 'has one subclass per source with normalized, frozen values', :aggregate_failures do
     entry = artifact.new(name: 'gems-*', into: 'pkg/native/')

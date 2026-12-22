@@ -194,7 +194,7 @@ RSpec.shared_context 'with a GitHub release consumer' do
     return step.fetch('run') if name == 'Validate Release'
 
     command_input = step.dig('env', 'RELEASE_COMMAND')
-    command_input ? inputs.fetch(command_input[/inputs\.(\w+)/, 1]).fetch('default') : step.fetch('run')
+    command_input ? inputs.fetch(command_input[/inputs\.([\w-]+)/, 1]).fetch('default') : step.fetch('run')
   end
 
   def run_phase(name)
@@ -265,7 +265,7 @@ RSpec.shared_context 'with a GitHub release consumer' do
   end
 
   def validation_command
-    inputs.fetch('validate').fetch('default')
+    inputs.fetch('validate-command').fetch('default')
   end
 
   shared_examples 'a local release lifecycle' do |owner|
@@ -307,7 +307,7 @@ RSpec.shared_context 'with a GitHub release consumer' do
       expect(JSON.parse(File.read(File.join(directory, 'success.json')))).to eq(%w[0.1.0 0.1.0 0.1.1])
       execution = JSON.parse(File.read(File.join(directory, 'context.json')))
       expect(execution).to include('step' => 'release_success_callback', 'repository' => 'owner/example', 'run_id' => '123', 'attempt' => '2')
-      expect(execution.fetch('context_class')).to eq('RubyGemRelease::ExecutionContext::GitHub')
+      expect(execution.fetch('context_class')).to eq('RubyGemRelease::ReleaseHookContext::GitHub')
       expect(execution.fetch('steps').fetch('validate_release')).to eq(%w[success success])
       expect(execution.fetch('steps').fetch('publish_release').first).to eq('success')
       expect(execution.fetch('steps')).not_to have_key('release_success_callback')
@@ -362,7 +362,7 @@ RSpec.shared_context 'with a GitHub release consumer' do
 
   shared_examples 'a custom registry destination' do
     def consumer_rakefile
-      configuration = super.sub('  changelog:', "  destination: FixtureRegistry.new,\n  hosting: nil,\n  changelog:")
+      configuration = super.sub('  changelog:', "  publisher: FixtureRegistry.new,\n  host: nil,\n  changelog:")
       "#{File.read('spec/fixtures/registry.rb')}\n#{configuration}"
     end
 
@@ -414,7 +414,7 @@ RSpec.shared_context 'with a GitHub release consumer' do
       run_phase('Prepare Release')
       run_phase('Resolve Prepared Version')
       run_phase('Checkpoint Release')
-      expect { run_phase('Publish Release') }.to raise_error(/Destination command failed/)
+      expect { run_phase('Publish Release') }.to raise_error(/Publisher command failed/)
       %w[release.gem release.json release.bundle].each { |name| expect(File).to exist(File.join(directory, name)) }
       expect(run_git('--git-dir', remote, 'rev-parse', 'master')).to eq(initial)
       expect(run_git('--git-dir', remote, 'tag')).to eq('')
@@ -424,7 +424,7 @@ RSpec.shared_context 'with a GitHub release consumer' do
       run_phase('Run Release Failure Callback')
       failure = JSON.parse(File.read(File.join(directory, 'failure.json')))
       expect(failure.first(2)).to eq(['0.1.0', 'publish_release'])
-      expect(failure.last).to include('Destination command failed')
+      expect(failure.last).to include('Publisher command failed')
     end
   end
 

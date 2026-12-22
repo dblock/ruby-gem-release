@@ -12,9 +12,7 @@ module RubyGemRelease
       REFERENCES = %i[keep inline].freeze
 
       # references: :keep, the default, keeps reference links as written; :inline makes resolved ones inline.
-      def initialize(path: 'CHANGELOG.md', heading: nil, references: :keep, expand_references: nil)
-        raise ArgumentError, 'expand_references: was replaced by references:, which takes :keep or :inline' unless expand_references.nil?
-
+      def initialize(path: 'CHANGELOG.md', heading: nil, references: :keep)
         references = references.to_sym if references.is_a?(String)
         raise ArgumentError, 'references must be :keep or :inline' unless REFERENCES.include?(references)
 

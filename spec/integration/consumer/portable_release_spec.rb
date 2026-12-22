@@ -10,7 +10,7 @@ RSpec.describe 'Provider-neutral release lifecycle' do
   let(:directory) { Dir.mktmpdir }
   let(:runner) { { checkout: 'checkout' } }
   let(:consumer_rakefile) { 'spec/fixtures/portable_consumer.rb' }
-  let(:project) { RubyGemRelease::RSpec::Project.new(directory: directory) }
+  let(:project) { RubyGemRelease::RSpec::ReleaseTestProject.new(directory: directory) }
   let(:environment) do
     project.environment.merge!(
       'RELEASE_TEST_LIB' => ENV.fetch('RELEASE_CONSUMER_LIB', File.expand_path('lib')),
@@ -141,7 +141,7 @@ RSpec.describe 'Provider-neutral release lifecycle' do
     expect(File).to exist(artifact('release.bundle'))
     success = events.find { |event| event['event'] == 'success' }
     expect(success).to include('version' => '0.2.0', 'gemspec_version' => '0.1.0', 'next_version' => '0.2.1',
-                               'context_class' => 'RubyGemRelease::ExecutionContext', 'step' => 'release:success',
+                               'context_class' => 'RubyGemRelease::ReleaseHookContext', 'step' => 'release:success',
                                'provider' => 'RubyGemRelease::RSpec::Provider', 'run' => nil, 'steps' => {})
     invocations = events.select { |event| event['event'] == 'invocation' }
     expect(invocations.map { |event| event.fetch('task') }).to eq(%w[release:workflow:capture release:validate release:prepare release:workflow:resolve test release:workflow:checkpoint release:publish release:bump release:success])
@@ -160,7 +160,7 @@ RSpec.describe 'Provider-neutral release lifecycle' do
     %w[release.gem release.json release.bundle].each { |name| expect(File).to exist(artifact(name)) }
     failure = events.find { |event| event['event'] == 'failure' }
     expect(failure).to include('phase' => 'release:publish', 'step' => 'release:failure', 'error' => 'Registry rejected release',
-                               'version' => '0.2.0', 'next_version' => nil, 'context_class' => 'RubyGemRelease::ExecutionContext',
+                               'version' => '0.2.0', 'next_version' => nil, 'context_class' => 'RubyGemRelease::ReleaseHookContext',
                                'provider' => 'RubyGemRelease::RSpec::Provider')
     expect(events.map { |event| event.fetch('event') }).not_to include('hosting', 'success')
     fresh_runner
@@ -207,13 +207,13 @@ RSpec.describe 'Provider-neutral release lifecycle' do
       end
       hooks = events.select { |event| event['event'] == 'hook' }
       expect(hooks.select { |event| event['timing'] == 'before' }.map { |event| event.fetch('stage') }).to eq(
-        %w[capture validate prepare_release resolve_version checkpoint commit_release build_package tag_release
-           authenticate commit_release build_package tag_release publish_registry push_release publish_hosted_release prepare_next commit_next push_next success]
+        %w[capture validate prepare resolve_version preserve commit build tag
+           authenticate commit build tag publish push host next commit_next push_next success]
       )
-      expect(hooks.count { |event| event['stage'] == 'build_package' && event['timing'] == 'before' }).to eq(2)
+      expect(hooks.count { |event| event['stage'] == 'build' && event['timing'] == 'before' }).to eq(2)
       expect(hooks.find { |event| event['stage'] == 'capture' && event['timing'] == 'before' }).to include('version' => nil)
       expect(hooks.find { |event| event['stage'] == 'capture' && event['timing'] == 'after' }).to include('version' => '0.2.0', 'gemspec_version' => '0.1.0')
-      expect(hooks.find { |event| event['stage'] == 'prepare_next' && event['timing'] == 'after' }).to include('next_version' => '0.2.1')
+      expect(hooks.find { |event| event['stage'] == 'next' && event['timing'] == 'after' }).to include('next_version' => '0.2.1')
       expect(run_git('-C', checkout, 'status', '--porcelain')).to eq('')
     end
   end

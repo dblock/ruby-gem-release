@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require_relative '../package/ruby_gem'
-require_relative '../destination/ruby_gems'
+require_relative '../publisher/ruby_gems'
 require_relative '../source_control/git'
 require_relative '../release'
 require_relative '../version/ruby_constant'
@@ -53,9 +53,9 @@ module RubyGemRelease
         @provider.export(captured_values(package, git, release, channel))
       end
 
-      def resolve!(package: nil, destination: Destination::RubyGems.new, analysis: State.new(path: @provider.fetch('RELEASE_STATE_FILE', nil)).analysis)
+      def resolve!(package: nil, publisher: Publisher::RubyGems.new, analysis: State.new(path: @provider.fetch('RELEASE_STATE_FILE', nil)).analysis)
         package ||= Package::RubyGem.new(gemspec: @provider.fetch('GEMSPEC_PATH', @provider.fetch('INPUT_GEMSPEC_PATH', '')) || '', directory: @provider.directory)
-        authentication = authentication_for(destination)
+        authentication = authentication_for(publisher)
         version = prepared_version(package, analysis)
         git = @source || SourceControl::Git.new(directory: @provider.directory)
         @source ? git.check_clean! : git.stage_changes!
@@ -69,9 +69,9 @@ module RubyGemRelease
 
       private
 
-      def authentication_for(destination)
-        authentication = destination.authentication
-        raise ArgumentError, 'unsupported destination authentication' unless [nil, 'rubygems'].include?(authentication)
+      def authentication_for(publisher)
+        authentication = publisher.authentication
+        raise ArgumentError, 'unsupported publisher authentication' unless [nil, 'rubygems'].include?(authentication)
 
         authentication.to_s
       end

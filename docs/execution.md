@@ -14,7 +14,7 @@ end
 
 Validation, preparation, publication, next development iteration, and success callbacks get a context. Failure callbacks get a `ReleaseFailure` whose `context` works the same way. It is a frozen snapshot, not a runner or a data store.
 
-The class is `RubyGemRelease::ExecutionContext::GitHub` on GitHub Actions and `RubyGemRelease::ExecutionContext` elsewhere, unless you pass a provider.
+The class is `RubyGemRelease::ReleaseHookContext::GitHub` on GitHub Actions and `RubyGemRelease::ReleaseHookContext` elsewhere, unless you pass a provider.
 
 | Reader          | Value                                                                                                                              |
 | ---             | ---                                                                                                                                |
@@ -38,7 +38,7 @@ Both Actions interfaces pass the steps in `RELEASE_STEPS_JSON` before each confi
 
 ### Workflow
 
-`ctx.workflow` is the [`Workflow::RubyGem`](workflow/ruby_gem.md) from your Rakefile, with `version`, `changelog`, `package`, `destination`, `git`, `hosting`, and `provider` readers. These are the real objects. With manual [`Tasks.install`](tasks.md) it is `nil` unless you pass `workflow:`.
+`ctx.workflow` is the [`Workflow::RubyGem`](workflow/ruby_gem.md) from your Rakefile, with `version`, `changelog`, `package`, `publisher`, `git`, `host`, and `provider` readers. These are the real objects. With manual [`Tasks.install`](tasks.md) it is `nil` unless you pass `workflow:`.
 
 ### GitHub Run
 
@@ -68,7 +68,7 @@ Without a state file, callbacks of one `Tasks` object share state only within on
 
 Pass `provider:` to [`Workflow::RubyGem`](workflow/ruby_gem.md), [`Tasks.install`](tasks.md), or [`Workflow::Environment`](workflow/environment.md). `ExecutionProvider.current` returns `ExecutionProvider::GitHub` when `GITHUB_ACTIONS=true`, and the base `RubyGemRelease::ExecutionProvider` otherwise. An explicit provider wins. No GitLab provider is included.
 
-Changing the provider does not change hosting. The standard workflow defaults to [GitHub Releases](hosting/github_release.md). Pass `hosting:` or `hosting: nil` yourself.
+Changing the provider does not change hosting. The standard workflow defaults to [GitHub Releases](release_host/github.md). Pass `host:` or `host: nil` yourself.
 
 ### Base Provider
 

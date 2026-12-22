@@ -13,7 +13,7 @@ RSpec.describe RubyGemRelease::Workflow::State do
     Dir.mktmpdir do |directory|
       path = described_class.create!(directory: directory)
       state = described_class.new(path: path)
-      ctx = RubyGemRelease::ExecutionContext.new(release: nil, task: 'release:validate', state: state)
+      ctx = RubyGemRelease::ReleaseHookContext.new(release: nil, task: 'release:validate', state: state)
       ctx.record_analysis!(decision)
       expect(ctx.analysis).to be_nil
       later = described_class.new(path: path)
@@ -40,7 +40,7 @@ RSpec.describe RubyGemRelease::Workflow::State do
     expect { state.record_analysis!({}) }.to raise_error(ArgumentError, /semantic release decision/)
     state.record_analysis!(decision)
     state.record_next_version!('1.0.1')
-    ctx = RubyGemRelease::ExecutionContext.new(release: nil, task: 'release:success', state: state)
+    ctx = RubyGemRelease::ReleaseHookContext.new(release: nil, task: 'release:success', state: state)
     expect(ctx.analysis).to equal(decision)
     expect { state.record_analysis!(decision) }.to raise_error(ArgumentError, /already recorded/)
     Dir.mktmpdir do |directory|

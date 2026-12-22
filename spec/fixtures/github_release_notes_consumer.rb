@@ -17,7 +17,7 @@ module NoGitHub
 end
 Open3.singleton_class.prepend(NoGitHub)
 
-class RecordingHosting < RubyGemRelease::RSpec::Hosting
+class RecordingHosting < RubyGemRelease::RSpec::SimulatedReleaseHost
   def publish!(release, package:)
     super
     File.open(File.join(ENV.fetch('RELEASE_DATA_DIR'), 'hosted-notes.jsonl'), 'a') { |file| file.puts JSON.generate(release.notes) }
@@ -28,6 +28,6 @@ RubyGemRelease::Workflow::RubyGem.new(
   version: RubyGemRelease::Version::RubyConstant.new(path: 'lib/example/version.rb', constant: 'VERSION'),
   changelog: RubyGemRelease::Changelog::GitHubReleaseNotes.new(api: RubyGemRelease::RSpec::ReleaseNotesAPI.new(body: ENV.fetch('CONSUMER_NOTES'))),
   provider: RubyGemRelease::RSpec::Provider.new,
-  destination: RubyGemRelease::RSpec::Destination.new,
-  hosting: RecordingHosting.new
+  publisher: RubyGemRelease::RSpec::SimulatedRegistry.new,
+  host: RecordingHosting.new
 ).install_tasks

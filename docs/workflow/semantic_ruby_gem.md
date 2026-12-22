@@ -10,7 +10,7 @@ RubyGemRelease::Workflow::SemanticRubyGem.new(
 ).install_tasks
 ```
 
-Install only one workflow. The provider, package, destination, Git, hosting, and callbacks are replaceable, and [lifecycle hooks](hooks.md) work. It accepts [`assets:`](ruby_gem.md#assets), [`download:`](ruby_gem.md#download), [`publish:`](ruby_gem.md#github-only-releases), and [`floating_tags:`](ruby_gem.md#floating-tags) as the standard workflow does.
+Install only one workflow. The provider, package, publisher, Git, release host, and callbacks are replaceable, and [lifecycle hooks](hooks.md) work. It accepts [`assets:`](ruby_gem.md#assets), [`download:`](ruby_gem.md#download), [`destinations:`](ruby_gem.md#github-only-releases), and [`floating_tags:`](ruby_gem.md#floating-tags) as the standard workflow does.
 
 ## History and Versions
 

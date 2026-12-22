@@ -2,6 +2,89 @@
 
 Upgrade the gem and pinned workflow or action together. Apply the relevant changes below; see the linked PRs for details.
 
+## Upgrading To 0.12.0
+
+### Rename to the Shared Names
+
+Inputs, keywords, classes, hook stages, and variables now have the [names that the Releases as Code libraries share](https://github.com/dblock/releases-as-code/blob/master/design/names.md) ([#129](https://github.com/dblock/ruby-gem-release/pull/129)). The old names no longer work. Behavior is the same.
+
+#### Workflow and Action Inputs
+
+| Old                 | New                                             |
+| ---                 | ---                                             |
+| `system-setup`      | `system-setup-command` (reusable workflow only) |
+| `prepare-artifacts` | `prepare-artifacts-command`                     |
+| `validate`          | `validate-command`                              |
+| `prepare`           | `prepare-command`                               |
+| `test`              | `test-command`                                  |
+| `publish`           | `publish-command`                               |
+| `bump`              | `bump-command`                                  |
+| `success`           | `success-command`                               |
+| `failure`           | `failure-command`                               |
+
+The default `git-user-email` is now `41898282+github-actions[bot]@users.noreply.github.com`.
+
+#### Keywords and Values
+
+| Old                                        | New                                            |
+| ---                                        | ---                                            |
+| `destination:`                             | `publisher:`                                   |
+| `hosting:`                                 | `host:`                                        |
+| `Channel.new(publish:)`                    | `Channel.new(destinations:)`                   |
+| `:hosting`                                 | `:github`                                      |
+| `:destination`                             | `:rubygems`                                    |
+| `Workflow::Preflight.new(publish:)`        | `Workflow::Preflight.new(destinations:)`       |
+| `Channel#publish`, `Channel#publish?`      | `Channel#destinations`, `Channel#destination?` |
+| `Channel::PUBLISH`                         | `Channel::DESTINATIONS`                        |
+| `verification_delay:`                      | `verification_delay_seconds:`                  |
+| `workflow.destination`, `workflow.hosting` | `workflow.publisher`, `workflow.host`          |
+
+#### Classes
+
+| Old                      | New                           |
+| ---                      | ---                           |
+| `Destination`            | `Publisher`                   |
+| `Destination::RubyGems`  | `Publisher::RubyGems`         |
+| `Hosting::GitHubRelease` | `ReleaseHost::GitHub`         |
+| `Download::URL`          | `Download::Url`               |
+| `Workflow::Hooks`        | `Workflow::LifecycleHooks`    |
+| `ExecutionContext`       | `ReleaseHookContext`          |
+| `RSpec::Destination`     | `RSpec::SimulatedRegistry`    |
+| `RSpec::Hosting`         | `RSpec::SimulatedReleaseHost` |
+| `RSpec::Project`         | `RSpec::ReleaseTestProject`   |
+
+The `require` paths follow the classes, such as `ruby-gem-release/release_host/github`.
+
+#### Hook Stages
+
+| Old                      | New        |
+| ---                      | ---        |
+| `prepare_release`        | `prepare`  |
+| `checkpoint`             | `preserve` |
+| `commit_release`         | `commit`   |
+| `build_package`          | `build`    |
+| `tag_release`            | `tag`      |
+| `publish_registry`       | `publish`  |
+| `push_release`           | `push`     |
+| `publish_hosted_release` | `host`     |
+| `prepare_next`           | `next`     |
+
+`before` and `after` raise for an old name. Code that compares `ctx.stage` or `failure.error.stage` with an old name must change too. `failure.phase` holds step IDs and task names, which are the same. The `release:workflow:checkpoint` task and `workflow.checkpoint!` keep their names.
+
+#### Asset Command Variables
+
+| Old                       | New                   |
+| ---                       | ---                   |
+| `RELEASE_ASSET_DIRECTORY` | `RGR_ASSET_DIRECTORY` |
+| `RELEASE_VERSION`         | `RGR_RELEASE_VERSION` |
+| `RELEASE_COMMIT`          | `RGR_RELEASE_COMMIT`  |
+
+This applies to the `package_command:` and `artifact_check_command:` of `Assets`. The `{artifact-directory}`, `{release-version}`, and `{release-commit}` placeholders are the same.
+
+The errors that named the replacements for `bump:` and `expand_references:` are gone. These keywords now raise Ruby's unknown keyword error.
+
+Finish or [recover](RELEASING.md#verify-and-recover) an interrupted release before you upgrade. A rerun uses the commit and the pinned workflow that the release started with.
+
 ## Upgrading To 0.11.0
 
 ### Grant `actions: read`

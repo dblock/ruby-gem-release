@@ -2,7 +2,7 @@
 
 require 'digest'
 require 'fileutils'
-require_relative '../destination'
+require_relative '../publisher'
 
 module RubyGemRelease
   module RSpec
@@ -30,7 +30,7 @@ module RubyGemRelease
       end
     end
 
-    class Destination < RubyGemRelease::Destination
+    class SimulatedRegistry < RubyGemRelease::Publisher
       include Publication
 
       def initialize(directory: ENV.fetch('RELEASE_DATA_DIR'), failure: nil)
@@ -40,7 +40,7 @@ module RubyGemRelease
       end
     end
 
-    class Hosting
+    class SimulatedReleaseHost
       include Publication
 
       def initialize(directory: ENV.fetch('RELEASE_DATA_DIR'), failure: nil)
