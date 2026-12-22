@@ -321,6 +321,13 @@ RSpec.describe 'Release interface contracts' do
     end
   end
 
+  it 'cancels superseded pull request checks without grouping other runs', :aggregate_failures do
+    %w[test lint package release-integration danger].each do |name|
+      expect(YAML.load_file(".github/workflows/#{name}.yml").fetch('concurrency'))
+        .to eq({ 'group' => '${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}', 'cancel-in-progress' => true }), name
+    end
+  end
+
   context 'with Danger reporting workflows' do
     let(:producer) { YAML.load_file('.github/workflows/danger.yml') }
     let(:commenter) { YAML.load_file('.github/workflows/danger-comment.yml') }
