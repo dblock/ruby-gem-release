@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.12.0 (Next)
+## 0.12.0 (2026/12/22)
 
 - [#119](https://github.com/dblock/ruby-gem-release/pull/119): Publish `docker save` release assets to container registries with `containers:` and `RubyGemRelease::ContainerTarget`, without Docker in the release job. The GitHub token logs in only to `ghcr.io`, and other registries need `auth: :variables` - [@dblock](https://github.com/dblock).
 - [#120](https://github.com/dblock/ruby-gem-release/pull/120): Give the README the same layout as the other Releases as Code libraries and link to them, and point agents to the conventions they share - [@dblock](https://github.com/dblock).
@@ -19,7 +19,6 @@
 - [#136](https://github.com/dblock/ruby-gem-release/pull/136): Cancel superseded pull request checks in CI - [@dblock](https://github.com/dblock).
 - [#138](https://github.com/dblock/ruby-gem-release/pull/138): Retry GitHub Release creation while GitHub does not see the pushed tag, and let a rerun from the source commit pass the push access check once the release commit is pushed - [@dblock](https://github.com/dblock).
 - [#139](https://github.com/dblock/ruby-gem-release/pull/139): Retry reading the uploaded recovery artifact while GitHub does not show it yet, instead of failing the release - [@dblock](https://github.com/dblock).
-- Your contribution here.
 
 ## 0.11.0 (2026/12/19)
 
