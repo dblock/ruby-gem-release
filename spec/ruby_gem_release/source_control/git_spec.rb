@@ -82,6 +82,106 @@ RSpec.describe RubyGemRelease::SourceControl::Git do
     expect { git.check_newer_version!('1.3.0.beta1') }.to raise_error(ArgumentError, /not higher than 1\.3\.0\.rc1/)
   end
 
+  it 'compares a channel build with the stable releases on the latest commit of the branch', :aggregate_failures do
+    source = git.head
+    command('commit', '--quiet', '--allow-empty', '-m', 'Release')
+    command('tag', 'v1.3.0')
+    command('commit', '--quiet', '--allow-empty', '-m', 'Manual prerelease')
+    command('tag', 'v2.0.0.rc1')
+    command('push', '--quiet', '--tags', 'origin', 'master')
+    command('reset', '--quiet', '--hard', source)
+    command('tag', '--delete', 'v1.3.0', 'v2.0.0.rc1')
+
+    ENV['RELEASE_CHANNEL'] = 'next'
+    expect { git.check_newer_version!('1.4.0', build: '1.4.0.pre.next.1') }.not_to raise_error
+    expect { git.check_newer_version!('1.3.0', build: '1.3.0.pre.next.1') }.to raise_error(ArgumentError, /not higher than 1\.3\.0,/)
+
+    command('commit', '--quiet', '--allow-empty', '-m', 'Channel build')
+    command('tag', 'v1.3.0.pre.next.1')
+    command('reset', '--quiet', '--hard', source)
+    expect { git.check_newer_version!('1.3.0', build: '1.3.0.pre.next.1') }.not_to raise_error
+  end
+
+  context 'with release edits' do
+    before do
+      File.write('notes', 'pending')
+      command('add', 'notes')
+      command('commit', '--quiet', '-m', 'Notes')
+    end
+
+    def edit
+      File.write('version', 'release')
+      File.delete('notes')
+      File.write('added', 'new')
+    end
+
+    it 'restores the edited files after a later failure, leaving and listing new files and other changes', :aggregate_failures do
+      git.stage_release! { edit }
+      File.write('other', 'validation output')
+
+      expect { git.restore_release! }.to output(/Restored the release files.*"added".*"other"/m).to_stderr
+      expect(File.read('version')).to eq('1.2.3')
+      expect(File.read('notes')).to eq('pending')
+      expect(File.read('added')).to eq('new')
+      expect(command('status', '--porcelain').lines(chomp: true)).to contain_exactly('?? added', '?? other')
+      expect { git.restore_release! }.not_to output.to_stderr
+    end
+
+    it 'restores the edited files when preparation fails', :aggregate_failures do
+      expect do
+        git.stage_release! do
+          edit
+          raise 'broken'
+        end
+      end.to raise_error('broken').and output(/Restored the release files/).to_stderr
+      expect(File.read('version')).to eq('1.2.3')
+      expect(File.read('notes')).to eq('pending')
+      expect(File.read('added')).to eq('new')
+    end
+
+    it 'keeps the preparation error when restoring fails too' do
+      expect do
+        git.stage_release! do
+          File.write('version', 'release')
+          File.write('.git/index.lock', '')
+          raise 'broken'
+        end
+      end.to raise_error('broken').and output(/Restoring the release files failed/).to_stderr
+    end
+
+    it 'discards nothing when a later step finds changes that the release did not make', :aggregate_failures do
+      git.stage_release! { File.write('version', 'release') }
+      File.write('version', 'mine')
+      expect { git.stage_release! { nil } }.to raise_error(/commit refused/)
+      git.restore_release!
+      expect(File.read('version')).to eq('mine')
+    end
+
+    it 'discards nothing when the checkout is dirty at capture', :aggregate_failures do
+      git.stage_release! { File.write('version', 'release') }
+      File.write('version', 'mine')
+      expect { git.check_clean! }.to raise_error(/clean checkout/)
+      git.restore_release!
+      expect(File.read('version')).to eq('mine')
+    end
+
+    it 'restores nothing once the release is committed, or a later checkout is clean', :aggregate_failures do
+      git.stage_release! { File.write('version', 'release files') }
+      git.commit!(release)
+      File.write('version', 'later')
+      git.restore_release!
+      expect(File.read('version')).to eq('later')
+
+      command('checkout', '--quiet', '--', 'version')
+      git.stage_release! { File.write('version', 'release again') }
+      command('reset', '--quiet', '--hard')
+      git.check_clean!
+      File.write('version', 'mine')
+      git.restore_release!
+      expect(File.read('version')).to eq('mine')
+    end
+  end
+
   it 'allows a rerun from the source commit of a tagged release commit' do
     source = git.head
     command('commit', '--quiet', '--allow-empty', '-m', 'Release')

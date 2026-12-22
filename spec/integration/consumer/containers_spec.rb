@@ -41,7 +41,7 @@ RSpec.describe 'Container publication integration' do
 
   def preserve(project)
     project.environment['INPUT_VERSION'] = ''
-    %w[release:workflow:capture release:validate release:prepare release:workflow:resolve release:workflow:preserve].each { |name| project.run_task(name) }
+    %w[release:workflow:capture release:prepare release:validate release:workflow:resolve release:workflow:preserve].each { |name| project.run_task(name) }
   end
 
   it 'pushes one index of both platforms after the hosted release, and writes nothing on a retry', :aggregate_failures do

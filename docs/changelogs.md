@@ -32,7 +32,7 @@ This applies to `KeepAChangelog` and `Intridea`. Their parent, `Changelog::Base`
 | `notes(version)`     | Returns a released section's body, with reference links made inline and trailing link definitions dropped. The file is unchanged.                    |
 | `next!(release)`     | Adds an unreleased section for `release.next_version` above the `release.version` section. Safe to retry.                                            |
 
-A new release needs real notes: text, lists, quotes, or nonempty code. Blank lines, headings, HTML, link definitions, and placeholders do not count, and older releases do not count either. There is no empty-release option. The standard workflow's `release:validate` checks this without writing, unless the version is already released.
+A new release needs real notes: text, lists, quotes, or nonempty code. Blank lines, headings, HTML, link definitions, and placeholders do not count, and older releases do not count either. There is no empty-release option. The standard workflow checks this when it prepares and validates a release, unless the version is already released.
 
 `release!` and `notes` raise on missing or duplicate headings, and errors name the version and path.
 

@@ -4,7 +4,7 @@
 
 ```ruby
 RubyGemRelease::Tasks.install(workflow: workflow) do |tasks|
-  tasks.validate { |_ctx| changelog.pending? }
+  tasks.validate { |ctx| changelog.released?(ctx.release.version) || changelog.pending? }
   tasks.publish { |ctx| publish(ctx) }
 end
 ```
@@ -30,15 +30,17 @@ Every run calls your callbacks again, with no saved progress, so make them [safe
 
 ## Validate
 
-`release:validate` calls `tasks.validate` before any file is edited, with the version that `prepare` will get. Raise or return `false` to fail. Any other result, even `nil`, passes. A failure reaches the failure callback with phase `validate`. There is no "skip" result.
+`release:validate` calls `tasks.validate`. The workflows run it after `release:prepare`, so it checks the edited files, and it must not change them. Raise or return `false` to fail. Any other result, even `nil`, passes. A failure reaches the failure callback with phase `validate`. There is no "skip" result.
 
 ```ruby
-tasks.validate { |_ctx| changelog.pending? }
+tasks.validate { |ctx| changelog.released?(ctx.release.version) || changelog.pending? }
 ```
+
+A workflow's edited files are restored when a release task fails before the release commit. In a custom pipeline, run `release:workflow:restore` after a failure of any other command.
 
 ## Prepare
 
-`release:prepare` calls `tasks.prepare` to edit files after validation and before tests:
+`release:prepare` calls `tasks.prepare` to edit files before validation and tests:
 
 - `ctx.release.version` is `INPUT_VERSION` if set, otherwise the starting gemspec version.
 - `ctx.release.gemspec_version` is always the starting gemspec version.

@@ -63,8 +63,7 @@ RSpec.describe 'Provider-neutral release lifecycle' do
 
   def prepare_release
     run_task('release:workflow:capture')
-    run_task('release:validate')
-    %w[release:prepare release:workflow:resolve test release:workflow:preserve].each { |name| run_task(name) }
+    %w[release:prepare release:validate release:workflow:resolve test release:workflow:preserve].each { |name| run_task(name) }
   end
 
   def fresh_runner
@@ -144,7 +143,7 @@ RSpec.describe 'Provider-neutral release lifecycle' do
                                'context_class' => 'RubyGemRelease::ReleaseHookContext', 'step' => 'release:success',
                                'provider' => 'RubyGemRelease::RSpec::Provider', 'run' => nil, 'steps' => {})
     invocations = events.select { |event| event['event'] == 'invocation' }
-    expect(invocations.map { |event| event.fetch('task') }).to eq(%w[release:workflow:capture release:validate release:prepare release:workflow:resolve test release:workflow:preserve release:publish release:bump release:success])
+    expect(invocations.map { |event| event.fetch('task') }).to eq(%w[release:workflow:capture release:prepare release:validate release:workflow:resolve test release:workflow:preserve release:publish release:bump release:success])
     expect(invocations.map { |event| event.fetch('pid') }.uniq.size).to eq(invocations.size)
   end
 
@@ -168,6 +167,17 @@ RSpec.describe 'Provider-neutral release lifecycle' do
     run_task('release:publish')
     run_task('release:bump')
     expect(run_git('--git-dir', remote, 'show', 'master:lib/example/version.rb')).to include("VERSION = '0.2.1'")
+  end
+
+  it 'restores the edited files when validation fails, so the release can run again', :aggregate_failures do
+    run_task('release:workflow:capture')
+    run_task('release:prepare')
+    expect(run_git('-C', checkout, 'status', '--porcelain')).not_to eq('')
+    run_task('release:workflow:restore')
+    expect(run_git('-C', checkout, 'status', '--porcelain')).to eq('')
+    reset_invocation
+    prepare_release
+    expect(File).to exist(artifact('release.bundle'))
   end
 
   context 'with lifecycle hooks and the built-in KeepAChangelog workflow' do
@@ -207,7 +217,7 @@ RSpec.describe 'Provider-neutral release lifecycle' do
       end
       hooks = events.select { |event| event['event'] == 'hook' }
       expect(hooks.select { |event| event['timing'] == 'before' }.map { |event| event.fetch('stage') }).to eq(
-        %w[capture validate prepare resolve_version preserve commit build tag
+        %w[capture prepare validate resolve_version preserve commit build tag
            authenticate commit build tag publish push host next commit_next push_next success]
       )
       expect(hooks.count { |event| event['stage'] == 'build' && event['timing'] == 'before' }).to eq(2)
@@ -238,9 +248,9 @@ RSpec.describe 'Provider-neutral release lifecycle' do
       commit_semantic("feat(api): Add endpoint\n\nFull commit body.")
       run_git('-C', checkout, 'push', '--quiet', 'origin', 'master')
       run_task('release:workflow:capture')
-      run_task('release:validate')
+      run_task('release:prepare')
       environment['CONSUMER_FORBID_ANALYSIS'] = 'true'
-      %w[release:prepare release:workflow:resolve test release:workflow:preserve].each { |name| run_task(name) }
+      %w[release:validate release:workflow:resolve test release:workflow:preserve].each { |name| run_task(name) }
     end
 
     it 'persists one decision across processes, publishes generated notes, and leaves development bumps disabled' do

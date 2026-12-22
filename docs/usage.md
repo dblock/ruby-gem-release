@@ -48,7 +48,7 @@ A release validates, updates the version file and changelog, publishes the gem, 
 The gem is built from `GEMSPEC_PATH` or the only gemspec in the root. The repository, branch, and artifact directory come from the checkout and workflow. Missing or ambiguous choices fail.
 
 - **Version.** A release uses the version in the repository. The optional `version` input replaces it, and is written with the version object's `set!`. Custom preparation callbacks must write it themselves.
-- **Validation.** `release:validate` fails before any edit unless the changelog has pending notes or already has a heading for this version. This applies with an explicit version too. Without a changelog, or with generated notes, it passes. Replace it with a `validate:` lambda that raises or returns `false` on failure.
+- **Validation.** `release:validate` checks the files after they are edited, and fails unless the changelog has pending notes or a heading for this version. A release that fails before its commit [restores the edited files](actions/release.md#failed-releases). This applies with an explicit version too. Without a changelog, or with generated notes, it passes. Replace it with a `validate:` lambda that raises or returns `false` on failure.
 - **Notifications.** Pass `success:` and `failure:` lambdas to `Workflow::RubyGem.new`. See [Success and Failure](tasks.md#success-and-failure).
 - **Hooks.** Add checks or file edits with [lifecycle hooks](workflow/hooks.md).
 - **Testing.** Run your real workflow in a throwaway repository with [`ruby-gem-release/rspec`](testing.md).
@@ -105,7 +105,7 @@ RubyGemRelease::Tasks.install(workflow: workflow, package: package, publisher: p
   tasks.validate { |ctx| changelog.released?(ctx.release.version) || changelog.pending? }
   tasks.prepare do |ctx|
     release = ctx.release
-    git.stage_changes! do
+    git.stage_release! do
       version.set!(release.version) unless provider.fetch('INPUT_VERSION', '').empty?
       changelog.release!(release.with_version(version.read))
     end
@@ -140,7 +140,7 @@ end
 
 - Callbacks receive a [`ReleaseHookContext`](execution.md) with an immutable [`Release`](release.md). Version changes return a copy.
 - [`Tasks`](tasks.md) does not edit files. Your callbacks do.
-- Wrap preparation edits in `git.stage_changes!`. Files changed by a custom `prepare-command` are staged before tests run.
+- Wrap preparation edits in `git.stage_release!`, so that a failure before the release commit restores them. Files changed by a custom `prepare-command` are staged before tests run.
 - Publication never stages files. Later changes fail the release instead of entering the commit.
 - Call `record_next_version!` only after the next-version commit is pushed.
 - Pass `workflow:`, so that `preserve!` can build and save artifacts before publication.

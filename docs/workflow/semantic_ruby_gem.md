@@ -60,7 +60,7 @@ semantic = RubyGemRelease::SemanticRelease.new(analyzer: analyzer)
 
 A rule matches the `type`, `scope`, and `subject` strings and the boolean `breaking` and `revert`, and all of its selectors must match. `release:` is `:major`, `:minor`, `:patch`, or `false`. Matching rules replace the defaults for that commit: the highest release wins, otherwise `false` suppresses it.
 
-An optional `validate:` callback receives the starting context. It must raise or return `false` on invalid state.
+An optional `validate:` callback receives the context of the prepared release. It must raise or return `false` on invalid state.
 
 ## Notes and Changelog
 
@@ -87,7 +87,7 @@ RubyGemRelease::Workflow::SemanticRubyGem.new(
 
 ## State and Callbacks
 
-Validation records the decision once, with `ctx.record_analysis!`. Later steps read it as `ctx.analysis` and never analyze again:
+`release:prepare` records the decision once, with `ctx.record_analysis!`, before it edits anything. Later steps read it as `ctx.analysis` and never analyze again:
 
 | Field                              | Value                                                                                               |
 | ---                                | ---                                                                                                 |

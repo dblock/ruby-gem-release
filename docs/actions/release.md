@@ -21,7 +21,7 @@ Set these under `with:`. Only `ruby-version` is required.
 | `system-setup-command`      | String  | Empty                                                   | Trusted `sh` command that installs system packages first, before checkout, without the token or `ACTIONS_*` variables.                                                                                                                                            |
 | `prepare-artifacts-command` | String  | Empty                                                   | Trusted command that prepares explicitly chosen input archives after setup, before capture.                                                                                                                                                                       |
 | `artifacts`                 | String  | Empty                                                   | Extra paths to preserve before publication, one per line, in addition to the defaults.                                                                                                                                                                            |
-| `validate-command`          | String  | `bundle exec rake release:validate`                     | Checks that a release can start, before any edits. Must exit nonzero on failure.                                                                                                                                                                                  |
+| `validate-command`          | String  | `bundle exec rake release:validate`                     | Checks the prepared release files, before tests and the release commit. Must exit nonzero on failure.                                                                                                                                                             |
 | `prepare-command`           | String  | `bundle exec rake release:prepare`                      | Updates release files before tests.                                                                                                                                                                                                                               |
 | `test-command`              | String  | `bundle exec rake`                                      | Tests the prepared release before publication.                                                                                                                                                                                                                    |
 | `publish-command`           | String  | `bundle exec rake release:publish`                      | Commits, builds, tags, publishes to RubyGems, pushes, and creates a GitHub Release.                                                                                                                                                                               |
@@ -77,7 +77,7 @@ Then run `gh workflow run release.yml -f dry-run=true`.
 
 ### Release Validation
 
-Validation runs before any edits. It fails if the changelog is malformed, or has no pending notes and no heading for this version. An existing heading lets you rerun a release. Without a changelog, validation passes. Custom changelog classes implement `pending?` and `released?(version)`, or you supply a `validate:` callback.
+Validation runs after the version and changelog are updated, so it checks the edited files. It must not change them. It fails if the changelog is malformed, or has no pending notes and no heading for this version. An existing heading lets you rerun a release. Without a changelog, validation passes. Custom changelog classes implement `pending?` and `released?(version)`, or you supply a `validate:` callback.
 
 A custom `validate-command` fails by exiting nonzero. A Ruby callback fails by raising or returning `false`. A failure skips all later steps and runs `failure-command` if Ruby is set up.
 
@@ -172,9 +172,13 @@ Releases share one concurrency group per repository, so a new release waits rath
 
 1. **Capture:** records the checkout, gemspec, version, and date. The checkout must be clean: changed, staged, or untracked files fail with their paths. [Ignore what Ruby setup writes](../../README.md#1-configure-your-gem). Tracked dependency files are not allowed.
 2. **Preflight:** checks the [prerequisites](#release-prerequisites).
-3. **Validate, prepare, test:** files changed by `prepare-command` are staged before tests. Publication rejects any later change instead of committing it. Custom bump callbacks wrap edits in `git.stage_changes!`, as in [Detailed Usage](../usage.md#custom-callbacks).
+3. **Prepare, validate, test:** files changed by `prepare-command` are staged, then validated and tested. Publication rejects any later change instead of committing it. A failure before the release commit [restores the edited files](#failed-releases). Custom bump callbacks wrap edits in `git.stage_changes!`, as in [Detailed Usage](../usage.md#custom-callbacks).
 4. **Preserve:** commits, builds, and tags locally, then uploads [recovery artifacts](#recovery-artifacts) and verifies them, and [attests](#build-provenance) the files when asked. This must succeed before `publish-command` and `bump-command`.
 5. **Publish, bump, notify:** any failure stops later steps.
+
+### Failed Releases
+
+When anything before the release commit fails, the files that `release:prepare` edited are restored. New files and other changes are left in the checkout and listed. A custom `prepare-command` that does not run `release:prepare` restores nothing.
 
 A new release must start from the latest commit of the default branch, or of a [listed branch](../workflow/ruby_gem.md#branches). Commands must be safe to rerun. A rerun reuses a matching release commit and tag without rewinding later remote commits. Conflicting tags and unrelated branch changes fail. See [Verify and Recover](../../RELEASING.md#verify-and-recover).
 

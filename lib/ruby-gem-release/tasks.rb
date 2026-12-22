@@ -138,6 +138,7 @@ module RubyGemRelease
       install_attestation_subjects_task
       install_capture_task
       install_resolve_task
+      task(:restore) { restore_release_files }
       task(:configure) { with_failure_capture('release:workflow:configure') { Workflow::Environment.new(provider: @provider).configure! } }
     end
 
@@ -346,7 +347,14 @@ module RubyGemRelease
     rescue StandardError => e
       details = @workflow.respond_to?(:failure_details) ? @workflow.failure_details(e) : {}
       Workflow::Failure.capture!(@provider.step_id(task), e, provider: @provider, **details)
+      restore_release_files
       raise
+    end
+
+    def restore_release_files
+      @workflow.restore_release! if @workflow.respond_to?(:restore_release!)
+    rescue StandardError => e
+      warn "Restoring the release files failed. #{e.message}"
     end
 
     def lifecycle(stage, ctx, **, &)

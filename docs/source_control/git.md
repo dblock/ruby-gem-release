@@ -24,6 +24,8 @@ Common rules are in [Git and Tags](https://github.com/dblock/releases-as-code/bl
 
 `check_clean!` raises on any tracked change, staged or not, and any untracked file that is not ignored. The error lists the paths. Delete generated files, restore changes, or ignore dependency output. Both Actions interfaces check after installing dependencies and before loading the gemspec.
 
+`stage_release! { ... }` does the same for the edits of a release, and remembers their paths. When the block, or anything later before `commit!`, fails, `restore_release!` puts those files back, and leaves and lists new files and other changes.
+
 `stage_changes! { ... }` requires a clean checkout, runs your trusted block, and stages every changed path, including added, renamed, and deleted files. Without a block, it stages current changes. It saves the staged tree, so files staged later cannot slip into the release. If the block raises, nothing is staged. Do not call it during publication to accept unexpected test output.
 
 ## Commit, Tag, and Push

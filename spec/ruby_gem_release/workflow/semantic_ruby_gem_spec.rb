@@ -69,6 +69,13 @@ RSpec.describe RubyGemRelease::Workflow::SemanticRubyGem do
     expect(components.fetch(:git)).not_to have_received(:commit!)
   end
 
+  it 'analyzes before preparing, so validation can follow the edits', :aggregate_failures do
+    install
+    invoke('prepare', 'validate')
+    expect(semantic).to have_received(:analyze).once
+    expect(components.fetch(:version)).to have_received(:set!).with('1.3.0')
+  end
+
   it 'releases only to GitHub with destinations: [:github]', :aggregate_failures do
     hosting = instance_double(RubyGemRelease::ReleaseHost::GitHub, publish!: nil)
     install(destinations: [:github], host: hosting)
@@ -131,10 +138,9 @@ RSpec.describe RubyGemRelease::Workflow::SemanticRubyGem do
     expect(components.fetch(:publisher)).not_to have_received(:authenticate!)
   end
 
-  it 'rejects preparation before analysis and preserves failure callbacks when state is corrupted' do
+  it 'preserves failure callbacks when state is corrupted' do
     received = nil
     install(failure: ->(failure) { received = failure })
-    expect { invoke('prepare') }.to raise_error(ArgumentError, /persisted release decision/)
     Dir.mktmpdir do |directory|
       path = File.join(directory, 'state.json')
       File.write(path, '{')

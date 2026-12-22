@@ -33,7 +33,7 @@ RSpec.describe 'Documented release configurations' do
 
   before do
     allow(RubyGemRelease::SourceControl::Git).to receive(:new).and_return(objects.fetch(:git))
-    allow(objects.fetch(:git)).to receive(:stage_changes!) { |&block| block&.call }
+    %i[stage_changes! stage_release!].each { |name| allow(objects.fetch(:git)).to receive(name) { |&block| block&.call } }
     allow(RubyGemRelease::Package::RubyGem).to receive(:new).and_return(objects.fetch(:package))
     allow(objects.fetch(:package)).to receive(:version) { version.read }
     allow(RubyGemRelease::Publisher::RubyGems).to receive(:new).and_return(objects.fetch(:publisher))
@@ -53,7 +53,7 @@ RSpec.describe 'Documented release configurations' do
         ENV['INPUT_VERSION'] = selection
         expected = selection.empty? ? '0.1.0' : selection
         next_version = selection.empty? ? '0.1.1' : '2.0.1'
-        %w[validate prepare workflow:resolve publish bump].each { |task| Rake::Task["release:#{task}"].invoke }
+        %w[prepare validate workflow:resolve publish bump].each { |task| Rake::Task["release:#{task}"].invoke }
         expect(objects.fetch(:package)).to have_received(:build!).with(have_attributes(version: expected, gemspec_version: '0.1.0', date: Date.new(2026, 11, 9)))
         expect(objects.fetch(:publisher)).to have_received(:publish!).with(have_attributes(version: expected), package: objects.fetch(:package))
         expect(objects.fetch(:publisher)).to have_received(:verify_visible!).with(have_attributes(version: expected), package: objects.fetch(:package))

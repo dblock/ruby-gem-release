@@ -185,7 +185,12 @@ module RubyGemRelease
         return unless @git.respond_to?(:check_newer_version!)
 
         base = channel && Version::Channel.parse(version, channel)&.first
-        @git.check_newer_version!(base || version)
+        base ? @git.check_newer_version!(base, build: version) : @git.check_newer_version!(version)
+      end
+
+      # A failure before the release commit puts back the edited files.
+      def stage_release!(&)
+        @git.respond_to?(:stage_release!) ? @git.stage_release!(&) : @git.stage_changes!(&)
       end
 
       def validate_release(ctx)
@@ -210,7 +215,7 @@ module RubyGemRelease
       def prepare_release(ctx)
         check_newer_version!(ctx.release.version)
         ctx = record_generated_notes(ctx)
-        @git.stage_changes! do
+        stage_release! do
           run_stage(:prepare, ctx) do
             channel ? prepare_channel_files(ctx.release) : prepare_release_files(ctx.release)
             update_release_references(@version.read) if @release_references && !channel
