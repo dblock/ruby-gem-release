@@ -130,8 +130,15 @@ module RubyGemRelease
       def configure_version!(version, next_version, version_references, release_references)
         configure_references!(version_references, release_references)
         @version = Version::Interface.check!(version)
+        configure_next_version!(next_version)
+      end
+
+      # nil skips the next development version.
+      def configure_next_version!(next_version)
+        return if next_version.nil?
+
         part = next_version.to_sym if next_version.is_a?(String) || next_version.is_a?(Symbol)
-        raise ArgumentError, 'next_version must be :major, :minor, or :patch' unless NEXT_VERSIONS.include?(part)
+        raise ArgumentError, 'next_version must be nil, :major, :minor, or :patch' unless NEXT_VERSIONS.include?(part)
         raise ArgumentError, "version object's increment! must accept part: to use next_version: #{part.inspect}" unless part == :patch || increment_accepts_part?
 
         @next_version = part
@@ -315,6 +322,7 @@ module RubyGemRelease
       # A channel release commits nothing back, so there is no next development iteration.
       def prepare_next(ctx)
         return puts("The #{channel} prerelease commits nothing back, so there is no next development iteration.") if channel
+        return puts('The next development version is disabled.') unless @next_version
 
         next_ctx = stage_next!(ctx)
         run_stage(:commit_next, next_ctx) { @git.commit_next!(next_ctx.release) }

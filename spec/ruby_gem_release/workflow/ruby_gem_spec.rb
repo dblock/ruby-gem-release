@@ -330,10 +330,19 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
     expect(version).to have_received(:increment!).with(from: '2.0.0', part: :major)
   end
 
+  it 'skips the next development version when next_version is nil', :aggregate_failures do
+    install(next_version: nil)
+    expect { Rake::Task['release:bump'].invoke }.to output("The next development version is disabled.\n").to_stdout
+    expect(version).not_to have_received(:increment!)
+    expect(objects.fetch(:changelog)).not_to have_received(:prepare_next!)
+    expect(objects.fetch(:git)).not_to have_received(:commit_next!)
+    expect(objects.fetch(:git)).not_to have_received(:push!)
+  end
+
   it 'rejects unknown next version parts at construction', :aggregate_failures do
-    [:build, nil, 1, ''].each do |next_version|
+    [:build, 'disabled', 1, ''].each do |next_version|
       expect { described_class.new(version: version, changelog: nil, next_version: next_version) }
-        .to raise_error(ArgumentError, 'next_version must be :major, :minor, or :patch')
+        .to raise_error(ArgumentError, 'next_version must be nil, :major, :minor, or :patch')
     end
   end
 

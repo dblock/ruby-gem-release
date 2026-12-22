@@ -22,7 +22,7 @@ Hooks receive a read-only context:
 - `ctx.release` is the current release. It is `nil` before `capture`.
 - `ctx.stage`, `ctx.hook` (`:before` or `:after`), and `ctx.hook_index` (from 1) identify the hook.
 - In semantic workflows, `ctx.analysis` and the selected version are available after `validate`.
-- `ctx.release.next_version` is set after `prepare_next`.
+- `ctx.release.next_version` is set after `prepare_next`, and stays `nil` without a next development version.
 
 ## Order
 
@@ -46,7 +46,7 @@ Retried tasks and jobs run hooks again, so make them safe to repeat. Some hooks 
 
 - `authenticate` hooks, when the destination shows the version is already published;
 - hosting and `publish_containers` hooks, when hosting is disabled or a channel build does not publish to it;
-- semantic development hooks, when `next_version:` is `nil`.
+- `prepare_next`, `commit_next`, and `push_next` hooks, when `next_version:` is `nil`.
 
 Each Actions step reloads the Rakefile and registers hooks again; nothing is saved between steps.
 

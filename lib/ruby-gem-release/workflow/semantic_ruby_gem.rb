@@ -17,8 +17,7 @@ module RubyGemRelease
         raise ArgumentError, 'semantic releases do not support prerelease channels; use Workflow::RubyGem' if options.key?(:channels)
 
         @semantic_release = semantic_release
-        @bump = !next_version.nil?
-        super(changelog: changelog, next_version: next_version || :patch, **options)
+        super(changelog: changelog, next_version: next_version, **options)
       end
 
       def environment
@@ -41,7 +40,7 @@ module RubyGemRelease
 
       def install_result_callbacks(tasks)
         tasks.publish { |ctx| with_decision(ctx) { publish(ctx) } }
-        tasks.bump { |ctx| with_decision(ctx) { prepare_next(ctx) if @bump } }
+        tasks.bump { |ctx| with_decision(ctx) { prepare_next(ctx) } }
         tasks.success { |ctx| with_decision(ctx) { @success&.call(ctx) } }
       end
 
