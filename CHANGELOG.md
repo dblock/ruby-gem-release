@@ -5,6 +5,7 @@
 - [#119](https://github.com/dblock/ruby-gem-release/pull/119): Publish `docker save` release assets to container registries with `containers:` and `RubyGemRelease::Container`, without Docker in the release job. The GitHub token logs in only to `ghcr.io`, and other registries need `auth:` variables - [@dblock](https://github.com/dblock).
 - [#120](https://github.com/dblock/ruby-gem-release/pull/120): Give the README the same layout as the other Releases as Code libraries and link to them, and point agents to the conventions they share - [@dblock](https://github.com/dblock).
 - [#121](https://github.com/dblock/ruby-gem-release/pull/121): Move floating Git tags, such as `v1` and `v1.2`, to each stable release with `floating_tags:` - [@dblock](https://github.com/dblock).
+- [#122](https://github.com/dblock/ruby-gem-release/pull/122): Add `release:trust:add` and `release:trust:list` to set up RubyGems trusted publishers - [@dblock](https://github.com/dblock).
 - Your contribution here.
 
 ## 0.11.0 (2026/12/19)
