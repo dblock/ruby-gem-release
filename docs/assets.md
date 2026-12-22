@@ -17,7 +17,7 @@ RubyGemRelease::Workflow::RubyGem.new(
 ).install_tasks
 ```
 
-Without `assets:`, releases are unchanged.
+Your project selects, builds, and checks the files. See [Release Assets](https://github.com/dblock/releases-as-code/blob/master/DESIGN.md#release-assets).
 
 ## Settings
 
@@ -27,13 +27,13 @@ Without `assets:`, releases are unchanged.
 | `package_command:`        | Trusted command that builds the files, as an array of arguments. Optional with `download:`. |
 | `artifact_check_command:` | Required trusted command that checks the retained copies, as an array of arguments.         |
 
-`directory:` sets the release data directory and defaults to `RELEASE_DATA_DIR`, like [`Package::RubyGem`](package/ruby_gem.md#directory); pass `directory: provider.directory` with a custom execution provider. The inventory takes its name from the first package archive, so a custom package must produce gem files.
+`directory:` sets the release data directory and defaults to `RELEASE_DATA_DIR`, like [`Package::RubyGem`](packages.md#gem-options); pass `directory: provider.directory` with a custom execution provider. The inventory takes its name from the first package archive, so a custom package must produce gem files.
 
-Commands are argument arrays, not shell strings; they run without a shell from the repository root. Wrap a pipeline in `['bash', '-c', '...']` if you need one. The workflow's `package:` keyword is the gem package object, so the asset build command is named `package_command:`.
+Commands are argument arrays, not shell strings; they run without a shell from the repository root. Wrap a pipeline in `['bash', '-c', '...']` if you need one.
 
 ## Order
 
-During the checkpoint and again during publication, after the release commit and the gem build and before the tag, the workflow runs the `build_assets` [lifecycle stage](workflow/hooks.md):
+The `build_assets` [lifecycle stage](workflow/hooks.md) runs after the release commit and the gem build, before the tag, in both the checkpoint and publication:
 
 1. `package_command` runs on the exact commit that will be tagged, after any [downloads](download.md). It receives `SOURCE_DATE_EPOCH`, the time of the source commit after capture, so it can build reproducibly.
 2. Each glob in `files:` must match at least one regular file. Matches under `.git` and directories are skipped. Symbolic links, and files reached through one, fail. File names must use only letters, digits, `.`, `_`, `+`, and `-`, starting with a letter or digit, so GitHub keeps them unchanged. They must be distinct and must not collide with the gem file names, `release.gem`, `release.json`, `release.bundle`, or the inventory.
@@ -62,4 +62,4 @@ The workflow and composite action preserve `release-assets/` in the recovery art
 
 ## Hosting
 
-The default [`Hosting::GitHubRelease`](hosting/github_release.md#release-assets) attaches the retained files and the inventory after verifying them again. On a retry, a hosted asset with the same SHA-256 is reused, and a missing one is uploaded. A hosted asset with the same name and different content is never replaced: publication stops with an error. Custom hosting objects receive the `Assets` object as `assets:` in `publish!(release, package:, assets:)` only when assets are configured; call `assets.artifacts(release)` for the verified paths.
+The default [`Hosting::GitHubRelease`](hosting/github_release.md#publish) attaches the retained files and the inventory after verifying them again. On a retry, a hosted asset with the same SHA-256 is reused, and a missing one is uploaded. A hosted asset with the same name and different content is never replaced: publication stops with an error. Custom hosting objects receive the `Assets` object as `assets:` in `publish!(release, package:, assets:)` only when assets are configured; call `assets.artifacts(release)` for the verified paths.

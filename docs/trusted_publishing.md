@@ -1,6 +1,6 @@
 # Trusted Publishing Setup
 
-[Trusted Publishing](https://guides.rubygems.org/trusted-publishing/) lets the release workflow publish without a stored API key. Two Rake tasks set it up for a gem that already exists on RubyGems. For a new gem, use the RubyGems website, as [below](#new-gems).
+[Trusted Publishing](https://guides.rubygems.org/trusted-publishing/) lets the release workflow publish without a stored API key. Two Rake tasks set it up for a gem that already exists on RubyGems. For a new gem, see [New Gems](#new-gems).
 
 The tasks come with [`install_tasks`](workflow/ruby_gem.md) and [`Tasks.install`](tasks.md).
 
@@ -44,4 +44,4 @@ For another reusable workflow, set `WORKFLOW_REPOSITORY=owner/name` and `WORKFLO
 
 RubyGems has no API to trust a publisher for a gem that does not exist yet. Create a [pending trusted publisher](https://rubygems.org/profile/oidc/pending_trusted_publishers) on the website, with the values that `release:trust:add DRY_RUN=true` prints. It expires after 12 hours, so release soon after. See [First Release](../README.md#4-make-a-release).
 
-There is no `reserve` or `bootstrap` task. The [acceptable use policy](https://rubygems.org/policies/acceptable-use) of RubyGems forbids a package that exists only to reserve a name for a long time.
+There is no `reserve` or `bootstrap` task: the first release creates the gem. See [New Packages](https://github.com/dblock/releases-as-code/blob/master/DESIGN.md#new-packages) and the RubyGems [acceptable use policy](https://rubygems.org/policies/acceptable-use).

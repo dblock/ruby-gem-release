@@ -1,6 +1,6 @@
 # Working on `ruby-gem-release`
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) for setup, commands, tests, and PR rules, and [DESIGN.md](DESIGN.md) for the design. This project provides GitHub Actions interfaces and Ruby release tasks, not a general-purpose release service. The registry client in `lib/ruby-gem-release/container/` only publishes a release's image assets; it does not build, pull, or manage images.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) for setup, commands, tests, and PR rules, and [DESIGN.md](DESIGN.md) for the design and how it differs from the [specification](https://github.com/dblock/releases-as-code/blob/master/DESIGN.md). This project provides GitHub Actions interfaces and Ruby release tasks, not a general-purpose release service. The registry client in `lib/ruby-gem-release/container/` only publishes a release's image assets; it does not build, pull, or manage images.
 
 ## Rules to Keep
 
@@ -17,7 +17,7 @@ Do not break these:
 - Do not stub environment exports or installed-gem loading in the portable consumer specs.
 - Profile the test harness before and after changing it; do not assume a speedup.
 - Keep the logo, its provenance, and its README placement as described in [DESIGN.md](DESIGN.md#self-release-and-artwork).
-- Public parameters take values that say what they mean, not true/false switches. This covers workflow and action inputs, keyword arguments, Rake task arguments, and environment variables given to callbacks. For example, a version such as `1.2.0.rc1` makes a prerelease, not `prerelease: true`. Version `next` selects a channel build. A channel lists where its builds go, as in `publish: %i[github rubygems]`. Attestations are a list of kinds, as in `attestations: build-provenance`, not `attest: true`. `dry-run` is the exception and stays a boolean. Released switches, such as `latest:` on `Hosting::GitHubRelease`, stay until a breaking release replaces them; don't add new ones.
+- Follow the specification's [Public Parameters](https://github.com/dblock/releases-as-code/blob/master/DESIGN.md#public-parameters) rule in workflow and action inputs, keyword arguments, Rake task arguments, and environment variables given to callbacks. A channel lists where its builds go, as in `publish: %i[github rubygems]`. `dry-run` is the only boolean. Released switches, such as `latest:` on `Hosting::GitHubRelease`, stay until a breaking release replaces them.
 
 ## Safety
 

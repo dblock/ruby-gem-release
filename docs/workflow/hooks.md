@@ -10,50 +10,49 @@ workflow.after(:prepare_next) { |ctx| update_development_readme(ctx) }
 workflow.install_tasks
 ```
 
-Each stage runs its before hooks, the built-in step, then its after hooks, each in registration order. After hooks run only if the step succeeded. Hooks add behavior; they never replace versioning, changelog, publication, Git, hosting, or validation.
+Each stage runs its before hooks, the built-in step, then its after hooks, in registration order. After hooks run only if the step succeeded. Hooks add behavior and cannot replace a step.
 
-To remove changelog placeholders or restore categories, use the [changelog contribution template options](../changelog/keep_a_changelog.md#contribution-templates) instead of a hook. To update a README section, use the [Markdown section helper](../markdown.md) in your hook.
+To remove changelog placeholders or restore categories, use [contribution templates](../changelogs.md#contribution-templates). To update a README section, use the [Markdown section helper](../markdown.md). For a full example, see the [consumer Rakefile](../../examples/lifecycle_hooks/Rakefile) and its [spec](../../examples/lifecycle_hooks/spec/release_spec.rb).
 
 ## Context
 
 Hooks receive a read-only context:
 
-- `ctx.workflow` is the configured workflow.
-- `ctx.release` is the current release. It is `nil` before `capture`.
-- `ctx.stage`, `ctx.hook` (`:before` or `:after`), and `ctx.hook_index` (from 1) identify the hook.
-- In semantic workflows, `ctx.analysis` and the selected version are available after `validate`.
-- `ctx.release.next_version` is set after `prepare_next`, and stays `nil` without a next development version.
+- `ctx.workflow`: the configured workflow.
+- `ctx.release`: the current release, `nil` before `capture`. Its `next_version` is set after `prepare_next`, and stays `nil` without a next development version.
+- `ctx.stage`, `ctx.hook` (`:before` or `:after`), and `ctx.hook_index` (from 1).
+- `ctx.analysis`: in semantic workflows, the release decision, after `validate`.
 
 ## Order
 
-Every stage below supports both timings. This is the Actions order; a Rake task run directly runs only its own stages.
+This is the Actions order. Every stage takes before and after hooks. A Rake task run by hand runs only its own stages.
 
-1. Setup: `capture`, `validate`, `prepare_release`, `resolve_version`. The `test` command runs next; it is not a hook stage.
-2. Checkpoint: `checkpoint`, which wraps `commit_release`, `download_files` (when [downloads](../download.md) are configured), `build_package`, `build_assets` (when [assets](../assets.md) are configured), `check_containers` (when [containers](../containers.md) are configured), and `tag_release`.
-3. Publication: Actions saves artifacts, then runs `authenticate`, `commit_release`, `download_files`, `build_package`, `build_assets`, `tag_release`, `publish_registry`, `push_release`, `publish_hosted_release` (when hosting is enabled), `publish_containers` (when containers are configured), and `move_floating_tags` (when a stable release has [floating tags](ruby_gem.md#floating-tags)).
+1. Setup: `capture`, `validate`, `prepare_release`, `resolve_version`. The `test` command then runs, and has no hooks.
+2. Checkpoint: `checkpoint`, which wraps `commit_release`, `download_files`, `build_package`, `build_assets`, `check_containers`, and `tag_release`.
+3. Publication: `authenticate`, `commit_release`, `download_files`, `build_package`, `build_assets`, `tag_release`, `publish_registry`, `push_release`, `publish_hosted_release`, `publish_containers`, `move_floating_tags`.
 4. Next development version: `prepare_next`, `commit_next`, `push_next`, `success`.
-5. On failure: `failure`, inside the failure-reporting task.
+5. On failure: `failure`.
 
-In Actions, `commit_release`, `download_files`, `build_package`, `build_assets`, and `tag_release` hooks run twice: in the checkpoint and again in publication. `release:publish` run on its own authenticates and runs them once. `push_release` pushes the release commit and tag; `push_next` pushes only the development commit.
+Stages for [downloads](../download.md), [assets](../assets.md), [containers](../containers.md), hosting, and [floating tags](ruby_gem.md#floating-tags) run only when configured. Floating tags move only for stable releases.
+
+In Actions, `commit_release`, `download_files`, `build_package`, `build_assets`, and `tag_release` hooks run twice, in the checkpoint and in publication. `release:publish` run on its own runs them once. `push_release` pushes the release commit and tag. `push_next` pushes only the development commit.
 
 ## Safe Edits and Retries
 
-Edit files only in `prepare_release` and `prepare_next` hooks. These hooks run inside `git.stage_changes!`, so their edits go into the release or next-development commit. If a hook raises, later hooks and the stage's after hooks are skipped and the release stops. Changed files are not rolled back.
+Edit files only in `prepare_release` and `prepare_next` hooks. Their edits go into the release commit or the next development commit. Use other hooks only to check or observe: publication rebuilds the package, so edits to built files may be lost.
 
-Use other hooks only to check or observe. Publication rebuilds the package, so edits to built files may be lost. If you replace a workflow operation, keep its publication order and concurrency checks.
+If a hook raises, the remaining hooks of the stage are skipped and the release stops. Changed files are not rolled back.
 
-Retried tasks and jobs run hooks again, so make them safe to repeat. Some hooks are skipped:
+Reruns run hooks again, so make them safe to repeat. These hooks are skipped:
 
-- `authenticate` hooks, when the destination shows the version is already published;
-- hosting and `publish_containers` hooks, when hosting is disabled or a channel build does not publish to it;
-- `prepare_next`, `commit_next`, and `push_next` hooks, when `next_version:` is `nil`.
+- `authenticate`, when the version is already published;
+- `publish_hosted_release` and `publish_containers`, when hosting is off or a channel build does not use it;
+- `prepare_next`, `commit_next`, and `push_next`, when `next_version:` is `nil`.
 
-Each Actions step reloads the Rakefile and registers hooks again; nothing is saved between steps.
+Each Actions step reloads the Rakefile and registers hooks again. Nothing is saved between steps.
 
 ## Callbacks and Failures
 
-`success:` and `failure:` callbacks run inside their stages, between before and after hooks. To add checks, use `before(:validate)` or `after(:validate)`; the `validate:` option replaces validation entirely.
+`success:` and `failure:` callbacks run inside their stages, between the before and after hooks. To add checks, use `before(:validate)` or `after(:validate)`. The `validate:` option replaces validation entirely.
 
-A hook exception keeps its class and message, and the failure records `failure.error.stage`, `.hook`, and `.hook_index`. Built-in failures have no hook or index. `failure.phase` is the task or Actions step that failed.
-
-For a full example, see the [consumer Rakefile](../../examples/lifecycle_hooks/Rakefile), its [release spec](../../examples/lifecycle_hooks/spec/release_spec.rb), and the [testing helpers](../testing.md).
+A hook exception keeps its class and message, and `failure.error.stage`, `.hook`, and `.hook_index` identify it. Built-in failures have no hook or index. `failure.phase` is the task or Actions step that failed.

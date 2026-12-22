@@ -1,50 +1,31 @@
 # `RubyGemRelease::Workflow::RubyGemsCredentials`
 
-`RubyGemsCredentials` uses RubyGems Trusted Publishing to trade the CI job's identity token for a short-lived API key, so you never store one. It works for existing gems and a new gem's first release. The RubyGems destination calls it during `release:publish`, so the YAML interfaces need no authentication step.
+`RubyGemsCredentials` logs in to RubyGems with [trusted publishing](https://github.com/dblock/releases-as-code/blob/master/DESIGN.md#trusted-publishing), so you store no API key. `release:publish` calls it for you, so the workflows need no login step. To set up a publisher, see [Trusted Publishing Setup](../trusted_publishing.md).
+
+The job needs `id-token: write`. Only RubyGems trusted publishing is supported: no API tokens, assumed roles, or other gem servers. Identity tokens come from GitHub Actions. Another [execution provider](../execution.md) must fetch its own token and export values.
 
 ## Owner
 
-`RubyGemsCredentials.new(owner: nil, provider: ExecutionProvider.current)` takes an optional RubyGems account ID.
-
-- For an existing gem, omit `owner` (or pass `nil` or an empty string).
-- For a first release, pass the numeric ID from your RubyGems Pending Trusted Publishers page. It names the account that will own the gem; it is not an API key. A matching, unexpired pending trusted publisher is still required.
-
-Any other value must be a positive number; spaces are rejected, not treated as empty.
+`RubyGemsCredentials.new(owner: nil, provider: ExecutionProvider.current)` takes an optional RubyGems account ID. Omit it for an existing gem. For a gem's first release, pass the numeric ID from your RubyGems Pending Trusted Publishers page, or set the workflow's `rubygems-owner` input. It names the account that will own the gem, and a matching, unexpired pending publisher is still required. Any other value must be a positive number. Spaces are rejected.
 
 ## Configure
 
-`configure!`:
+`configure!` exchanges the job's identity token, with audience `rubygems.org`, for a short-lived API key. It masks both and exports the key as `RUBYGEMS_API_KEY`, `BUNDLE_GEM__PUSH_KEY`, and `GEM_HOST_API_KEY`. It never creates or changes `~/.gem/credentials`.
 
-1. Asks the [execution provider](../execution_provider.md) for an OIDC token with audience `rubygems.org`.
-2. Posts `{jwt: token}`, plus `owner` if set, to the RubyGems trusted-publisher exchange endpoint.
-3. Masks the token and the returned API key in logs.
-4. Exports the key as `RUBYGEMS_API_KEY`, `BUNDLE_GEM__PUSH_KEY`, and `GEM_HOST_API_KEY`.
-
-On GitHub Actions, the caller must grant `id-token: write`; Actions supplies `ACTIONS_ID_TOKEN_REQUEST_URL`, `ACTIONS_ID_TOKEN_REQUEST_TOKEN`, and `GITHUB_ENV`. Other providers must fetch their own identity token and export values; this class adds no Trusted Publishing support for other platforms.
-
-The `release:workflow:credentials` task runs `configure!` for custom commands, reading optional `RUBYGEMS_OWNER_ID`.
+The `release:workflow:credentials` task runs `configure!`, reading optional `RUBYGEMS_OWNER_ID`.
 
 ## Check
 
-`check!` tests your Trusted Publishing setup without exporting anything. It runs the same exchange as `configure!`, masks both credentials, and returns:
+`check!` tests the setup without exporting anything. It returns the token's `repository`, `job_workflow_ref`, and `environment` claims, and the key's `scopes`, `expires_at`, and `owner` when present. It fails unless the key grants `push_rubygem`. The key is discarded and expires after 15 minutes.
 
-- the token's `repository`, `job_workflow_ref`, and `environment` claims;
-- the key's `scopes`, `expires_at`, and `owner`, when present.
-
-It raises unless the key grants `push_rubygem`. The key is discarded; it expires after 15 minutes. RubyGems does not report which gems a publisher covers, so a passing check does not prove it is attached to your gem.
-
-If RubyGems rejects the exchange, the error lists the token's `repository`, `job_workflow_ref`, and `environment` claims, but not the token or response body. If the claims cannot be decoded, the error is generic.
+RubyGems does not report which gems a publisher covers, so a passing check does not prove that your gem has one.
 
 ## Custom Publication Commands
 
-This class only sets environment variables. Unlike the `rubygems/configure-rubygems-credentials` action it replaces, it never creates or changes `~/.gem/credentials`.
+Callbacks run by `release:publish` see the exported variables. A custom publication command must inherit them and read the one its tool uses. `gem push` reads `GEM_HOST_API_KEY`. Do not expect a credentials file or named keys. Never log the key or save it in release artifacts.
 
-Ruby publication callbacks run by `release:publish` see the exported variables. A custom publication command must inherit them and use `GEM_HOST_API_KEY`, `RUBYGEMS_API_KEY`, or `BUNDLE_GEM__PUSH_KEY`, whichever its tool reads; the standard `gem push` uses `GEM_HOST_API_KEY`. Do not assume a credentials file or named keys exist. Never log the key or save it in release artifacts.
-
-A `publish` command override that skips `release:publish` also skips authentication, so run `release:workflow:credentials` first. Better, keep the default task and register a Ruby publication callback, so the destination authenticates for you.
-
-This class supports only the RubyGems Trusted Publishing exchange. It does not take API tokens, assume roles, or support other gem servers.
+A `publish` command that skips `release:publish` also skips the login, so run `release:workflow:credentials` first. It is simpler to keep the default command and register a Ruby publication callback.
 
 ## Errors
 
-Requests use HTTPS with timeouts and no retries. Invalid IDs, failed requests, malformed JSON, and invalid tokens fail before anything is exported. Errors never include response bodies, because they may contain credentials.
+Requests use HTTPS with timeouts and no retries. Invalid IDs, failed requests, malformed JSON, and invalid tokens fail before anything is exported. A rejected exchange lists the token's claims. Errors never include tokens or response bodies.

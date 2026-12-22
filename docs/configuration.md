@@ -32,7 +32,7 @@ For example, to release only to GitHub and keep the version unchanged after a re
 | `version-references` | none                                  | Other files that hold the version. See [Version References](#version-references).                                                                                                                                                                                                                                 |
 | `release-references` | none                                  | Files that point at the latest release.                                                                                                                                                                                                                                                                           |
 
-An unknown setting or a bad value fails before the release starts. `channels` and `branches` work only with `numeric`.
+An unknown setting or a bad value fails before the release starts. `channels` and `branches` work only with `numeric`. `timezone` is not a setting here; set it with the [workflow input](actions/release.md#timezone). See [Configuration](https://github.com/dblock/releases-as-code/blob/master/DESIGN.md#configuration) for the keys shared with other libraries.
 
 ## Version References
 
