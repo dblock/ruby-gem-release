@@ -20,12 +20,12 @@ RubyGemRelease::Workflow::RubyGem.new(
   download: RubyGemRelease::Downloads.new(
     [
       RubyGemRelease::Download::Artifact.new(name: '*', into: 'pkg/binaries'),
-      RubyGemRelease::Download::URL.new(url: 'https://example.com/data/table.txt', sha256: Digest::SHA256.hexdigest("table\n"), into: 'pkg/data')
+      RubyGemRelease::Download::Url.new(url: 'https://example.com/data/table.txt', sha256: Digest::SHA256.hexdigest("table\n"), into: 'pkg/data')
     ],
     fetcher: source
   ),
   assets: RubyGemRelease::Assets.new(files: ['pkg/binaries/*'], artifact_check_command: [Gem.ruby, '-e', 'abort unless Dir.children(ARGV[0]).size == 3', '{artifact-directory}']),
   provider: RubyGemRelease::RSpec::Provider.new,
-  destination: RubyGemRelease::RSpec::Destination.new,
-  hosting: RubyGemRelease::RSpec::Hosting.new
+  publisher: RubyGemRelease::RSpec::SimulatedRegistry.new,
+  host: RubyGemRelease::RSpec::SimulatedReleaseHost.new
 ).install_tasks

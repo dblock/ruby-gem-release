@@ -4,7 +4,7 @@ module RubyGemRelease
   # One file source the release downloads before building, into an `into:` directory.
   # Use a subclass: `Download::Artifact` for artifacts of the current GitHub Actions
   # run, `Download::ReleaseAsset` for assets of a published release of this
-  # repository, or `Download::URL` for one HTTPS file pinned by SHA-256.
+  # repository, or `Download::Url` for one HTTPS file pinned by SHA-256.
   class Download
     # The largest single download, such as an artifact ZIP or a release asset, and the largest extracted artifact.
     LIMIT = 1024 * 1024 * 1024
@@ -14,7 +14,7 @@ module RubyGemRelease
 
     # Subclasses set their own fields first, then call super, which freezes the entry.
     def initialize(into:)
-      raise ArgumentError, 'use a Download subclass: Download::Artifact, Download::ReleaseAsset, or Download::URL' if instance_of?(Download)
+      raise ArgumentError, 'use a Download subclass: Download::Artifact, Download::ReleaseAsset, or Download::Url' if instance_of?(Download)
 
       @into = checked_into(into)
       freeze

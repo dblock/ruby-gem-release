@@ -156,8 +156,8 @@ Replace only what you need.
 - **Semantic releases:** use [Conventional Commits, versions from release history, and generated notes](docs/workflow/semantic_ruby_gem.md).
 - **Release assets:** attach [project-built files](docs/assets.md) next to the gem, including [files built by other jobs](docs/download.md).
 - **Container images:** push `docker save` release assets to [container registries](docs/containers.md).
-- **Packages and registries:** override [how the gem is built](docs/packages.md) or [where it is published](docs/destination.md).
-- **Release hosting:** replace or turn off [GitHub Release creation](docs/workflow/ruby_gem.md#hosting).
+- **Packages and registries:** override [how the gem is built](docs/packages.md) or [where it is published](docs/publisher.md).
+- **Release host:** replace or turn off [GitHub Release creation](docs/workflow/ruby_gem.md#release-host).
 - **CI platforms:** supply an [execution provider](docs/execution.md). GitHub Actions is the only built-in platform. Others need their own adapter and pipeline.
 - **Your own job:** use the [composite action](docs/actions/action.md) as a step.
 - **Testing:** use [RSpec helpers and local publishing stand-ins](docs/testing.md).

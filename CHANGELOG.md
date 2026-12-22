@@ -2,15 +2,16 @@
 
 ## 0.12.0 (Next)
 
-- [#119](https://github.com/dblock/ruby-gem-release/pull/119): Publish `docker save` release assets to container registries with `containers:` and `RubyGemRelease::Container`, without Docker in the release job. The GitHub token logs in only to `ghcr.io`, and other registries need `auth:` variables - [@dblock](https://github.com/dblock).
+- [#119](https://github.com/dblock/ruby-gem-release/pull/119): Publish `docker save` release assets to container registries with `containers:` and `RubyGemRelease::ContainerTarget`, without Docker in the release job. The GitHub token logs in only to `ghcr.io`, and other registries need `auth: :variables` - [@dblock](https://github.com/dblock).
 - [#120](https://github.com/dblock/ruby-gem-release/pull/120): Give the README the same layout as the other Releases as Code libraries and link to them, and point agents to the conventions they share - [@dblock](https://github.com/dblock).
 - [#121](https://github.com/dblock/ruby-gem-release/pull/121): Move floating Git tags, such as `v1` and `v1.2`, to each stable release with `floating_tags:` - [@dblock](https://github.com/dblock).
 - [#122](https://github.com/dblock/ruby-gem-release/pull/122): Add `release:trust:add` and `release:trust:list` to set up RubyGems trusted publishers - [@dblock](https://github.com/dblock).
 - [#123](https://github.com/dblock/ruby-gem-release/pull/123): Turn off the next development version with `next_version: nil` in `Workflow::RubyGem` - [@dblock](https://github.com/dblock).
-- [#124](https://github.com/dblock/ruby-gem-release/pull/124): Release only to GitHub with `publish: [:github]`. `publish:` takes `:github` and `:rubygems`, on stable releases and prerelease channels, and still accepts `:hosting` and `:destination` - [@dblock](https://github.com/dblock).
-- [#125](https://github.com/dblock/ruby-gem-release/pull/125): Build and test the release in a dry run, without pushing or publishing it, and add a `dry-run` input to the action. Custom `prepare-artifacts`, `validate`, `prepare`, and `test` commands now run in dry runs - [@dblock](https://github.com/dblock).
+- [#124](https://github.com/dblock/ruby-gem-release/pull/124): Release only to GitHub with `destinations: [:github]`. `destinations:` takes `:github` and `:rubygems`, on stable releases and prerelease channels - [@dblock](https://github.com/dblock).
+- [#125](https://github.com/dblock/ruby-gem-release/pull/125): Build and test the release in a dry run, without pushing or publishing it, and add a `dry-run` input to the action. Custom `prepare-artifacts-command`, `validate-command`, `prepare-command`, and `test-command` commands now run in dry runs - [@dblock](https://github.com/dblock).
 - [#126](https://github.com/dblock/ruby-gem-release/pull/126): Keep release settings in an optional `rgr.json`, loaded with `RubyGemRelease::Configuration` - [@dblock](https://github.com/dblock).
 - [#128](https://github.com/dblock/ruby-gem-release/pull/128): Simplify the documentation, merge the small reference pages, and link to the Releases as Code design for shared behavior - [@dblock](https://github.com/dblock).
+- [#129](https://github.com/dblock/ruby-gem-release/pull/129): Rename inputs, keywords, classes, hook stages, and asset command variables to the names that the Releases as Code libraries share. This breaks existing callers. See [Upgrading](UPGRADING.md#upgrading-to-0120) - [@dblock](https://github.com/dblock).
 - Your contribution here.
 
 ## 0.11.0 (2026/12/19)

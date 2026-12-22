@@ -20,7 +20,7 @@ module RubyGemRelease
     # Each workflow keyword and the settings that make it, in the order they are built.
     KEYWORDS = {
       version: %w[version-file version-constant], changelog: %w[changelog changelog-format placeholder], next_version: %w[next-version],
-      publish: %w[destinations], channels: %w[channels], branches: %w[branches], floating_tags: %w[floating-tags],
+      destinations: %w[destinations], channels: %w[channels], branches: %w[branches], floating_tags: %w[floating-tags],
       version_references: %w[version-references], release_references: %w[release-references]
     }.freeze
     SETTINGS = ['workflow', *KEYWORDS.values.flatten].freeze
@@ -147,7 +147,7 @@ module RubyGemRelease
       value == 'disabled' ? nil : value.to_sym
     end
 
-    def build_publish
+    def build_destinations
       publication(@settings.fetch('destinations'), 'destinations')
     end
 
@@ -168,7 +168,7 @@ module RubyGemRelease
 
     def build_channel(name, channel)
       options = {}
-      options[:publish] = publication(channel['destinations'], "channels.#{name}.destinations") if channel.key?('destinations')
+      options[:destinations] = publication(channel['destinations'], "channels.#{name}.destinations") if channel.key?('destinations')
       options[:keep] = channel['keep'] if channel.key?('keep')
       Channel.new(**options)
     end

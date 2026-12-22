@@ -15,7 +15,7 @@ RubyGemRelease::Workflow::RubyGem.new(
     # Every asset of this repository's published release v1.2.0 whose name matches.
     RubyGemRelease::Download::ReleaseAsset.new(tag: 'v1.2.0', name: 'example-1.2.0-*.tar.gz', into: 'pkg/previous'),
     # One file, which must have this SHA-256.
-    RubyGemRelease::Download::URL.new(url: 'https://example.com/data/table-2.1.txt', sha256: '<64 hexadecimal digits>', into: 'pkg/data')
+    RubyGemRelease::Download::Url.new(url: 'https://example.com/data/table-2.1.txt', sha256: '<64 hexadecimal digits>', into: 'pkg/data')
   ]
 ).install_tasks
 ```
@@ -24,7 +24,7 @@ RubyGemRelease::Workflow::RubyGem.new(
 | ---                                        | ---                                                                                                                                                                                                                                                                                                                                     |
 | `Download::Artifact` `name:`               | Every artifact of the current GitHub Actions run whose name matches `name:`, a name or a glob. Each ZIP is extracted into `into:`. The workflow's own `release-gem-*` recovery artifacts and `dry-run-release-gem-*` artifacts never match. The run must have at least one match, none expired or empty, and no two with the same name. |
 | `Download::ReleaseAsset` `tag:`, `name:`   | Every uploaded asset of this repository's published, non-draft release `tag:` whose name matches `name:`, a name or a glob. There must be at least one match.                                                                                                                                                                           |
-| `Download::URL` `url:`, `sha256:`, `name:` | One HTTPS file, saved as `name:`, which defaults to the last segment of the URL path. The download fails unless its SHA-256 equals `sha256:`.                                                                                                                                                                                           |
+| `Download::Url` `url:`, `sha256:`, `name:` | One HTTPS file, saved as `name:`, which defaults to the last segment of the URL path. The download fails unless its SHA-256 equals `sha256:`.                                                                                                                                                                                           |
 
 A download fetches only what you list, from the current run, a release of this repository, or a pinned URL. See [Downloads](https://github.com/dblock/releases-as-code/blob/master/DESIGN.md#downloads).
 
@@ -42,7 +42,7 @@ A failed download can leave files behind; remove the directory before retrying i
 
 ## Credentials
 
-Artifact and release downloads use the token that `gh` would: `GH_TOKEN`, then `GITHUB_TOKEN`, then `gh auth token`. Both interfaces set `GH_TOKEN` for the checkpoint and publication. They check the size GitHub reports and its SHA-256 digest when GitHub provides one. The token goes only to the GitHub API. Redirects to signed storage, and `Download::URL` downloads, never receive a credential. At most five redirects are followed, all on HTTPS.
+Artifact and release downloads use the token that `gh` would: `GH_TOKEN`, then `GITHUB_TOKEN`, then `gh auth token`. Both interfaces set `GH_TOKEN` for the checkpoint and publication. They check the size GitHub reports and its SHA-256 digest when GitHub provides one. The token goes only to the GitHub API. Redirects to signed storage, and `Download::Url` downloads, never receive a credential. At most five redirects are followed, all on HTTPS.
 
 Artifact downloads work only inside GitHub Actions, with `GITHUB_RUN_ID` and `GITHUB_REPOSITORY`, and need `actions: read`.
 
@@ -108,7 +108,7 @@ A [content audit](packages.md#content-audit) compares packed files with Git, so 
 
 ## Prebuilt Platform Gems
 
-Downloads can replace a `prepare-artifacts` command that runs `gh run download`. Download the platform gems that earlier jobs of the same run built, and publish them with [`Package::Prebuilt`](packages.md#several-gems) and its reviewed digests in a `Package::Collection`. A prebuilt archive needs to exist only once it is used, after the download. List the downloaded gems in the `artifacts` input to keep them in the recovery artifact:
+Downloads can replace a `prepare-artifacts-command` that runs `gh run download`. Download the platform gems that earlier jobs of the same run built, and publish them with [`Package::Prebuilt`](packages.md#several-gems) and its reviewed digests in a `Package::Collection`. A prebuilt archive needs to exist only once it is used, after the download. List the downloaded gems in the `artifacts` input to keep them in the recovery artifact:
 
 ```ruby
 provider = RubyGemRelease::ExecutionProvider.current

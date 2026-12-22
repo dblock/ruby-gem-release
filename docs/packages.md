@@ -1,6 +1,6 @@
 # Packages
 
-A package builds and checks the `.gem` archives that [destinations](destination.md) and [GitHub Releases](hosting/github_release.md) publish. It never contacts a registry. Commands use argument arrays, not a shell. Build failures, version mismatches, and changed archives raise.
+A package builds and checks the `.gem` archives that [publishers](publisher.md) and [GitHub Releases](release_host/github.md) publish. It never contacts a registry. Commands use argument arrays, not a shell. Build failures, version mismatches, and changed archives raise.
 
 ```ruby
 require 'ruby-gem-release/package/ruby_gem'
@@ -92,4 +92,4 @@ The manifest must match the given identity, and the archive must sit beside it u
 
 RubyGems checks every archive and registry entry before the first upload, and raises if a published gem has different bytes. Uploads are not atomic; a rerun uploads only the missing ones. GitHub Releases get every archive.
 
-`artifacts(release)` returns the checked paths and `packages` the frozen members. A collection has no single `artifact` or `gemspec`. A custom destination must check and publish every member.
+`artifacts(release)` returns the checked paths and `packages` the frozen members. A collection has no single `artifact` or `gemspec`. A custom publisher must check and publish every member.

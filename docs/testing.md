@@ -82,7 +82,7 @@ project.configure_workflow(
 )
 ```
 
-`configure_workflow` writes only the fixture's Rakefile. It loads your file, calls your builder with the helper's local `Provider`, `Destination`, and `Hosting` adapters, and calls `install_tasks`. `release!` and `run_task` still run the real tasks.
+`configure_workflow` writes only the fixture's Rakefile. It loads your file, calls your builder with the helper's local `Provider`, `SimulatedRegistry`, and `SimulatedReleaseHost` adapters, and calls `install_tasks`. `release!` and `run_task` still run the real tasks.
 
 `require:` is a path inside the checkout, with or without `.rb`; absolute paths, Git metadata, and paths that leave the checkout are rejected. `builder:` must be a constant and method, such as `MyProject::Release.workflow`, not arbitrary Ruby. Invalid arguments fail before the Rakefile changes.
 
@@ -95,15 +95,15 @@ project.write('Rakefile', <<~RUBY)
 
   ProjectReleaseWorkflow.build(
     provider: RubyGemRelease::RSpec::Provider.new,
-    destination: RubyGemRelease::RSpec::Destination.new(failure: 'Publication rejected'),
-    hosting: RubyGemRelease::RSpec::Hosting.new
+    publisher: RubyGemRelease::RSpec::SimulatedRegistry.new(failure: 'Publication rejected'),
+    host: RubyGemRelease::RSpec::SimulatedReleaseHost.new
   ).install_tasks
 RUBY
 ```
 
 - `Provider` passes exported values and failed-task details between fixture processes.
-- `Destination` and `Hosting` copy the exact built gem to `registry/VERSION.gem` and `hosting/VERSION.gem` under `RELEASE_DATA_DIR`, without authentication or network calls. A repeat accepts an identical gem and rejects a different checksum.
-- `Hosting` also copies configured [release assets](assets.md) and their inventory to `hosting/assets/`, accepting identical copies and rejecting different ones.
+- `SimulatedRegistry` and `SimulatedReleaseHost` copy the exact built gem to `registry/VERSION.gem` and `hosting/VERSION.gem` under `RELEASE_DATA_DIR`, without authentication or network calls. A repeat accepts an identical gem and rejects a different checksum.
+- `SimulatedReleaseHost` also copies configured [release assets](assets.md) and their inventory to `hosting/assets/`, accepting identical copies and rejecting different ones.
 - Pass `failure: 'Publication rejected'` to either adapter to simulate a failure.
 
 These adapters are not a sandbox; custom callbacks can still reach the network. Keep all Git remotes local, replace every external publication step, and never trigger a publishing Actions workflow from these specs.

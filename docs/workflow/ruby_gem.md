@@ -51,7 +51,7 @@ The list replaces the default, so include the default branch. A release from a l
 
 - pushes the release commit, tag, and next version to that branch, and leaves the default branch alone;
 - needs the checkout at the branch tip, and stops if the branch moves;
-- creates the GitHub Release with `latest: false`, unless you pass your own `hosting:`.
+- creates the GitHub Release with `latest: false`, unless you pass your own `host:`.
 
 To set up the branch:
 
@@ -88,10 +88,10 @@ RubyGemRelease::Workflow::RubyGem.new(
 
 The `version` input selects the release: empty releases the version file, `1.2.0` releases that version, and `next` builds the `next` channel. `Channel.new` takes:
 
-| Argument   | Default     | Meaning                                                                                                  |
-| ---        | ---         | ---                                                                                                      |
-| `publish:` | `[:github]` | Where builds go: `:github` (the GitHub Release) and `:rubygems`. With `hosting: nil`, use `[:rubygems]`. |
-| `keep:`    | All         | How many GitHub Releases of the channel to [keep](#keeping-channel-builds).                              |
+| Argument        | Default     | Meaning                                                                                               |
+| ---             | ---         | ---                                                                                                   |
+| `destinations:` | `[:github]` | Where builds go: `:github` (the GitHub Release) and `:rubygems`. With `host: nil`, use `[:rubygems]`. |
+| `keep:`         | All         | How many GitHub Releases of the channel to [keep](#keeping-channel-builds).                           |
 
 Channel names use lowercase letters, digits, and hyphens, and start with a letter. No part between hyphens may be empty or a number with leading zeros. `major`, `minor`, and `patch` are reserved. An undeclared name fails and lists the declared channels.
 
@@ -104,7 +104,7 @@ The build is `<version>-<channel>.<n>`, where `<version>` is the one in the vers
 | `v0.2.0-next.14`           | `0.2.0.pre.next.14`    |
 | `v0.2.0-next-gen.3`        | `0.2.0.pre.next.gen.3` |
 
-The real `0.2.0` sorts above every channel build. During a run, `INPUT_VERSION` is the channel name, and `RELEASE_CHANNEL_VERSION` and `RELEASE_VERSION` hold the gem version. A custom `prepare` command should use `RELEASE_CHANNEL_VERSION`.
+The real `0.2.0` sorts above every channel build. During a run, `INPUT_VERSION` is the channel name, and `RELEASE_CHANNEL_VERSION` and `RELEASE_VERSION` hold the gem version. A custom `prepare-command` should use `RELEASE_CHANNEL_VERSION`.
 
 ### What a Channel Release Does
 
@@ -120,7 +120,7 @@ It runs the same steps as a release, except:
 
 ### Publishing Channel Gems
 
-`Channel.new(publish: %i[github rubygems])` also pushes each build to RubyGems, with [trusted publishing](../trusted_publishing.md). `publish: [:rubygems]` skips the GitHub Release. RubyGems versions are permanent: yanking only hides them, and `keep:` does not remove them. Every passing commit adds one.
+`Channel.new(destinations: %i[github rubygems])` also pushes each build to RubyGems, with [trusted publishing](../trusted_publishing.md). `destinations: [:rubygems]` skips the GitHub Release. RubyGems versions are permanent: yanking only hides them, and `keep:` does not remove them. Every passing commit adds one.
 
 ### Using Prerelease Builds
 
@@ -155,7 +155,7 @@ RubyGemRelease::Workflow::RubyGem.new(
 - Real releases, manual prereleases, other channels, and RubyGems versions are never touched.
 - A tag left without a release is deleted on the next run.
 - If cleanup fails, the build stays published and the run fails. Rerun it to finish.
-- `keep:` needs `:github` in `publish:`, `contents: write`, and tag rulesets that allow deleting channel tags. It works with [immutable releases](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/immutable-releases), where a deleted tag name can never be reused.
+- `keep:` needs `:github` in `destinations:`, `contents: write`, and tag rulesets that allow deleting channel tags. It works with [immutable releases](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/immutable-releases), where a deleted tag name can never be reused.
 
 ### Channel Caller Workflow
 
@@ -232,9 +232,9 @@ The GitHub Release uses the release's own notes, or else `changelog.notes(versio
 
 `package:` defaults to [`Package::RubyGem`](../packages.md). A custom one implements `version`, `build!(release)`, `artifact(release)`, and `built?(release)`. `gemspec` is optional.
 
-## Destination
+## Publisher
 
-`destination:` defaults to [`Destination::RubyGems`](../destination.md). A custom one implements `authenticate!(provider:)`, `published?(release, package:)`, `publish!(release, package:)`, and `authentication`. Subclass [`Destination`](../destination.md) to keep existing credentials. It must publish the exact built archive and raise on failure, so that nothing is pushed.
+`publisher:` defaults to [`Publisher::RubyGems`](../publisher.md). A custom one implements `authenticate!(provider:)`, `published?(release, package:)`, `publish!(release, package:)`, and `authentication`. Subclass [`Publisher`](../publisher.md) to keep existing credentials. It must publish the exact built archive and raise on failure, so that nothing is pushed.
 
 ## Git
 
@@ -244,9 +244,9 @@ The GitHub Release uses the release's own notes, or else `changelog.notes(versio
 
 `provider:` defaults to [`ExecutionProvider.current`](../execution.md). It supplies inputs, passes values between steps, and provides temporary storage and platform authentication. No GitLab provider is included.
 
-## Hosting
+## Release Host
 
-`hosting:` defaults to [`Hosting::GitHubRelease`](../hosting/github_release.md). A custom one implements `publish!(release, package:)`, safe to repeat, and `prune_prereleases!(channel:, keep:, current:)` for channels with `keep:`. `hosting: nil` still publishes the gem and pushes to Git.
+`host:` defaults to [`ReleaseHost::GitHub`](../release_host/github.md). A custom one implements `publish!(release, package:)`, safe to repeat, and `prune_prereleases!(channel:, keep:, current:)` for channels with `keep:`. `host: nil` still publishes the gem and pushes to Git.
 
 ## GitHub-Only Releases
 
@@ -256,16 +256,16 @@ For a gem that is not on RubyGems, publish only to GitHub:
 RubyGemRelease::Workflow::RubyGem.new(
   version: RubyGemRelease::Version::RubyConstant.new(path: 'lib/example/version.rb', constant: 'VERSION'),
   changelog: RubyGemRelease::Changelog::KeepAChangelog.new,
-  publish: [:github]
+  destinations: [:github]
 ).install_tasks
 ```
 
-`publish:` takes `:github` and `:rubygems`, and defaults to both. The earlier names `:hosting` and `:destination` still work. A GitHub-only release:
+`destinations:` takes `:github` and `:rubygems`, and defaults to both. A GitHub-only release:
 
 - commits, tags, pushes, and attaches the gem to the GitHub Release;
 - does not log in to RubyGems, so it needs no trusted publisher, and `id-token: write` only for [attestations](../actions/release.md#build-provenance).
 
-[Containers](../containers.md) require `:github`. Channels list their own `publish:`. The reviewed workflow always publishes to RubyGems.
+[Containers](../containers.md) require `:github`. Channels list their own `destinations:`. The reviewed workflow always publishes to RubyGems.
 
 ## Assets
 

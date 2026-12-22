@@ -53,15 +53,15 @@ Dispatching this workflow starts a real release once environment protection rule
 
 Inputs, defaults, callbacks, and environment variables match the [workflow reference](release.md#inputs). The differences:
 
-- Set inputs under the step's `with:`. The action has no `runs-on`, `container`, or `system-setup` input.
+- Set inputs under the step's `with:`. The action has no `runs-on`, `container`, or `system-setup-command` input.
 - All inputs are strings. `dry-run` takes `'true'` or `'false'`.
 - `gemfile` defaults to empty, which keeps any `BUNDLE_GEMFILE` your job already sets. A value is exported for all later steps.
 - Inputs are exported through `GITHUB_ENV`, so they stay set for later steps in your job. Line breaks are rejected.
 - `timezone` exports `TZ`, which also affects your later steps.
 - A `version` that names a [prerelease channel](../workflow/ruby_gem.md#prerelease-channels), such as `next`, releases a channel build. The action checks out `github.event.workflow_run.head_sha` for it, so a `workflow_run` caller builds the commit that CI tested. It fails unless that run was a push to this repository. Your job owns the concurrency group.
-- `failure` only sees failures inside the action, not in your own steps.
+- `failure-command` only sees failures inside the action, not in your own steps.
 
-For [already-reviewed source and package collections](../workflow/reviewed_ruby_gem.md), configure `Workflow::ReviewedRubyGem` in the Rakefile. `prepare-artifacts` runs after Ruby setup, before the release tasks load, to prepare explicit input archives. `artifacts` adds paths to preserve, one per line. Both default to empty and must use reviewed inputs.
+For [already-reviewed source and package collections](../workflow/reviewed_ruby_gem.md), configure `Workflow::ReviewedRubyGem` in the Rakefile. `prepare-artifacts-command` runs after Ruby setup, before the release tasks load, to prepare explicit input archives. `artifacts` adds paths to preserve, one per line. Both default to empty and must use reviewed inputs.
 
 ## Trusted Publishing
 

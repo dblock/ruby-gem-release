@@ -13,10 +13,10 @@ end
 
 - `workflow:`: the configured workflow. Required on Actions, where its `checkpoint!` builds, tags, and preserves the release before publication.
 - `package:`: found automatically when omitted.
-- `destination:`: RubyGems by default.
+- `publisher:`: RubyGems by default.
 - `provider:`: the [execution provider](execution.md), detected automatically.
 
-Pass the same package and destination that your publication callbacks use, so that version checks and authentication agree.
+Pass the same package and publisher that your publication callbacks use, so that version checks and authentication agree.
 
 ## Install
 
@@ -24,7 +24,7 @@ Each callback takes a block and can be registered only once. Without a block, va
 
 Custom callbacks replace task behavior and do not get [lifecycle hooks](workflow/hooks.md). `Tasks` also installs `release:trust:add` and `release:trust:list`, which [set up trusted publishing](trusted_publishing.md).
 
-Callbacks receive an [`ExecutionContext`](execution.md). Its `ctx.release` is an immutable [`Release`](release.md). Step statuses and run details exist only on Actions.
+Callbacks receive a [`ReleaseHookContext`](execution.md). Its `ctx.release` is an immutable [`Release`](release.md). Step statuses and run details exist only on Actions.
 
 Every run calls your callbacks again, with no saved progress, so make them [safe to rerun](../RELEASING.md#verify-and-recover). Required environment values must hold valid versions and a `YYYY-MM-DD` date. Missing values fail.
 
@@ -48,7 +48,7 @@ The task reads optional `INPUT_VERSION`, `GEMSPEC_VERSION`, and `RELEASE_DATE`, 
 
 ## Publish
 
-`release:publish` calls `tasks.publish`, before `bump`. It first authenticates through the destination, unless the exact package is already published, or the release [goes only to GitHub](workflow/ruby_gem.md#github-only-releases). Without a callback, nothing is authenticated or published. See the [full example](usage.md#custom-callbacks).
+`release:publish` calls `tasks.publish`, before `bump`. It first authenticates through the publisher, unless the exact package is already published, or the release [goes only to GitHub](workflow/ruby_gem.md#github-only-releases). Without a callback, nothing is authenticated or published. See the [full example](usage.md#custom-callbacks).
 
 ## Bump
 
@@ -70,13 +70,13 @@ Then update the changelog, call `git.commit_next!(next_release)` and `git.push!`
 - `error`: the original exception class name, message, and backtrace (`RubyGemRelease::ReleaseFailure::CapturedError`), or `nil` when only GitHub Actions reported the failure.
 - `context`: an execution context. Its `release` can be `nil` after an early failure.
 
-A failing failure callback still leaves the job failed. It cannot run if the job fails before Ruby setup, or if environment protection stops the job. To run other commands, override the workflow's `success` or `failure` input.
+A failing failure callback still leaves the job failed. It cannot run if the job fails before Ruby setup, or if environment protection stops the job. To run other commands, override the workflow's `success-command` or `failure-command` input.
 
 ## Workflow Credentials
 
 The workflows run `release:workflow:preflight` after capture and before any edit, also in [dry runs](actions/release.md#dry-run). It runs no callback. See what [preflight](https://github.com/dblock/releases-as-code/blob/master/DESIGN.md#preflight) checks. In this library:
 
-- Trusted Publishing is checked with [`RubyGemsCredentials#check!`](workflow/ruby_gems_credentials.md#check), using optional `RUBYGEMS_OWNER_ID`. Custom destinations, [GitHub-only releases](workflow/ruby_gem.md#github-only-releases), and channels that publish only to GitHub skip it.
+- Trusted Publishing is checked with [`RubyGemsCredentials#check!`](workflow/ruby_gems_credentials.md#check), using optional `RUBYGEMS_OWNER_ID`. Custom publishers, [GitHub-only releases](workflow/ruby_gem.md#github-only-releases), and channels that publish only to GitHub skip it.
 - Push access and repository rules are checked on GitHub Actions only, for the release branch and the `vVERSION` tag. A [channel](workflow/ruby_gem.md#prerelease-channels) run checks only its tag, and reports it instead on a rerun that already pushed it.
 - With [floating tags](workflow/ruby_gem.md#floating-tags), a tag ruleset that blocks creating or updating them fails the check.
 

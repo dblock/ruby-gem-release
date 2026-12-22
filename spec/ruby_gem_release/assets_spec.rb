@@ -9,7 +9,7 @@ RSpec.describe RubyGemRelease::Assets do
   let(:root) { Dir.mktmpdir('assets-root-') }
   let(:data) { Dir.mktmpdir('assets-data-') }
   let(:release) { RubyGemRelease::Release.new(version: '1.2.3', gemspec_version: '1.2.3', date: Date.new(2026, 12, 18)) }
-  let(:check) { [Gem.ruby, '-e', 'File.write(File.join(ARGV[0], "..", "checked"), ARGV.join(" ") + " " + ENV.values_at("RELEASE_ASSET_DIRECTORY", "RELEASE_VERSION", "RELEASE_COMMIT").join(" "))', '{artifact-directory}', '{release-version}', '{release-commit}'] }
+  let(:check) { [Gem.ruby, '-e', 'File.write(File.join(ARGV[0], "..", "checked"), ARGV.join(" ") + " " + ENV.values_at("RGR_ASSET_DIRECTORY", "RGR_RELEASE_VERSION", "RGR_RELEASE_COMMIT").join(" "))', '{artifact-directory}', '{release-version}', '{release-commit}'] }
   let(:package) { [Gem.ruby, '-e', 'Dir.mkdir("dist") unless Dir.exist?("dist"); File.write("dist/tool.tar.gz", "tool"); File.write("dist/SHA256SUMS", "sums")'] }
 
   def git(*)

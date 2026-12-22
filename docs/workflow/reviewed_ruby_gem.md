@@ -12,7 +12,7 @@ RubyGemRelease::Workflow::ReviewedRubyGem.new(
   package: package,
   branches: ['master', '7-2-stable'],
   notes: RubyGemRelease::Changelog::Notes.new,
-  hosting: RubyGemRelease::Hosting::GitHubRelease.new(latest: false),
+  host: RubyGemRelease::ReleaseHost::GitHub.new(latest: false),
   provider: provider
 ).install_tasks
 ```
@@ -50,13 +50,13 @@ To publish Ruby and Java gems together, pass a [package collection](../packages.
 
 The workflows accept two optional inputs for this:
 
-- `prepare-artifacts`: a trusted command that runs after dependency setup and before capture.
+- `prepare-artifacts-command`: a trusted command that runs after dependency setup and before capture.
 - `artifacts`: extra newline-separated paths to save before publication.
 
 ```yaml
 with:
   ruby-version: '4.0'
-  prepare-artifacts: gh run download 123456 --name verified-gems --dir "$RUNNER_TEMP/reviewed"
+  prepare-artifacts-command: gh run download 123456 --name verified-gems --dir "$RUNNER_TEMP/reviewed"
   artifacts: |
     ${{ runner.temp }}/reviewed/*.gem
     ${{ runner.temp }}/reviewed/*.json
@@ -66,4 +66,4 @@ with:
 - Download outside the checkout, so that it stays clean. The caller needs `actions: read`.
 - For platform gems built by earlier jobs of the same run, use [`download:`](../download.md#prebuilt-platform-gems) instead.
 - `release.gem`, `release.json`, and `release.bundle` are always saved. A collection may produce only its member archives and the bundle, so list every member archive and its reviewed manifest in `artifacts`.
-- The Rakefile loads after `prepare-artifacts`, and its digests and audit policy still decide what is accepted.
+- The Rakefile loads after `prepare-artifacts-command`, and its digests and audit policy still decide what is accepted.

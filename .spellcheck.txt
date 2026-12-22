@@ -6,10 +6,11 @@ changelogs
 checksums
 Commonmarker
 codename
+ContainerTarget
 customizations
 dblock
 Dependabot
-ExecutionContext
+ReleaseHookContext
 ExecutionProvider
 gemspec
 gemspecs

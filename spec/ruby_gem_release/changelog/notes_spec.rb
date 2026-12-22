@@ -23,8 +23,7 @@ RSpec.describe RubyGemRelease::Changelog::Notes do
     expect(described_class.new(path: path).read('1.2.3')).to eq('- Fix.')
   end
 
-  it 'rejects expand_references: with its replacement, and invalid references', :aggregate_failures do
-    expect { described_class.new(expand_references: true) }.to raise_error(ArgumentError, 'expand_references: was replaced by references:, which takes :keep or :inline')
+  it 'rejects invalid references' do
     expect { described_class.new(references: true) }.to raise_error(ArgumentError, 'references must be :keep or :inline')
   end
 

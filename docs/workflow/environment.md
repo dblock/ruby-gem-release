@@ -31,7 +31,7 @@ It also sets the local Git identity and reads the package version. It exports:
 
 ## Resolve
 
-`resolve!(package:, destination:)` runs after preparation and before tests. It fails if the prepared version differs from `INPUT_VERSION`, `RELEASE_CHANNEL_VERSION`, or the semantic decision. It stages the prepared files and exports `RELEASE_VERSION` and `RELEASE_AUTH_MODE`. Any later change to the files fails the release. An already published version does not fail here.
+`resolve!(package:, publisher:)` runs after preparation and before tests. It fails if the prepared version differs from `INPUT_VERSION`, `RELEASE_CHANNEL_VERSION`, or the semantic decision. It stages the prepared files and exports `RELEASE_VERSION` and `RELEASE_AUTH_MODE`. Any later change to the files fails the release. An already published version does not fail here.
 
 ## Environment
 

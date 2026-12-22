@@ -58,8 +58,8 @@ RSpec.describe 'Release interface contracts' do
       expect(steps.index(preparation)).to be < steps.index { |step| step['id'] == 'capture_release_context' }
       first_task = steps.index { |step| %w[configure_release_inputs capture_release_context].include?(step['id']) }
       expect(steps.index(preparation)).to be < first_task
-      expect(preparation.fetch('if')).to eq("${{ inputs.prepare-artifacts != '' }}")
-      expect(preparation.dig('env', 'RELEASE_COMMAND')).to eq('${{ inputs.prepare-artifacts }}')
+      expect(preparation.fetch('if')).to eq("${{ inputs.prepare-artifacts-command != '' }}")
+      expect(preparation.dig('env', 'RELEASE_COMMAND')).to eq('${{ inputs.prepare-artifacts-command }}')
       preservation = steps.find { |step| step['id'] == 'preserve_release_artifacts' }
       expect(preservation.dig('with', 'path')).to include('${{ inputs.artifacts }}', '${{ runner.temp }}/release.bundle')
     end
@@ -210,7 +210,7 @@ RSpec.describe 'Release interface contracts' do
         inputs = workflow.dig(true, 'workflow_call', 'inputs')
         expect(inputs.fetch('runs-on')).to include('type' => 'string', 'default' => 'ubuntu-latest')
         expect(inputs.fetch('container')).to include('type' => 'string', 'default' => '')
-        expect(inputs.fetch('system-setup')).to include('type' => 'string', 'default' => '')
+        expect(inputs.fetch('system-setup-command')).to include('type' => 'string', 'default' => '')
         expect(workflow.dig('jobs', 'release')).to include('runs-on' => '${{ inputs.runs-on }}', 'container' => '${{ inputs.container }}')
       end
 
@@ -222,8 +222,8 @@ RSpec.describe 'Release interface contracts' do
         expect(first[2]).to eq(system_setup)
         expect(first[3]).to include('name' => 'Check Channel Source', 'shell' => 'sh')
         expect(first[4].fetch('uses')).to start_with('actions/checkout@')
-        expect(system_setup).to include('if' => "${{ inputs.system-setup != '' }}", 'shell' => 'sh')
-        expect(system_setup.fetch('env')).to eq('RELEASE_SYSTEM_SETUP' => '${{ inputs.system-setup }}')
+        expect(system_setup).to include('if' => "${{ inputs.system-setup-command != '' }}", 'shell' => 'sh')
+        expect(system_setup.fetch('env')).to eq('RELEASE_SYSTEM_SETUP' => '${{ inputs.system-setup-command }}')
       end
 
       it 'runs the system setup command with sh without runner credentials', :aggregate_failures do

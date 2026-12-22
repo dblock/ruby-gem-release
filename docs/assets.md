@@ -46,11 +46,11 @@ Neither command may leave changes in the working tree; write outputs to ignored 
 
 These placeholders are replaced in `artifact_check_command` arguments, and the same values are set as environment variables for both commands:
 
-| Placeholder            | Environment               | Value                                 |
-| ---                    | ---                       | ---                                   |
-| `{artifact-directory}` | `RELEASE_ASSET_DIRECTORY` | Absolute path of the retained copies. |
-| `{release-version}`    | `RELEASE_VERSION`         | Version being released.               |
-| `{release-commit}`     | `RELEASE_COMMIT`          | Commit that will be tagged.           |
+| Placeholder            | Environment           | Value                                 |
+| ---                    | ---                   | ---                                   |
+| `{artifact-directory}` | `RGR_ASSET_DIRECTORY` | Absolute path of the retained copies. |
+| `{release-version}`    | `RGR_RELEASE_VERSION` | Version being released.               |
+| `{release-commit}`     | `RGR_RELEASE_COMMIT`  | Commit that will be tagged.           |
 
 Placeholders are replaced in `package_command` arguments as well. Command output streams to the job log.
 
@@ -60,6 +60,6 @@ Publication runs the stage again in a new process. When the retained inventory m
 
 The workflow and composite action preserve `release-assets/` in the recovery artifact with the gem and bundle; see [Recovery Artifacts](actions/release.md#recovery-artifacts).
 
-## Hosting
+## Release Host
 
-The default [`Hosting::GitHubRelease`](hosting/github_release.md#publish) attaches the retained files and the inventory after verifying them again. On a retry, a hosted asset with the same SHA-256 is reused, and a missing one is uploaded. A hosted asset with the same name and different content is never replaced: publication stops with an error. Custom hosting objects receive the `Assets` object as `assets:` in `publish!(release, package:, assets:)` only when assets are configured; call `assets.artifacts(release)` for the verified paths.
+The default [`ReleaseHost::GitHub`](release_host/github.md#publish) attaches the retained files and the inventory after verifying them again. On a retry, a hosted asset with the same SHA-256 is reused, and a missing one is uploaded. A hosted asset with the same name and different content is never replaced: publication stops with an error. Custom hosting objects receive the `Assets` object as `assets:` in `publish!(release, package:, assets:)` only when assets are configured; call `assets.artifacts(release)` for the verified paths.

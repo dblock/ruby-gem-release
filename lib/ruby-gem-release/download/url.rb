@@ -8,7 +8,7 @@ module RubyGemRelease
   class Download
     # One HTTPS file, saved as `name:`, which defaults to the last segment of the URL
     # path. The download fails unless its SHA-256 equals `sha256:`.
-    class URL < Download
+    class Url < Download
       attr_reader :url, :sha256, :name
 
       def initialize(url:, sha256:, into:, name: nil)

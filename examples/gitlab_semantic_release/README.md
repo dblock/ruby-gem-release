@@ -1,8 +1,8 @@
 # GitLab and Semantic Releases
 
-This example combines the built-in [semantic workflow](../../docs/workflow/semantic_ruby_gem.md) with custom GitLab execution and hosting. It keeps the standard gem builder, RubyGems destination, version file editor, Git support, and publication order.
+This example combines the built-in [semantic workflow](../../docs/workflow/semantic_ruby_gem.md) with custom GitLab execution and release host. It keeps the standard gem builder, RubyGems destination, version file editor, Git support, and publication order.
 
-**The GitLab parts are a scaffold, not a working integration.** The example [execution provider](gitlab.rb) and [hosting provider](gitlab_release.rb) raise `NotImplementedError` for missing operations, and there is no GitLab pipeline. Commit analysis, version selection, generated notes, and saving the decision are real; the gem implements them.
+**The GitLab parts are a scaffold, not a working integration.** The example [execution provider](gitlab.rb) and [release host](gitlab_release.rb) raise `NotImplementedError` for missing operations, and there is no GitLab pipeline. Commit analysis, version selection, generated notes, and saving the decision are real; the gem implements them.
 
 For smaller customizations, start with [the self-release walkthrough](../self_release/README.md). You can also try the semantic workflow with the default GitHub provider before writing GitLab adapters.
 
@@ -18,13 +18,13 @@ require_relative 'gitlab_release'
 RubyGemRelease::Workflow::SemanticRubyGem.new(
   version: RubyGemRelease::Version::RubyConstant.new(path: 'lib/example/version.rb', constant: 'VERSION'),
   provider: GitLabSemanticReleaseExample::GitLab.new,
-  hosting: GitLabSemanticReleaseExample::GitLabRelease.new
+  host: GitLabSemanticReleaseExample::GitLabRelease.new
 ).install_tasks
 ```
 
 Install only this workflow, not the manual workflow or another `Tasks` setup. Loading the Rakefile neither contacts GitLab nor publishes. Missing provider operations fail; they never fall back to GitHub.
 
-The execution platform, registry, and hosting are separate choices. This setup still publishes to RubyGems, not a GitLab registry.
+The execution platform, registry, and release host are separate choices. This setup still publishes to RubyGems, not a GitLab registry.
 
 ## 2. Implement GitLab Execution
 
@@ -46,14 +46,14 @@ The gem analyzes commits, selects the version, and generates notes once during v
 
 ## 4. Implement GitLab Hosting
 
-`GitLabRelease#publish!(release, package:)` replaces only hosting. Use `release.notes` for the body and `package.artifact(release)` for the verified gem file. Verify metadata and asset bytes; replace changed notes and assets, but fail on tag conflicts. Do not regenerate notes or rebuild the gem here.
+`GitLabRelease#publish!(release, package:)` replaces only the release host. Use `release.notes` for the body and `package.artifact(release)` for the verified gem file. Verify metadata and asset bytes; replace changed notes and assets, but fail on tag conflicts. Do not regenerate notes or rebuild the gem here.
 
-Publication calls hosting last, after the gem is published and the commit and tag are pushed; see [Execution](../../docs/actions/release.md#execution).
+Publication calls the release host last, after the gem is published and the commit and tag are pushed; see [Execution](../../docs/actions/release.md#execution).
 
 ## 5. Supply the Pipeline and Authentication
 
 Run these tasks in order: capture, validate, prepare, resolve, project tests, checkpoint, artifact upload (required), publish, bump, and success. Stop on any failure, including an empty release, and run failure handling instead of the remaining steps. Every task must follow the [rerun rules](../../RELEASING.md#verify-and-recover). The bump task does nothing unless enabled.
 
-Publication authenticates through the configured destination. For RubyGems, either implement identity-token exchange with a trusted publisher that supports your platform, or supply protected credentials with an explicit destination authentication policy. Neither this scaffold nor a GitLab identity token sets up registry trust on its own.
+Publication authenticates through the configured publisher. For RubyGems, either implement identity-token exchange with a trusted publisher that supports your platform, or supply protected credentials with an explicit destination authentication policy. Neither this scaffold nor a GitLab identity token sets up registry trust on its own.
 
-Before real publication, test your adapters across separate processes, with local Git remotes and isolated registry and hosting, as in the [provider-neutral consumer tests](../../spec/integration/consumer/portable_release_spec.rb). Check empty-release rejection, selected versions, generated notes, exact-artifact publication, reruns, and failure callbacks without contacting production services.
+Before real publication, test your adapters across separate processes, with local Git remotes and isolated registry and release host, as in the [provider-neutral consumer tests](../../spec/integration/consumer/portable_release_spec.rb). Check empty-release rejection, selected versions, generated notes, exact-artifact publication, reruns, and failure callbacks without contacting production services.

@@ -37,8 +37,8 @@ RSpec.describe 'Plain text version release integration' do
           ),
           changelog: nil,
           provider: RubyGemRelease::RSpec::Provider.new,
-          destination: RubyGemRelease::RSpec::Destination.new,
-          hosting: RubyGemRelease::RSpec::Hosting.new
+          publisher: RubyGemRelease::RSpec::SimulatedRegistry.new,
+          host: RubyGemRelease::RSpec::SimulatedReleaseHost.new
         ).install_tasks
       RUBY
       project.write('VERSION', "0.1.0\n")

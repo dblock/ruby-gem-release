@@ -16,14 +16,14 @@ The [Releases as Code design](https://github.com/dblock/releases-as-code/blob/ma
 | `Workflow::Environment`     | Check the checkout and read package metadata before and after preparation.     |
 | `Workflow::State`           | Store callback data in a private JSON file.                                    |
 | `Package::RubyGem`          | Read metadata, build reproducibly, and verify the exact gem file.              |
-| `Destination::RubyGems`     | Authenticate, check whether the version exists, upload, and wait to see it.    |
+| `Publisher::RubyGems`       | Authenticate, check whether the version exists, upload, and wait to see it.    |
 | `SourceControl::Git`        | Stage edits, detect concurrent changes, commit, tag, and push.                 |
-| `Hosting::GitHubRelease`    | Create the GitHub Release after the remote tag exists.                         |
+| `ReleaseHost::GitHub`       | Create the GitHub Release after the remote tag exists.                         |
 | `Assets`                    | Build, retain, inventory, and check project files attached to the release.     |
 | `Downloads`                 | Download listed files into ignored directories before anything is built.       |
-| `Containers`                | Push image archives among the release assets to container registries.          |
+| `ContainerPublisher`        | Push image archives among the release assets to container registries.          |
 
-Execution platform, registry, and hosting are independent choices. Built-in support covers GitHub Actions, RubyGems, GitHub Releases, and [container images](docs/containers.md). A hosting provider needs only an idempotent `publish!(release, package:)`, which also takes `assets:` when release assets are configured; there is no base class. Class, documentation, and spec paths mirror namespaces.
+Execution platform, registry, and release host are independent choices. Built-in support covers GitHub Actions, RubyGems, GitHub Releases, and [container images](docs/containers.md). A release host needs only an idempotent `publish!(release, package:)`, which also takes `assets:` when release assets are configured; there is no base class. Class, documentation, and spec paths mirror namespaces.
 
 ## Lifecycle and Publication
 
@@ -51,17 +51,17 @@ A later fetch would refuse to overwrite a moved [floating tag](docs/workflow/rub
 
 [Downloads](docs/download.md) never match the workflow's own `release-gem-*` recovery artifacts. A record of their digests lets publication in the same attempt reuse them, like the gem manifest.
 
-Authentication happens inside `release:publish`, through the destination's `authenticate!(provider:)` hook, not in a YAML step. This keeps both YAML interfaces registry-neutral and lets custom destinations change authentication without YAML changes. The [RubyGems helper](docs/workflow/ruby_gems_credentials.md) does not retry or write credential files.
+Authentication happens inside `release:publish`, through the publisher's `authenticate!(provider:)` hook, not in a YAML step. This keeps both YAML interfaces registry-neutral and lets custom publishers change authentication without YAML changes. The [RubyGems helper](docs/workflow/ruby_gems_credentials.md) does not retry or write credential files.
 
 [Publisher setup](docs/trusted_publishing.md) is a separate, interactive step with its own API key, which the workflow never sees. `release:trust:add` lists before it adds, so a rerun changes nothing.
 
-The optional [`ruby-gem-release/rspec`](docs/testing.md) helper tests a project's real workflow configuration with local Git, registry, and hosting adapters, without an RSpec runtime dependency. It does not rewrite production tasks or sandbox callbacks. This repository's own suites are described in [CONTRIBUTING.md](CONTRIBUTING.md#tests).
+The optional [`ruby-gem-release/rspec`](docs/testing.md) helper tests a project's real workflow configuration with local Git, registry, and release host adapters, without an RSpec runtime dependency. It does not rewrite production tasks or sandbox callbacks. This repository's own suites are described in [CONTRIBUTING.md](CONTRIBUTING.md#tests).
 
 ## Differences from the Specification
 
 - Ruby has the [reviewed workflow](docs/workflow/reviewed_ruby_gem.md), which publishes an existing signed tag and never commits, tags, pushes, or bumps.
 - Ruby projects [configure releases in Ruby](docs/workflow/ruby_gem.md). The Ruby API takes explicit version and changelog objects instead of detecting them. `rgr.json` detects them.
-- Workflow commands such as `test` and `prepare` are shell commands, and so is `system-setup`.
+- Workflow commands such as `test` and `prepare` are shell commands, and so is `system-setup-command`.
 - The timezone is the workflow `timezone` input, not an `rgr.json` key.
 - There is no `verify` command. Publication checks that RubyGems shows the gem as its last step.
 - With `changelog: nil`, GitHub generates the release notes.

@@ -6,5 +6,5 @@ require_relative 'gitlab_release'
 RubyGemRelease::Workflow::SemanticRubyGem.new(
   version: RubyGemRelease::Version::RubyConstant.new(path: 'lib/example/version.rb', constant: 'VERSION'),
   provider: GitLabSemanticReleaseExample::GitLab.new,
-  hosting: GitLabSemanticReleaseExample::GitLabRelease.new
+  host: GitLabSemanticReleaseExample::GitLabRelease.new
 ).install_tasks

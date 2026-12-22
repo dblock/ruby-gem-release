@@ -15,7 +15,7 @@ RSpec.describe RubyGemRelease::Workflow::SemanticRubyGem do
       version: instance_double(RubyGemRelease::Version::RubyConstant, read: '1.3.0', set!: nil, increment!: '1.3.1', next_version: '1.3.1'),
       git: instance_double(RubyGemRelease::SourceControl::Git, commit!: nil, tag!: nil, push!: nil, commit_next!: nil),
       package: instance_double(RubyGemRelease::Package::RubyGem, build!: nil, built?: false),
-      destination: instance_double(RubyGemRelease::Destination, authenticate!: nil, publish!: nil),
+      publisher: instance_double(RubyGemRelease::Publisher, authenticate!: nil, publish!: nil),
       changelog: instance_double(RubyGemRelease::Changelog::Generated, release!: nil, prepare_next!: nil)
     }
   end
@@ -38,7 +38,7 @@ RSpec.describe RubyGemRelease::Workflow::SemanticRubyGem do
   end
 
   def install(**options)
-    workflow = described_class.new(**components, semantic_release: semantic, provider: provider, hosting: nil, **options)
+    workflow = described_class.new(**components, semantic_release: semantic, provider: provider, host: nil, **options)
     yield workflow if block_given?
     workflow.install_tasks
   end
@@ -61,13 +61,13 @@ RSpec.describe RubyGemRelease::Workflow::SemanticRubyGem do
     expect(received).to have_attributes(analysis: have_attributes(version: '1.3.0'), release: have_attributes(version: '1.3.0', gemspec_version: '9.9.9', next_version: nil))
   end
 
-  it 'releases only to GitHub with publish: [:github]', :aggregate_failures do
-    hosting = instance_double(RubyGemRelease::Hosting::GitHubRelease, publish!: nil)
-    install(publish: [:github], hosting: hosting)
+  it 'releases only to GitHub with destinations: [:github]', :aggregate_failures do
+    hosting = instance_double(RubyGemRelease::ReleaseHost::GitHub, publish!: nil)
+    install(destinations: [:github], host: hosting)
     invoke('validate', 'prepare', 'publish')
     expect(hosting).to have_received(:publish!)
-    expect(components.fetch(:destination)).not_to have_received(:authenticate!)
-    expect(components.fetch(:destination)).not_to have_received(:publish!)
+    expect(components.fetch(:publisher)).not_to have_received(:authenticate!)
+    expect(components.fetch(:publisher)).not_to have_received(:publish!)
   end
 
   it 'bumps the part next_version: names, as a Symbol or String' do
@@ -80,7 +80,7 @@ RSpec.describe RubyGemRelease::Workflow::SemanticRubyGem do
     received = nil
     prepared = nil
     install(next_version: :patch, success: ->(ctx) { received = ctx }) do |workflow|
-      workflow.after(:prepare_next) { |ctx| prepared = ctx }
+      workflow.after(:next) { |ctx| prepared = ctx }
     end
     invoke('validate', 'prepare', 'publish', 'bump', 'success')
     expect(components.fetch(:version)).to have_received(:increment!)
@@ -100,7 +100,7 @@ RSpec.describe RubyGemRelease::Workflow::SemanticRubyGem do
     %w[prepare publish bump success].each do |task|
       expect { invoke(task) }.to raise_error(ArgumentError, /semantic/)
     end
-    expect(components.fetch(:destination)).not_to have_received(:authenticate!)
+    expect(components.fetch(:publisher)).not_to have_received(:authenticate!)
     expect(components.fetch(:version)).not_to have_received(:set!)
     expect(components.fetch(:package)).not_to have_received(:build!)
     expect(components.fetch(:version)).not_to have_received(:increment!)
@@ -120,7 +120,7 @@ RSpec.describe RubyGemRelease::Workflow::SemanticRubyGem do
       expect { invoke('publish') }.to raise_error(ArgumentError, message)
       values[key] = original
     end
-    expect(components.fetch(:destination)).not_to have_received(:authenticate!)
+    expect(components.fetch(:publisher)).not_to have_received(:authenticate!)
   end
 
   it 'rejects preparation before analysis and preserves failure callbacks when state is corrupted' do
@@ -137,13 +137,11 @@ RSpec.describe RubyGemRelease::Workflow::SemanticRubyGem do
     end
   end
 
-  it 'supports disabling changelog updates and rejects bump: and invalid next_version: values' do
+  it 'supports disabling changelog updates and rejects invalid next_version: values' do
     install(changelog: nil)
     invoke('validate', 'prepare')
     expect(components.fetch(:version)).to have_received(:set!).with('1.3.0')
     expect(components.fetch(:changelog)).not_to have_received(:release!)
-    expect { described_class.new(version: components.fetch(:version), bump: true) }
-      .to raise_error(ArgumentError, 'bump: was replaced by next_version:, which takes nil (no bump), :patch, :minor, or :major')
     [:build, true, ''].each do |next_version|
       expect { described_class.new(version: components.fetch(:version), next_version: next_version) }.to raise_error(ArgumentError, 'next_version must be nil, :patch, :minor, or :major')
     end
@@ -152,7 +150,7 @@ RSpec.describe RubyGemRelease::Workflow::SemanticRubyGem do
   it 'rejects a prerelease development version or selected version before analysis', :aggregate_failures do
     [{ 'GEMSPEC_VERSION' => '1.3.0.rc1' }, { 'INPUT_VERSION' => '1.3.0.beta.1' }].each do |changes|
       Rake.application = Rake::Application.new
-      described_class.new(**components, semantic_release: semantic, provider: RubyGemRelease::ExecutionProvider.new(environment: values.merge(changes)), hosting: nil).install_tasks
+      described_class.new(**components, semantic_release: semantic, provider: RubyGemRelease::ExecutionProvider.new(environment: values.merge(changes)), host: nil).install_tasks
       expect { invoke('validate') }.to raise_error(ArgumentError, /semantic releases do not support prerelease versions such as #{Regexp.escape(changes.values.first)}/)
     end
     expect(semantic).not_to have_received(:analyze)
@@ -171,13 +169,13 @@ RSpec.describe RubyGemRelease::Workflow::SemanticRubyGem do
 
   it 'exposes the selected decision after validation and shares preparation hooks without enabling development bumps' do
     received = []
-    workflow = described_class.new(**components, semantic_release: semantic, provider: provider, hosting: nil)
-    %i[validate prepare_release prepare_next commit_next push_next].each do |stage|
+    workflow = described_class.new(**components, semantic_release: semantic, provider: provider, host: nil)
+    %i[validate prepare next commit_next push_next].each do |stage|
       workflow.after(stage) { |ctx| received << ctx }
     end
     workflow.install_tasks
     invoke('validate', 'prepare', 'publish', 'bump')
-    expect(received.map(&:stage)).to eq(%i[validate prepare_release])
+    expect(received.map(&:stage)).to eq(%i[validate prepare])
     expect(received).to all(have_attributes(analysis: decision, release: have_attributes(version: '1.3.0', notes: 'Generated notes.')))
     expect(semantic).to have_received(:analyze).once
   end

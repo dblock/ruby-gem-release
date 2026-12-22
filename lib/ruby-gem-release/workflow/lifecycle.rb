@@ -3,15 +3,15 @@
 require 'rubygems/package'
 require_relative '../tasks'
 require_relative '../assets'
-require_relative '../containers'
+require_relative '../container_publisher'
 require_relative '../downloads'
-require_relative 'hooks'
+require_relative 'lifecycle_hooks'
 require_relative 'attestation'
 
 module RubyGemRelease
   module Workflow
     # Shared hook registration, task installation, and publication checks.
-    # Including workflows set @package, @destination, @provider, @assets, and
+    # Including workflows set @package, @publisher, @provider, @assets, and
     # @download, configure @containers with configure_containers!, and define install_callbacks, validate_release, and prepare_publication.
     module Lifecycle
       # The container repositories the release publishes to, or nil.
@@ -40,13 +40,13 @@ module RubyGemRelease
       end
 
       def install_tasks
-        Tasks.install(workflow: self, package: @package, destination: @destination, provider: @provider) do |tasks|
+        Tasks.install(workflow: self, package: @package, publisher: @publisher, provider: @provider) do |tasks|
           install_callbacks(tasks)
         end
       end
 
       def checkpoint!(context)
-        run_stage(:checkpoint, context) { prepare_publication(context) }
+        run_stage(:preserve, context) { prepare_publication(context) }
       end
 
       # Every file the release publishes: the package archives, then any release assets and their inventory.
@@ -55,13 +55,13 @@ module RubyGemRelease
       end
 
       def published?(release)
-        @package.respond_to?(:built?) && @package.built?(release) && @destination.published?(release, package: @package)
+        @package.respond_to?(:built?) && @package.built?(release) && @publisher.published?(release, package: @package)
       end
 
       private
 
       def hooks
-        @hooks ||= Hooks.new
+        @hooks ||= LifecycleHooks.new
       end
 
       # Configures downloads first, since they make the asset package command optional.
@@ -82,9 +82,9 @@ module RubyGemRelease
       # Images are release assets that follow the hosted release, so containers need both.
       def configure_containers!(containers)
         return if containers.nil?
-        raise ArgumentError, 'containers require hosting and assets.' unless @hosting && @assets
+        raise ArgumentError, 'containers require host: and assets:.' unless @host && @assets
 
-        @containers = Containers.new(containers)
+        @containers = ContainerPublisher.new(containers)
       end
 
       # Reads the images and registries before the release tag exists.
@@ -130,13 +130,13 @@ module RubyGemRelease
         attestation.verify!(attestation_subjects(ctx.release)) if attestation.attested?
       end
 
-      # Checks last, after the Git push and hosting, that the registry shows the published gems.
+      # Checks last, after the Git push and host, that the registry shows the published gems.
       def verify_registry(ctx)
-        @destination.verify_visible!(ctx.release, package: @package) if @destination.respond_to?(:verify_visible!)
+        @publisher.verify_visible!(ctx.release, package: @package) if @publisher.respond_to?(:verify_visible!)
       end
 
-      # Custom hosting receives assets only when they are configured.
-      def hosting_options
+      # Custom host receives assets only when they are configured.
+      def host_options
         @assets ? { assets: @assets } : {}
       end
 

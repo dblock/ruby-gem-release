@@ -13,14 +13,13 @@ module RubyGemRelease
   module Workflow
     # Checks release prerequisites without editing files, pushing, or publishing.
     class Preflight
-      # publish: lists where the run publishes, `:github` and `:rubygems`; without `:rubygems`, Trusted Publishing is not checked.
-      def initialize(destination:, provider: ExecutionProvider.current, output: $stdout, github: nil, branch: nil, publish: Channel::PUBLISH, containers: nil, floating_tags: nil)
+      # destinations: lists where the run publishes, `:github` and `:rubygems`; without `:rubygems`, Trusted Publishing is not checked.
+      def initialize(publisher:, provider: ExecutionProvider.current, output: $stdout, github: nil, branch: nil, destinations: Channel::DESTINATIONS, containers: nil, floating_tags: nil)
         @branch = branch
-        targets = publish.map { |value| Channel.target(value) } if publish.is_a?(Array)
-        raise ArgumentError, 'publish must be a list of :github and :rubygems' unless targets && (targets - Channel::PUBLISH).empty?
+        raise ArgumentError, 'destinations must be a list of :github and :rubygems' unless destinations.is_a?(Array) && (destinations - Channel::DESTINATIONS).empty?
 
-        @registry = targets.include?(:rubygems)
-        @destination = destination
+        @registry = destinations.include?(:rubygems)
+        @publisher = publisher
         @provider = provider
         @output = output
         @github = github
@@ -65,7 +64,7 @@ module RubyGemRelease
       end
 
       def trusted_publishing
-        return 'Skipped RubyGems Trusted Publishing: the destination does not use RubyGems authentication' unless @destination.authentication == 'rubygems'
+        return 'Skipped RubyGems Trusted Publishing: the publisher does not use RubyGems authentication' unless @publisher.authentication == 'rubygems'
         return "Skipped RubyGems Trusted Publishing: #{channel ? "the #{channel} prerelease" : 'this release'} is published only to GitHub" unless @registry
 
         summary = RubyGemsCredentials.new(owner: @provider.fetch('RUBYGEMS_OWNER_ID', ''), provider: @provider).check!

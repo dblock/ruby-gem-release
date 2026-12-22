@@ -212,7 +212,7 @@ module RubyGemRelease
     def run_command(command, release, commit, label)
       values = { '{artifact-directory}' => directory, '{release-version}' => release.version, '{release-commit}' => commit }
       arguments = command.map { |argument| argument.gsub(Regexp.union(PLACEHOLDERS), values) }
-      environment = { 'RELEASE_ASSET_DIRECTORY' => directory, 'RELEASE_VERSION' => release.version, 'RELEASE_COMMIT' => commit, 'SOURCE_DATE_EPOCH' => source_date_epoch }
+      environment = { 'RGR_ASSET_DIRECTORY' => directory, 'RGR_RELEASE_VERSION' => release.version, 'RGR_RELEASE_COMMIT' => commit, 'SOURCE_DATE_EPOCH' => source_date_epoch }
       raise "Release asset #{label} could not run: #{arguments.first}" if system(environment, *arguments, chdir: @root).nil?
       raise "Release asset #{label} failed (#{$CHILD_STATUS.exitstatus || $CHILD_STATUS})" unless $CHILD_STATUS.success?
 

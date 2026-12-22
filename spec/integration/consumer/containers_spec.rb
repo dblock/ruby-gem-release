@@ -95,7 +95,7 @@ RSpec.describe 'Container publication integration' do
     with_release_project do |project|
       write_project(project)
       project.environment['CONSUMER_WITHOUT_ASSETS'] = 'true'
-      expect { project.run_task('release:workflow:capture') }.to raise_error(/containers require hosting and assets\./)
+      expect { project.run_task('release:workflow:capture') }.to raise_error(/containers require host: and assets:\./)
     end
   end
 

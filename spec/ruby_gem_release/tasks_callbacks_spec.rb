@@ -300,7 +300,7 @@ RSpec.describe RubyGemRelease::Tasks do
       Rake::Task['release:failure'].invoke
       expect(received.phase).to eq('custom_prepare')
       expect(received.context.step.id).to eq('notify_failure')
-      expect(received.context).to be_an_instance_of(RubyGemRelease::ExecutionContext::GitHub)
+      expect(received.context).to be_an_instance_of(RubyGemRelease::ReleaseHookContext::GitHub)
       expect(received.error.message).to eq('custom command failed')
     end
   end
@@ -321,7 +321,7 @@ RSpec.describe RubyGemRelease::Tasks do
     expect(received.release.next_version).to eq('2.0.1')
     expect(received.step.id).to eq('release:success')
     expect(received.workflow).to be_nil
-    expect(received).to be_an_instance_of(RubyGemRelease::ExecutionContext)
+    expect(received).to be_an_instance_of(RubyGemRelease::ReleaseHookContext)
   end
 
   it 'rejects false validation results through the injected provider without emitting a skip' do
@@ -335,7 +335,7 @@ RSpec.describe RubyGemRelease::Tasks do
       end
     end
     expect { Rake::Task['release:validate'].invoke }.to raise_error(ArgumentError, /validation failed/)
-    expect(received).to be_an_instance_of(RubyGemRelease::ExecutionContext)
+    expect(received).to be_an_instance_of(RubyGemRelease::ReleaseHookContext)
     expect(received.release.version).to eq('3.0.0')
   end
 
@@ -352,7 +352,7 @@ RSpec.describe RubyGemRelease::Tasks do
       Rake::Task['release:workflow:failure_phase'].invoke
       Rake::Task['release:failure'].invoke
       expect(received).to have_attributes(phase: 'release:publish', error: have_attributes(message: 'custom provider failure'))
-      expect(received.context).to be_an_instance_of(RubyGemRelease::ExecutionContext)
+      expect(received.context).to be_an_instance_of(RubyGemRelease::ReleaseHookContext)
       expect(File.stat(File.join(directory, 'ruby-gem-release-failure.json')).mode & 0o777).to eq(0o600)
     end
   end

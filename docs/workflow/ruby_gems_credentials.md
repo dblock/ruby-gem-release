@@ -24,7 +24,7 @@ RubyGems does not report which gems a publisher covers, so a passing check does 
 
 Callbacks run by `release:publish` see the exported variables. A custom publication command must inherit them and read the one its tool uses. `gem push` reads `GEM_HOST_API_KEY`. Do not expect a credentials file or named keys. Never log the key or save it in release artifacts.
 
-A `publish` command that skips `release:publish` also skips the login, so run `release:workflow:credentials` first. It is simpler to keep the default command and register a Ruby publication callback.
+A `publish-command` that skips `release:publish` also skips the login, so run `release:workflow:credentials` first. It is simpler to keep the default command and register a Ruby publication callback.
 
 ## Errors
 

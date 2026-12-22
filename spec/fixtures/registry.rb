@@ -3,9 +3,9 @@
 require 'digest'
 require 'json'
 require 'rubygems/package'
-require 'ruby-gem-release/destination'
+require 'ruby-gem-release/publisher'
 
-class FixtureRegistry < RubyGemRelease::Destination
+class FixtureRegistry < RubyGemRelease::Publisher
   def authenticate!(provider:)
     provider.export('FIXTURE_REGISTRY_TOKEN' => 'fixture-registry-token')
   end

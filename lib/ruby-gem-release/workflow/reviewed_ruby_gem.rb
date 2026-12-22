@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 require_relative 'lifecycle'
-require_relative '../destination/ruby_gems'
-require_relative '../hosting/github_release'
+require_relative '../publisher/ruby_gems'
+require_relative '../release_host/github'
 require_relative '../source_control/reviewed_git'
 
 module RubyGemRelease
@@ -10,15 +10,15 @@ module RubyGemRelease
     class ReviewedRubyGem
       include Lifecycle
 
-      attr_reader :package, :destination, :git, :hosting, :provider, :assets, :download
+      attr_reader :package, :publisher, :git, :host, :provider, :assets, :download
 
       def initialize(package:, branches:, notes: nil, provider: ExecutionProvider.current, git: nil,
-                     destination: Destination::RubyGems.new, hosting: Hosting::GitHubRelease.new,
+                     publisher: Publisher::RubyGems.new, host: ReleaseHost::GitHub.new,
                      assets: nil, download: nil, containers: nil, validate: nil, success: nil, failure: nil)
         @package = package
-        @destination = destination
+        @publisher = publisher
         @git = git || SourceControl::ReviewedGit.new(branch: provider.ref.delete_prefix('refs/heads/'), branches: branches, directory: provider.directory)
-        @hosting = hosting
+        @host = host
         @provider = provider
         configure_files!(assets, download, containers)
         @notes = notes
@@ -52,14 +52,14 @@ module RubyGemRelease
       end
 
       def prepare_release(ctx)
-        run_stage(:prepare_release, ctx) { verify_source!(ctx.release) }
+        run_stage(:prepare, ctx) { verify_source!(ctx.release) }
         verify_source!(ctx.release)
       end
 
       def prepare_publication(ctx)
         verify_source!(ctx.release)
         download_files(ctx)
-        run_stage(:build_package, ctx) { @package.build!(ctx.release) }
+        run_stage(:build, ctx) { @package.build!(ctx.release) }
         build_assets(ctx)
         check_containers(ctx)
         @git.preserve!(ctx.release, expected: @provider.fetch('SOURCE_COMMIT'))
@@ -69,10 +69,10 @@ module RubyGemRelease
         release = publication_release(ctx.release)
         prepare_publication(ctx)
         check_attestation!(ctx)
-        run_stage(:publish_registry, ctx) { @destination.publish!(release, package: @package) }
+        run_stage(:publish, ctx) { @publisher.publish!(release, package: @package) }
         verify_source!(release)
-        run_stage(:publish_hosted_release, ctx) { @hosting.publish!(release, package: @package, **hosting_options) } if @hosting
-        publish_containers(ctx) if @hosting
+        run_stage(:host, ctx) { @host.publish!(release, package: @package, **host_options) } if @host
+        publish_containers(ctx) if @host
         verify_registry(ctx)
       end
 

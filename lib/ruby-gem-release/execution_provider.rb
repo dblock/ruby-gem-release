@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative 'execution_context'
+require_relative 'release_hook_context'
 
 module RubyGemRelease
   class ExecutionProvider
@@ -38,11 +38,11 @@ module RubyGemRelease
     end
 
     def context(**attributes)
-      ExecutionContext.new(**attributes)
+      ReleaseHookContext.new(**attributes)
     end
 
     def step_id(task)
-      ExecutionContext.step_id(task)
+      ReleaseHookContext.step_id(task)
     end
 
     def failed_steps

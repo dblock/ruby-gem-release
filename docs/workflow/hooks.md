@@ -4,8 +4,8 @@ Hooks run your code before or after a release stage in the [standard](ruby_gem.m
 
 ```ruby
 workflow.before(:validate) { |ctx| validate_project_notes(ctx) }
-workflow.after(:prepare_release) { |ctx| update_stable_readme(ctx) }
-workflow.after(:prepare_next) { |ctx| update_development_readme(ctx) }
+workflow.after(:prepare) { |ctx| update_stable_readme(ctx) }
+workflow.after(:next) { |ctx| update_development_readme(ctx) }
 
 workflow.install_tasks
 ```
@@ -19,7 +19,7 @@ To remove changelog placeholders or restore categories, use [contribution templa
 Hooks receive a read-only context:
 
 - `ctx.workflow`: the configured workflow.
-- `ctx.release`: the current release, `nil` before `capture`. Its `next_version` is set after `prepare_next`, and stays `nil` without a next development version.
+- `ctx.release`: the current release, `nil` before `capture`. Its `next_version` is set after `next`, and stays `nil` without a next development version.
 - `ctx.stage`, `ctx.hook` (`:before` or `:after`), and `ctx.hook_index` (from 1).
 - `ctx.analysis`: in semantic workflows, the release decision, after `validate`.
 
@@ -27,27 +27,27 @@ Hooks receive a read-only context:
 
 This is the Actions order. Every stage takes before and after hooks. A Rake task run by hand runs only its own stages.
 
-1. Setup: `capture`, `validate`, `prepare_release`, `resolve_version`. The `test` command then runs, and has no hooks.
-2. Checkpoint: `checkpoint`, which wraps `commit_release`, `download_files`, `build_package`, `build_assets`, `check_containers`, and `tag_release`.
-3. Publication: `authenticate`, `commit_release`, `download_files`, `build_package`, `build_assets`, `tag_release`, `publish_registry`, `push_release`, `publish_hosted_release`, `publish_containers`, `move_floating_tags`.
-4. Next development version: `prepare_next`, `commit_next`, `push_next`, `success`.
+1. Setup: `capture`, `validate`, `prepare`, `resolve_version`. The `test` command then runs, and has no hooks.
+2. Checkpoint: `preserve`, which wraps `commit`, `download_files`, `build`, `build_assets`, `check_containers`, and `tag`.
+3. Publication: `authenticate`, `commit`, `download_files`, `build`, `build_assets`, `tag`, `publish`, `push`, `host`, `publish_containers`, `floating_tags`.
+4. Next development version: `next`, `commit_next`, `push_next`, `success`.
 5. On failure: `failure`.
 
-Stages for [downloads](../download.md), [assets](../assets.md), [containers](../containers.md), hosting, and [floating tags](ruby_gem.md#floating-tags) run only when configured. Floating tags move only for stable releases.
+Stages for [downloads](../download.md), [assets](../assets.md), [containers](../containers.md), the release host, and [floating tags](ruby_gem.md#floating-tags) run only when configured. Floating tags move only for stable releases.
 
-In Actions, `commit_release`, `download_files`, `build_package`, `build_assets`, and `tag_release` hooks run twice, in the checkpoint and in publication. `release:publish` run on its own runs them once. `push_release` pushes the release commit and tag. `push_next` pushes only the development commit.
+In Actions, `commit`, `download_files`, `build`, `build_assets`, and `tag` hooks run twice, in the checkpoint and in publication. `release:publish` run on its own runs them once. `push` pushes the release commit and tag. `push_next` pushes only the development commit.
 
 ## Safe Edits and Retries
 
-Edit files only in `prepare_release` and `prepare_next` hooks. Their edits go into the release commit or the next development commit. Use other hooks only to check or observe: publication rebuilds the package, so edits to built files may be lost.
+Edit files only in `prepare` and `next` hooks. Their edits go into the release commit or the next development commit. Use other hooks only to check or observe: publication rebuilds the package, so edits to built files may be lost.
 
 If a hook raises, the remaining hooks of the stage are skipped and the release stops. Changed files are not rolled back.
 
 Reruns run hooks again, so make them safe to repeat. These hooks are skipped:
 
 - `authenticate`, when the version is already published;
-- `publish_hosted_release` and `publish_containers`, when hosting is off or a channel build does not use it;
-- `prepare_next`, `commit_next`, and `push_next`, when `next_version:` is `nil`.
+- `host` and `publish_containers`, when `host:` is `nil` or a channel build does not use it;
+- `next`, `commit_next`, and `push_next`, when `next_version:` is `nil`.
 
 Each Actions step reloads the Rakefile and registers hooks again. Nothing is saved between steps.
 

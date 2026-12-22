@@ -2,44 +2,36 @@
 
 module RubyGemRelease
   # The settings of a prerelease channel, declared with `channels: { next: Channel.new }` on `Workflow::RubyGem`.
-  # `publish:` lists where each build goes: `:github`, the GitHub Release, and `:rubygems`, the registry.
+  # `destinations:` lists where each build goes: `:github`, the GitHub Release, and `:rubygems`, the registry.
   # `keep:` is how many of the channel's GitHub Releases to keep; nil keeps them all.
   class Channel
-    PUBLISH = %i[github rubygems].freeze
-    # The names that channels took before `:github` and `:rubygems`, still accepted.
-    ALIASES = { hosting: :github, destination: :rubygems }.freeze
+    DESTINATIONS = %i[github rubygems].freeze
 
-    # Returns the current name of a publish: value.
-    def self.target(value)
-      ALIASES.fetch(value, value)
+    # Returns a frozen copy of a destinations: list, or raises. Stable releases take the same list as channels.
+    def self.check_destinations!(destinations, name:)
+      valid = destinations.is_a?(Array) && !destinations.empty? && (destinations - DESTINATIONS).empty? && destinations.uniq == destinations
+      raise ArgumentError, "#{name} must be a nonempty list of #{DESTINATIONS.map(&:inspect).join(' and ')}" unless valid
+
+      destinations.dup.freeze
     end
 
-    # Returns a frozen copy of a publish: list, or raises. Stable releases take the same list as channels.
-    def self.check_publish!(publish, name:)
-      targets = publish.is_a?(Array) ? publish.map { |value| target(value) } : []
-      valid = !targets.empty? && (targets - PUBLISH).empty? && targets.uniq == targets
-      raise ArgumentError, "#{name} must be a nonempty list of #{PUBLISH.map(&:inspect).join(' and ')}" unless valid
+    attr_reader :destinations, :keep
 
-      targets.freeze
-    end
-
-    attr_reader :publish, :keep
-
-    def initialize(publish: [:github], keep: nil)
-      @publish = self.class.check_publish!(publish, name: 'channel publish')
+    def initialize(destinations: [:github], keep: nil)
+      @destinations = self.class.check_destinations!(destinations, name: 'channel destinations')
       @keep = check_keep(keep)
       freeze
     end
 
-    def publish?(target)
-      @publish.include?(self.class.target(target))
+    def destination?(destination)
+      @destinations.include?(destination)
     end
 
     private
 
     def check_keep(keep)
       raise ArgumentError, 'channel keep must be a positive Integer or nil' unless keep.nil? || (keep.is_a?(Integer) && keep.positive?)
-      raise ArgumentError, 'channel keep removes GitHub Releases, so publish must include :github' if keep && !@publish.include?(:github)
+      raise ArgumentError, 'channel keep removes GitHub Releases, so destinations must include :github' if keep && !@destinations.include?(:github)
 
       keep
     end
