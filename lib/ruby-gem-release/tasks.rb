@@ -114,7 +114,8 @@ module RubyGemRelease
       task(:preflight) do
         with_failure_capture('release:workflow:preflight') do
           branch = @workflow.release_branch if @workflow.respond_to?(:release_branch)
-          options = { containers: (@workflow.containers if @workflow.respond_to?(:containers)) }.compact
+          options = { containers: (@workflow.containers if @workflow.respond_to?(:containers)),
+                      floating_tags: (@workflow.floating_tags if @workflow.respond_to?(:floating_tags)) }.compact
           Workflow::Preflight.new(destination: @destination, provider: @provider, branch: branch, publish: publication, **options).check!
         end
       end

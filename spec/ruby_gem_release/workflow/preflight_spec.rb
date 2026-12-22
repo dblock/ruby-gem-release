@@ -52,8 +52,14 @@ RSpec.describe RubyGemRelease::Workflow::Preflight do
 
     it 'checks the default branch and the captured release tag' do
       described_class.new(destination: RubyGemRelease::Destination.new, provider: provider, output: output).check!
-      expect(RubyGemRelease::Workflow::GitHubPermissions).to have_received(:new).with(branch: 'main', tag: 'v1.2.3', push: :branch, api: an_instance_of(RubyGemRelease::GitHubAPI))
+      expect(RubyGemRelease::Workflow::GitHubPermissions).to have_received(:new).with(branch: 'main', tag: 'v1.2.3', push: :branch, floating_tags: [], api: an_instance_of(RubyGemRelease::GitHubAPI))
       expect(output.string.lines.last).to eq("Verified GitHub push access to main and tag v1.2.3\n")
+    end
+
+    it 'checks the floating tags the release moves' do
+      described_class.new(destination: instance_double(RubyGemRelease::Destination::RubyGems, authentication: 'none'), provider: provider,
+                          output: output, floating_tags: %i[major minor]).check!
+      expect(RubyGemRelease::Workflow::GitHubPermissions).to have_received(:new).with(hash_including(floating_tags: %w[v1 v1.2]))
     end
 
     it 'checks only the push of the computed channel tag for a prerelease channel run' do

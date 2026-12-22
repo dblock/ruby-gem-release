@@ -8,6 +8,7 @@ require_relative '../hosting/github_release'
 require_relative '../version/interface'
 require_relative '../version/reference_set'
 require_relative '../version/channel'
+require_relative '../version/floating_tags'
 require_relative '../channel'
 require_relative '../changelog/github_release_notes'
 require_relative 'release_branch'
@@ -24,12 +25,15 @@ module RubyGemRelease
 
       attr_reader :version, :changelog, :package, :destination, :git, :hosting, :provider, :assets, :download
 
+      # The kinds of floating tags, :major and :minor, that a stable release moves, or nil.
+      attr_reader :floating_tags
+
       def initialize(version:, changelog:, provider: ExecutionProvider.current,
                      package: Package::RubyGem.new(gemspec: provider.fetch('GEMSPEC_PATH', provider.fetch('INPUT_GEMSPEC_PATH', '')) || '', directory: provider.directory),
                      destination: Destination::RubyGems.new,
                      git: nil, hosting: DEFAULT_HOSTING, branches: nil, assets: nil, download: nil,
                      validate: nil, success: nil, failure: nil, next_version: :patch, version_references: nil, release_references: nil,
-                     channels: {}, containers: nil)
+                     channels: {}, containers: nil, floating_tags: nil)
         configure_version!(version, next_version, version_references, release_references)
         configure_channels!(channels)
         @changelog = changelog
@@ -37,7 +41,7 @@ module RubyGemRelease
         @destination = destination
         @provider = provider
         configure_branch!(branches, git, hosting)
-        check_channel_hosting!
+        check_publishing!(floating_tags)
         configure_files!(assets, download, containers)
         configure_callbacks!(validate, success, failure)
       end
@@ -80,6 +84,18 @@ module RubyGemRelease
 
         kept = @channels.select { |_, settings| settings.keep }.keys
         raise ArgumentError, "channels #{kept.join(', ')} use keep:, but hosting does not implement prune_prereleases!" unless kept.empty? || @hosting.respond_to?(:prune_prereleases!)
+      end
+
+      def check_publishing!(floating_tags)
+        check_channel_hosting!
+        configure_floating_tags!(floating_tags)
+      end
+
+      def configure_floating_tags!(floating_tags)
+        return if floating_tags.nil?
+
+        @floating_tags = Version::FloatingTags.check!(floating_tags)
+        raise ArgumentError, 'floating_tags require a git object that implements move_floating_tags!.' unless @git.respond_to?(:move_floating_tags!)
       end
 
       def channel_names(keys)
@@ -245,6 +261,7 @@ module RubyGemRelease
         publish_registry(ctx)
         run_stage(:push_release, ctx) { @git.push!(ctx.release) }
         publish_hosted(hosted, ctx) if hosted_publication?
+        move_floating_tags(ctx)
         verify_registry(ctx) if registry_publication?
         prune_channel(ctx)
       end
@@ -252,6 +269,19 @@ module RubyGemRelease
       def publish_hosted(hosted, ctx)
         run_stage(:publish_hosted_release, ctx) { @hosting.publish!(hosted, package: @package, **hosting_options) }
         publish_containers(ctx)
+      end
+
+      # Moves floating tags only after the hosted release, and never for a prerelease.
+      def move_floating_tags(ctx)
+        return unless @floating_tags
+
+        version = ctx.release.version
+        return puts("Floating tags are not moved for the #{version} prerelease.") if channel || Version::Components.prerelease?(version)
+
+        run_stage(:move_floating_tags, ctx) do
+          moved = @git.move_floating_tags!(version, @floating_tags)
+          puts(moved.empty? ? "No floating tags moved to v#{version}." : "Floating tags at v#{version}: #{moved.join(', ')}.")
+        end
       end
 
       # Removes the channel's old GitHub prereleases after this one is published; RubyGems versions stay.

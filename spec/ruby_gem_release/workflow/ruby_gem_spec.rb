@@ -73,6 +73,50 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
     %w[validate prepare publish bump].each { |phase| Rake::Task["release:#{phase}"].invoke }
   end
 
+  context 'with floating tags' do
+    before do
+      allow(objects.fetch(:git)).to receive(:move_floating_tags!) do
+        events << %i[git move_floating_tags!]
+        %w[v2 v2.0]
+      end
+    end
+
+    it 'moves them after the hosted release and before registry verification', :aggregate_failures do
+      workflow = described_class.new(version: version, changelog: objects.fetch(:changelog), floating_tags: %i[major minor])
+      workflow.before(:move_floating_tags) { events << :hook }
+      workflow.install_tasks
+      expect { run_callbacks }.to output(/Floating tags at v2\.0\.0: v2, v2\.0\./).to_stdout
+      expect(objects.fetch(:git)).to have_received(:move_floating_tags!).with('2.0.0', %i[major minor])
+      order = [%i[hosting publish!], :hook, %i[git move_floating_tags!], %i[destination verify_visible!]]
+      expect(events.select { |event| order.include?(event) }).to eq(order)
+    end
+
+    it 'does not move them for a prerelease', :aggregate_failures do
+      ENV.update('RELEASE_VERSION' => '2.0.0.rc1')
+      install(floating_tags: %i[major])
+      expect { Rake::Task['release:publish'].invoke }.to output(/not moved for the 2\.0\.0\.rc1 prerelease/).to_stdout
+      expect(objects.fetch(:git)).not_to have_received(:move_floating_tags!)
+    end
+
+    it 'leaves them alone by default' do
+      install
+      run_callbacks
+      expect(objects.fetch(:git)).not_to have_received(:move_floating_tags!)
+    end
+
+    it 'rejects invalid kinds and a git object that cannot move them', :aggregate_failures do
+      expect { install(floating_tags: true) }.to raise_error(ArgumentError, /floating_tags must be a nonempty list/)
+      expect { install(floating_tags: %i[major], git: Object.new) }.to raise_error(ArgumentError, /implements move_floating_tags!/)
+    end
+
+    it 'is accepted by the semantic workflow and rejected by the reviewed workflow', :aggregate_failures do
+      semantic = RubyGemRelease::Workflow::SemanticRubyGem.new(version: version, floating_tags: %i[minor])
+      expect(semantic.floating_tags).to eq(%i[minor])
+      expect { RubyGemRelease::Workflow::ReviewedRubyGem.new(package: objects.fetch(:package), branches: ['main'], floating_tags: %i[minor]) }
+        .to raise_error(ArgumentError, /unknown keyword: :floating_tags/)
+    end
+  end
+
   context 'with version and release references' do
     around do |example|
       Dir.mktmpdir { |directory| Dir.chdir(directory) { example.run } }

@@ -10,12 +10,14 @@ module RubyGemRelease
     class GitHubPermissions
       BRANCH_BLOCKERS = %w[pull_request required_status_checks required_signatures update required_deployments merge_queue].freeze
       TAG_BLOCKERS = %w[creation required_signatures].freeze
+      # A floating tag is also updated in place.
+      FLOATING_TAG_BLOCKERS = %w[creation update non_fast_forward required_signatures].freeze
       BYPASS = %w[always exempt].freeze
 
       PUSHES = %i[branch tag].freeze
 
       # push: :branch checks the branch and any tag; push: :tag, as for a prerelease channel run, checks only the tag.
-      def initialize(branch:, tag: nil, api: GitHubAPI.new, remote: 'origin', push: :branch)
+      def initialize(branch:, tag: nil, api: GitHubAPI.new, remote: 'origin', push: :branch, floating_tags: [])
         raise ArgumentError, 'a default branch is required to check GitHub permissions' if branch.to_s.empty?
         raise ArgumentError, 'push must be :branch or :tag' unless PUSHES.include?(push)
         raise ArgumentError, 'a tag is required to check tag-only permissions' if push == :tag && tag.to_s.empty?
@@ -25,6 +27,7 @@ module RubyGemRelease
         @tag_only = push == :tag
         @api = api
         @remote = remote
+        @floating_tags = floating_tags
       end
 
       def check!
@@ -61,19 +64,32 @@ module RubyGemRelease
       end
 
       def blocked_tag_rules
-        return [] unless @tag
+        tags = pushed_tags
+        return [] if tags.empty?
 
-        Array(@api.get('rulesets?includes_parents=true&targets=tag')).filter_map do |summary|
+        Array(@api.get('rulesets?includes_parents=true&targets=tag')).flat_map do |summary|
           ruleset = ruleset(summary['id'])
-          types = tag_blockers(ruleset)
-          blocked(ruleset, summary['id'], "tag #{@tag}", types) unless types.empty? || bypass?(ruleset)
+          bypass?(ruleset) ? [] : blocked_tags(tags, ruleset, summary['id'])
         end
       end
 
-      def tag_blockers(ruleset)
-        return [] unless ruleset && ruleset['enforcement'] == 'active' && matches?(ruleset, "refs/tags/#{@tag}")
+      # Each tag the release creates or moves, with the rule types that would block it.
+      def pushed_tags
+        floating = @floating_tags.to_h { |name| [name, FLOATING_TAG_BLOCKERS] }
+        @tag ? { @tag => TAG_BLOCKERS }.merge(floating) : floating
+      end
 
-        Array(ruleset['rules']).map { |rule| rule['type'] } & TAG_BLOCKERS
+      def blocked_tags(tags, ruleset, id)
+        tags.filter_map do |tag, blockers|
+          types = tag_blockers(ruleset, tag, blockers)
+          blocked(ruleset, id, "tag #{tag}", types) unless types.empty?
+        end
+      end
+
+      def tag_blockers(ruleset, tag, blockers)
+        return [] unless ruleset && ruleset['enforcement'] == 'active' && matches?(ruleset, "refs/tags/#{tag}")
+
+        Array(ruleset['rules']).map { |rule| rule['type'] } & blockers
       end
 
       def ruleset(id)

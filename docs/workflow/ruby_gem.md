@@ -192,6 +192,30 @@ jobs:
 
 Only `Workflow::RubyGem` supports channels, through either the reusable workflow or the composite action. The [reviewed workflow](reviewed_ruby_gem.md) publishes a tag you signed, and never creates tags or commits, so it rejects a channel version. [`Workflow::SemanticRubyGem`](semantic_ruby_gem.md) rejects `channels:` and a channel version, because its versions come from analyzing commits since the last stable tag.
 
+## Floating Tags
+
+A floating tag, such as `v1` or `v1.2`, always points at the latest stable release of its version line, so callers can pin `owner/action@v1`. It is off by default.
+
+```ruby
+RubyGemRelease::Workflow::RubyGem.new(
+  version: version,
+  changelog: changelog,
+  floating_tags: %i[major minor]
+).install_tasks
+```
+
+`%i[major minor]` moves both tags, and `%i[major]` moves only `v1`. Releasing `1.2.3` moves `v1` and `v1.2` to its release commit, after the GitHub Release is published. [`Workflow::SemanticRubyGem`](semantic_ruby_gem.md) accepts the same keyword. The [reviewed workflow](reviewed_ruby_gem.md) never creates tags, so it does not.
+
+- A tag moves only to the highest release tag of its line, and never goes back. A `1.0.4` released after `1.1.0` moves `v1.0` and leaves `v1`, even when `v1` does not exist yet.
+- Prereleases, including [channel](#prerelease-channels) builds, move no tags.
+- A rerun leaves tags that are already in place and moves the rest.
+- Each push holds a lease on the value that was read. A tag moved meanwhile stops the run, and a rerun finishes it.
+- A tag at a commit that has no release tag of its line, such as `v1.x.y` for `v1`, is never moved. Inspect it first.
+- [Preflight](../tasks.md#workflow-credentials) fails when a tag ruleset blocks creating or updating these tags. Exclude them from such rulesets. It runs before a semantic release chooses its version, so it checks the tags of the current version only.
+- Dropping `:minor` later leaves the `vX.Y` tags where they are.
+
+A custom `git:` object must implement `move_floating_tags!(version, kinds)`.
+
 ## Changelog
 
 The required `changelog:` object implements `release!(release)` and `prepare_next!(release)`. Choose [`KeepAChangelog`](../changelog/keep_a_changelog.md) or [`Intridea`](../changelog/intridea.md). Set `changelog: nil` to skip changelog updates; the version is still incremented.

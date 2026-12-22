@@ -65,13 +65,14 @@ See [GitHub's requirements](https://docs.github.com/en/actions/how-tos/create-an
 
 ## Verify and Recover
 
-Check the RubyGems version, the tag commit, the GitHub Release and its gem and any [release assets](docs/assets.md), and the next development commit if enabled. Never overwrite a published version or move a release tag.
+Check the RubyGems version, the tag commit, the GitHub Release and its gem and any [release assets](docs/assets.md), and the next development commit if enabled. Never overwrite a published version or move a release tag. Only opt-in [floating tags](docs/workflow/ruby_gem.md#floating-tags) move.
 
 To recover, rerun with the same source commit and inputs, including the release date. Every release step is idempotent: it finishes only what is missing. There are no recovery flags, artifact discovery, restored state, or completion journal, and a new run never picks up an older unfinished release. A [prerelease channel](docs/workflow/ruby_gem.md#prerelease-channels) run is numbered from the existing tags, so a run for a source commit that already has a channel tag finishes that build. A rerun also finishes removing old builds of a channel with `keep:`. On a rerun:
 
 - **Build** produces the same gem. `SOURCE_DATE_EPOCH` defaults to the committer time of the source commit and sets the gemspec date and archive timestamps. You keep toolchains, gemspecs, generated files, and signing inputs stable.
 - **RubyGems** accepts an existing version only if its SHA256 matches. If the release warns that RubyGems doesn't show the version yet, wait and check it; don't publish again.
 - **Git** reuses matching commits, never moves tags, and never rewinds newer remote commits.
+- **Floating tags** move after the GitHub Release. A rerun moves only the tags that are behind, and never moves one back.
 - **Bump** calculates from the release version, so it never bumps twice.
 - **Downloads** run again in a new attempt and are reused within one. Re-running only the failed job keeps the earlier jobs' artifacts, so the bytes match. Re-running all jobs rebuilds them, so a gem, prebuilt archive, or asset built from them must be reproducible, or RubyGems, the reviewed digest, or the hosted asset check stops the release. A rerun of a published release downloads again, so its artifacts must not have expired.
 - **Release assets** are built again on a new runner. A hosted asset with the same SHA-256 is kept, and a differing one stops the run instead of being replaced. Make the package command reproducible, for example with `SOURCE_DATE_EPOCH`; otherwise delete the differing hosted asset by hand before rerunning.

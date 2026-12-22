@@ -12,6 +12,7 @@ Implements [Releases as Code](https://code.dblock.org/2026/11/12/releases-as-cod
 - publishes the gem to RubyGems,
 - updates the changelog (optional),
 - creates a Git tag and a GitHub Release,
+- moves [floating tags](docs/workflow/ruby_gem.md#floating-tags) such as `v1` (optional),
 - bumps the version for the next development iteration.
 
 See also [npm-package-release](https://github.com/dblock/npm-package-release), [rust-crate-release](https://github.com/dblock/rust-crate-release), [nuget-package-release](https://github.com/dblock/nuget-package-release), [swift-package-release](https://github.com/dblock/swift-package-release), and the [shared conventions and feature map](https://github.com/dblock/releases-as-code).

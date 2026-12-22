@@ -71,6 +71,10 @@ Set `changelog: nil` to skip file updates, or pass an object whose `release!(rel
 
 GitHub hosting uses `release.notes` unchanged; the manual workflows use `--generate-notes`. Custom hosting must use the supplied notes and exact artifact, not analyze commits again.
 
+## Floating Tags
+
+`floating_tags: %i[major minor]` moves tags such as `v1` and `v1.2` to each stable release, as in the [manual workflow](ruby_gem.md#floating-tags).
+
 ## Development Iterations
 
 With the default `next_version: nil`, the bump task does nothing and `release.next_version` stays `nil`. [`next_version:`](ruby_gem.md#next-version) set to `:patch`, `:minor`, or `:major` increments that part, then commits and pushes the next version. Selection still uses release tags. Manual workflows always bump. [`version_references:` and `release_references:`](ruby_gem.md#references) work here too; when `next_version:` is `nil`, version references change only in the release commit.
