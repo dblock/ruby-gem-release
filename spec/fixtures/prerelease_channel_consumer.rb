@@ -11,7 +11,7 @@ raise 'Consumer loaded the wrong release library' unless loaded && File.realpath
 RubyGemRelease::Workflow::RubyGem.new(
   version: RubyGemRelease::Version::RubyConstant.new(path: 'lib/example/version.rb', constant: 'VERSION'),
   changelog: RubyGemRelease::Changelog::KeepAChangelog.new,
-  channels: { next: RubyGemRelease::Channel.new(publish: ENV.fetch('CONSUMER_PUBLISH', 'hosting').split.map(&:to_sym)) },
+  channels: { next: RubyGemRelease::Channel.new(publish: ENV.fetch('CONSUMER_PUBLISH', 'github').split.map(&:to_sym)) },
   provider: RubyGemRelease::RSpec::Provider.new,
   destination: RubyGemRelease::RSpec::Destination.new,
   hosting: RubyGemRelease::RSpec::Hosting.new

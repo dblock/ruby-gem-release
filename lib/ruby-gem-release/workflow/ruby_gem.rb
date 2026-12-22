@@ -33,7 +33,7 @@ module RubyGemRelease
                      destination: Destination::RubyGems.new,
                      git: nil, hosting: DEFAULT_HOSTING, branches: nil, assets: nil, download: nil,
                      validate: nil, success: nil, failure: nil, next_version: :patch, version_references: nil, release_references: nil,
-                     channels: {}, containers: nil, floating_tags: nil)
+                     channels: {}, containers: nil, floating_tags: nil, publish: Channel::PUBLISH)
         configure_version!(version, next_version, version_references, release_references)
         configure_channels!(channels)
         @changelog = changelog
@@ -41,7 +41,7 @@ module RubyGemRelease
         @destination = destination
         @provider = provider
         configure_branch!(branches, git, hosting)
-        check_publishing!(floating_tags)
+        check_publishing!(floating_tags, publish)
         configure_files!(assets, download, containers)
         configure_callbacks!(validate, success, failure)
       end
@@ -50,13 +50,13 @@ module RubyGemRelease
         Environment.new(provider: @provider, branches: @branches, channels: @channels.keys)
       end
 
-      # Where the run publishes: :hosting and :destination, or for a prerelease channel, what the channel lists.
+      # Where the run publishes: publish:, or for a prerelease channel, what the channel lists.
       def publication
-        channel.nil? ? %i[hosting destination] : @channels.fetch(channel).publish
+        channel.nil? ? @publish : @channels.fetch(channel).publish
       end
 
       def registry_publication?
-        publication.include?(:destination)
+        publication.include?(:rubygems)
       end
 
       # The allowed non-default branch this run releases from, or nil on the default branch.
@@ -78,15 +78,27 @@ module RubyGemRelease
         @channels = channel_names(channels.keys).zip(channels.values).to_h.freeze
       end
 
+      def configure_publication!(publish)
+        @publish = Channel.check_publish!(publish, name: 'publish')
+        raise ArgumentError, 'publish: [:github] needs hosting, but hosting is nil.' if @hosting.nil? && !@publish.include?(:rubygems)
+      end
+
+      # Images follow the GitHub Release, so a release without one would silently leave them out.
+      def configure_containers!(containers)
+        super
+        raise ArgumentError, 'containers require publish: to include :github.' if containers && !@publish.include?(:github)
+      end
+
       def check_channel_hosting!
-        missing = @channels.select { |_, settings| settings.publish?(:hosting) }.keys
-        raise ArgumentError, "channels #{missing.join(', ')} publish to :hosting, but hosting is nil; use publish: [:destination]" if @hosting.nil? && !missing.empty?
+        missing = @channels.select { |_, settings| settings.publish?(:github) }.keys
+        raise ArgumentError, "channels #{missing.join(', ')} publish to :github, but hosting is nil; use publish: [:rubygems]" if @hosting.nil? && !missing.empty?
 
         kept = @channels.select { |_, settings| settings.keep }.keys
         raise ArgumentError, "channels #{kept.join(', ')} use keep:, but hosting does not implement prune_prereleases!" unless kept.empty? || @hosting.respond_to?(:prune_prereleases!)
       end
 
-      def check_publishing!(floating_tags)
+      def check_publishing!(floating_tags, publish)
+        configure_publication!(publish)
         check_channel_hosting!
         configure_floating_tags!(floating_tags)
       end
@@ -112,7 +124,7 @@ module RubyGemRelease
       end
 
       def hosted_publication?
-        @hosting && publication.include?(:hosting)
+        @hosting && publication.include?(:github)
       end
 
       def configure_branch!(branches, git, hosting)

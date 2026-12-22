@@ -72,7 +72,7 @@ RSpec.describe 'Prerelease channel integration' do
   it 'publishes the RubyGems prerelease to a channel that lists the destination, and still pushes no branch', :aggregate_failures do
     with_release_project do |project|
       write_project(project)
-      project.environment['CONSUMER_PUBLISH'] = 'hosting destination'
+      project.environment['CONSUMER_PUBLISH'] = 'github rubygems'
       source = build(project, 'Add a feature (#7)')
       archive = File.join(project.environment.fetch('RELEASE_DATA_DIR'), 'registry', '0.2.0.pre.next.1.gem')
       expect(Gem::Package.new(archive).spec.version.to_s).to eq('0.2.0.pre.next.1')

@@ -7,6 +7,7 @@
 - [#121](https://github.com/dblock/ruby-gem-release/pull/121): Move floating Git tags, such as `v1` and `v1.2`, to each stable release with `floating_tags:` - [@dblock](https://github.com/dblock).
 - [#122](https://github.com/dblock/ruby-gem-release/pull/122): Add `release:trust:add` and `release:trust:list` to set up RubyGems trusted publishers - [@dblock](https://github.com/dblock).
 - [#123](https://github.com/dblock/ruby-gem-release/pull/123): Turn off the next development version with `next_version: nil` in `Workflow::RubyGem` - [@dblock](https://github.com/dblock).
+- [#124](https://github.com/dblock/ruby-gem-release/pull/124): Release only to GitHub with `publish: [:github]`. `publish:` takes `:github` and `:rubygems`, on stable releases and prerelease channels, and still accepts `:hosting` and `:destination` - [@dblock](https://github.com/dblock).
 - Your contribution here.
 
 ## 0.11.0 (2026/12/19)

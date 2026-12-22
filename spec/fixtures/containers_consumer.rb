@@ -24,7 +24,7 @@ assets = RubyGemRelease::Assets.new(
 RubyGemRelease::Workflow::RubyGem.new(
   version: RubyGemRelease::Version::RubyConstant.new(path: 'lib/example/version.rb', constant: 'VERSION'),
   changelog: (RubyGemRelease::Changelog::KeepAChangelog.new if File.file?('CHANGELOG.md')),
-  channels: { next: RubyGemRelease::Channel.new(publish: ENV.fetch('CONSUMER_PUBLISH', 'hosting').split.map(&:to_sym)) },
+  channels: { next: RubyGemRelease::Channel.new(publish: ENV.fetch('CONSUMER_PUBLISH', 'github').split.map(&:to_sym)) },
   assets: (assets unless ENV['CONSUMER_WITHOUT_ASSETS']),
   containers: [LoopbackContainer.new(registry: 'ghcr.io', repository: 'acme/widget', images: [ENV.fetch('CONSUMER_IMAGES', 'example-*.tar')])],
   provider: RubyGemRelease::RSpec::Provider.new,

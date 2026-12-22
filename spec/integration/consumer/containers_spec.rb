@@ -99,7 +99,7 @@ RSpec.describe 'Container publication integration' do
     end
   end
 
-  %w[hosting destination].each do |publish|
+  %w[github rubygems].each do |publish|
     it "checks the images of a channel build published to #{publish} without contacting the registry", :aggregate_failures do
       with_release_project do |project|
         write_project(project)
