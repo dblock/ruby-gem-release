@@ -8,7 +8,9 @@ The required `version:` object implements `read`, `set!(value)`, and `increment!
 
 ## Next Version
 
-Optional `next_version:` picks the part to increment for the next development version: `:patch` (default), `:minor`, or `:major`, as a Symbol or String. For example, `next_version: :minor` starts `1.3.0` after releasing `1.2.0` or `1.2.1`. The [semantic workflow](semantic_ruby_gem.md#development-iterations) defaults to `nil`, which skips the next development version.
+Optional `next_version:` picks the part to increment for the next development version: `:patch` (default), `:minor`, or `:major`, as a Symbol or String. For example, `next_version: :minor` starts `1.3.0` after releasing `1.2.0` or `1.2.1`.
+
+`next_version: nil` skips the next development version, and the [semantic workflow](semantic_ruby_gem.md#development-iterations) defaults to it. The release then ends at the release commit, with no change to the version file or the changelog. Before the next release, set the new version yourself or enter it as the `version` input. A handwritten changelog also needs a new Next or Unreleased section for its notes. [Prerelease channels](#prerelease-channels) read the version file, so raise the version there after each release. [`Version::References`](../version/references.md) updates files only during the bump, so use `release_references:` instead.
 
 ## References
 

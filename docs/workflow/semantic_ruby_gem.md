@@ -77,7 +77,7 @@ GitHub hosting uses `release.notes` unchanged; the manual workflows use `--gener
 
 ## Development Iterations
 
-With the default `next_version: nil`, the bump task does nothing and `release.next_version` stays `nil`. [`next_version:`](ruby_gem.md#next-version) set to `:patch`, `:minor`, or `:major` increments that part, then commits and pushes the next version. Selection still uses release tags. Manual workflows always bump. [`version_references:` and `release_references:`](ruby_gem.md#references) work here too; when `next_version:` is `nil`, version references change only in the release commit.
+With the default `next_version: nil`, the bump task does nothing and `release.next_version` stays `nil`. [`next_version:`](ruby_gem.md#next-version) set to `:patch`, `:minor`, or `:major` increments that part, then commits and pushes the next version. Selection still uses release tags. Manual workflows bump by default. [`version_references:` and `release_references:`](ruby_gem.md#references) work here too; when `next_version:` is `nil`, version references change only in the release commit.
 
 ```ruby
 RubyGemRelease::Workflow::SemanticRubyGem.new(
