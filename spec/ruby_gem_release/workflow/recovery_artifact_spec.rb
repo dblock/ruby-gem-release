@@ -96,8 +96,53 @@ RSpec.describe RubyGemRelease::Workflow::RecoveryArtifact do
       .to raise_error(RuntimeError, /GITHUB_REPOSITORY/)
   end
 
-  it 'rejects a missing artifact' do
-    expect { artifact(missing: true).verify!(id: 7) }.to raise_error(RuntimeError, 'Recovery artifact 7 was not found')
+  context 'when GitHub does not see the uploaded artifact yet' do
+    let(:zip) { RubyGemRelease::Download::Zip.write(retained) }
+
+    before { allow(Kernel).to receive(:sleep) }
+
+    def unseen = 'GitHub download failed: gh: Not Found (HTTP 404)'
+
+    it 'reads the metadata again after a delay', :aggregate_failures do
+      verifier = artifact(zip: zip)
+      allow(api).to receive(:get).and_return(nil, nil, metadata(zip, {}))
+      expect { verifier.verify!(id: 7) }.to output(/Verified/).to_stdout
+      expect(api).to have_received(:get).exactly(3).times
+      expect(Kernel).to have_received(:sleep).with(5).twice
+    end
+
+    it 'fails after six metadata attempts', :aggregate_failures do
+      expect { artifact(missing: true).verify!(id: 7) }.to raise_error(RuntimeError, 'Recovery artifact 7 was not found')
+      expect(api).to have_received(:get).exactly(6).times
+      expect(api).not_to have_received(:download)
+      expect(Kernel).to have_received(:sleep).with(5).exactly(5).times
+    end
+
+    it 'downloads the ZIP again after a delay', :aggregate_failures do
+      verifier = artifact(zip: zip)
+      responses = [unseen, unseen]
+      allow(api).to receive(:download) { responses.empty? ? zip : raise(responses.shift) }
+      expect { verifier.verify!(id: 7) }.to output(/Verified/).to_stdout
+      expect(api).to have_received(:download).exactly(3).times
+      expect(Kernel).to have_received(:sleep).with(5).twice
+    end
+
+    it 'fails after six download attempts', :aggregate_failures do
+      verifier = artifact
+      allow(api).to receive(:download).and_raise(RuntimeError, unseen)
+      expect { verifier.verify!(id: 7) }.to raise_error(RuntimeError, unseen)
+      expect(api).to have_received(:download).exactly(6).times
+    end
+
+    it 'does not retry other failures', :aggregate_failures do
+      verifier = artifact
+      allow(api).to receive(:download).and_raise(RuntimeError, 'GitHub download failed: gh: Forbidden (HTTP 403)')
+      expect { verifier.verify!(id: 7) }.to raise_error(RuntimeError, /needs the actions: read permission/)
+      expect { artifact('name' => 'other').verify!(id: 7) }.to raise_error(RuntimeError, /is not release-gem/)
+      expect { artifact('digest' => "sha256:#{'0' * 64}").verify!(id: 7) }.to raise_error(RuntimeError, /differs from its digest/)
+      expect { artifact(retained.merge('release.gem' => 'other')).verify!(id: 7) }.to raise_error(RuntimeError, /differs from the retained/)
+      expect(Kernel).not_to have_received(:sleep)
+    end
   end
 
   {
