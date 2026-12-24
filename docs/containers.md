@@ -83,6 +83,8 @@ Credentials go only to the registry and the HTTPS token service it names, and ar
 2. The `check_containers` stage runs after the assets are built and before the tag. It reads every image, and for a stable version fails if the version tag holds other images. Publication checks again before it uploads.
 3. The `publish_containers` stage runs after `host`.
 
+With [`attestations`](actions/release.md#build-provenance), the index digest of each image is attested before anything is published. `check_containers` and the attestation read the same retained files, and publication fails if they changed.
+
 Registries are independent. A failure in one does not stop the others, and the error names each one that failed. A rerun publishes only what a registry lacks. The gem and the GitHub Release are already published when a registry fails.
 
 ## Testing

@@ -293,7 +293,7 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
         Rake::Task['release:publish'].reenable
         events.clear
         File.write(asset, 'rebuilt')
-        expect { Rake::Task['release:publish'].invoke }.to raise_error(RuntimeError, /differ from the attested build provenance subjects: example.tar.gz\z/)
+        expect { Rake::Task['release:publish'].invoke }.to raise_error(RuntimeError, /differs from the attested subjects: example.tar.gz\. Nothing was published\.\z/)
         expect(events).to eq([%i[publisher authenticate!], %i[git commit!], %i[package build!], %i[assets build!], %i[git tag!]])
       end
     end

@@ -4,14 +4,18 @@ require 'digest'
 
 module RubyGemRelease
   module Workflow
-    # Lists the files a release publishes as build provenance attestation subjects, in the
-    # checksums format that `actions/attest` reads, and checks during publication that the
-    # files about to be published are exactly the attested ones.
+    # Lists the files and container images a release publishes as attestation subjects, in the
+    # checksums format that `actions/attest` reads, and checks during publication that what is
+    # about to be published is exactly what was attested. An image is named `registry/repository`,
+    # with the digest of the index that the registry will hold.
     class Attestation
       FILE = 'release-attestation-subjects.txt'
       NAME = /\A\S+\z/
       LINE = /\A(\h{64})  (\S+)\z/
       KINDS = %w[build-provenance].freeze
+
+      # The most subjects that `actions/attest` accepts in one attestation.
+      LIMIT = 1024
 
       # The attestation kinds in a space- or comma-separated list, such as the attestations input.
       def self.kinds(value)
@@ -33,39 +37,58 @@ module RubyGemRelease
         File.join(directory, FILE)
       end
 
-      # Writes one `SHA256  NAME` line per file, named as it is published.
-      def write!(paths)
-        subjects = subjects(paths)
+      # Writes one `SHA256  NAME` line per file, named as it is published, then one per image.
+      def write!(paths, images: {})
+        subjects = subjects(paths, images)
+        raise "The release has #{subjects.size} attestation subjects, but one attestation holds at most #{LIMIT}." if subjects.size > LIMIT
+
         File.write(path, subjects.map { |name, digest| "#{digest}  #{name}\n" }.join)
         puts "Build provenance attestation subjects (#{subjects.size}):"
         subjects.each { |name, digest| puts "  #{name} sha256:#{digest}" }
         path
       end
 
-      # True when this attempt attested the build provenance of the release files before publication.
+      # True when this attempt attested the release files before publication.
       def attested?
-        self.class.kinds(@provider.fetch('RELEASE_ATTESTATIONS', '')).include?('build-provenance')
+        !kinds('RELEASE_ATTESTATIONS').empty?
       end
 
-      # Fails before anything is published unless the files match the attested subjects exactly.
-      def verify!(paths)
+      # Fails before anything is published when the attestation step made no attestation of a requested kind.
+      def check_requested!
+        missing = kinds('INPUT_ATTESTATIONS') - kinds('RELEASE_ATTESTATIONS')
+        raise "attestations asks for #{missing.join(' and ')}, but the attestation step produced no such attestation. Nothing was published." unless missing.empty?
+      end
+
+      # Fails before anything is published unless the files and images match the attested subjects exactly.
+      def verify!(paths, images: {})
         return unless attested?
 
         attested = read
-        current = subjects(paths)
-        raise "Release files differ from the attested build provenance subjects: #{difference(attested, current).join(', ')}" unless attested == current
+        current = subjects(paths, images)
+        raise "The release differs from the attested subjects: #{difference(attested, current).join(', ')}. Nothing was published." unless attested == current
 
         url = @provider.fetch('RELEASE_ATTESTATION_URL', '')
-        puts "Publishing #{current.size} files with build provenance attestation#{" #{url}" unless url.empty?}."
+        puts "Publishing #{contents(paths, images)} with build provenance attestation#{" #{url}" unless url.empty?}."
       end
 
       private
 
-      def subjects(paths)
+      def kinds(variable)
+        self.class.kinds(@provider.fetch(variable, ''))
+      end
+
+      def contents(paths, images)
+        files = paths.one? ? '1 file' : "#{paths.size} files"
+        return files if images.empty?
+
+        images.one? ? "#{files} and 1 image" : "#{files} and #{images.size} images"
+      end
+
+      def subjects(paths, images)
         raise ArgumentError, 'Build provenance attestation requires at least one file' if paths.empty?
 
         check_names!(paths.map { |file| File.basename(file) })
-        paths.to_h { |file| [File.basename(file), Digest::SHA256.file(file).hexdigest] }
+        paths.to_h { |file| [File.basename(file), Digest::SHA256.file(file).hexdigest] }.merge(images)
       end
 
       # The checksums format separates names at whitespace, so names must have none.

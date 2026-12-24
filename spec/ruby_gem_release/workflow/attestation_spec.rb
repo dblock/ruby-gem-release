@@ -64,8 +64,35 @@ RSpec.describe RubyGemRelease::Workflow::Attestation do
     write(files.first(3))
     verifier = attestation('RELEASE_ATTESTATIONS' => 'build-provenance')
     File.write(files.first, 'rebuilt')
-    expect { verifier.verify!(files) }.to raise_error(RuntimeError, 'Release files differ from the attested build provenance subjects: example-1.2.3.assets.json, example-1.2.3.gem')
-    expect { verifier.verify!(files.drop(1).first(2)) }.to raise_error(RuntimeError, /subjects: example-1.2.3.gem\z/)
+    expect { verifier.verify!(files) }.to raise_error(RuntimeError, 'The release differs from the attested subjects: example-1.2.3.assets.json, example-1.2.3.gem. Nothing was published.')
+    expect { verifier.verify!(files.drop(1).first(2)) }.to raise_error(RuntimeError, /subjects: example-1.2.3.gem\. Nothing was published\.\z/)
+  end
+
+  it 'lists images after the files by their index digest, and refuses a changed, missing, or added image', :aggregate_failures do
+    images = { 'ghcr.io/acme/widget' => 'a' * 64 }
+    expect { attestation.write!(files.first(1), images: images) }.to output(%r{subjects \(2\):.*ghcr.io/acme/widget sha256:a{64}}m).to_stdout
+    expect(File.read(subjects)).to eq("#{line('example-1.2.3.gem', 'gem')}#{'a' * 64}  ghcr.io/acme/widget\n")
+    verifier = attestation('RELEASE_ATTESTATIONS' => 'build-provenance')
+    expect { verifier.verify!(files.first(1), images: images) }.to output("Publishing 1 file and 1 image with build provenance attestation.\n").to_stdout
+    [{}, { 'ghcr.io/acme/widget' => 'b' * 64 }].each do |changed|
+      expect { verifier.verify!(files.first(1), images: changed) }.to raise_error(%r{subjects: ghcr.io/acme/widget\. Nothing was published\.\z})
+    end
+    expect { verifier.verify!(files.first(1), images: images.merge('docker.io/acme/widget' => 'a' * 64)) }.to raise_error(%r{subjects: docker.io/acme/widget\. })
+  end
+
+  it 'accepts at most the number of subjects that one attestation holds', :aggregate_failures do
+    images = (1..1023).to_h { |number| ["ghcr.io/acme/widget#{number}", 'a' * 64] }
+    expect { attestation.write!(files.first(1), images: images) }.to output(/subjects \(1024\)/).to_stdout
+    File.delete(subjects)
+    expect { attestation.write!(files.first(2), images: images) }.to raise_error('The release has 1025 attestation subjects, but one attestation holds at most 1024.')
+    expect(File).not_to exist(subjects)
+  end
+
+  it 'refuses a requested kind that this attempt did not attest', :aggregate_failures do
+    expect { attestation('INPUT_ATTESTATIONS' => 'build-provenance', 'RELEASE_ATTESTATIONS' => '').check_requested! }
+      .to raise_error('attestations asks for build-provenance, but the attestation step produced no such attestation. Nothing was published.')
+    expect { attestation('INPUT_ATTESTATIONS' => 'build-provenance', 'RELEASE_ATTESTATIONS' => 'build-provenance').check_requested! }.not_to raise_error
+    expect { attestation('INPUT_ATTESTATIONS' => '').check_requested! }.not_to raise_error
   end
 
   it 'fails when the subjects are missing or malformed', :aggregate_failures do

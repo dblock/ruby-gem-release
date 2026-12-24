@@ -54,6 +54,8 @@ Set `dry-run: true` to rehearse a release in the same job and `release` environm
 
 The `prepare-artifacts-command`, `validate-command`, `prepare-command`, and `test-command` commands run in a dry run. So do the [lifecycle hooks](../workflow/hooks.md) through `preserve` and the assets package command. None of them may push or publish.
 
+A dry run signs nothing and does not list what would be attested. It does not check the limit of 1024 files and images, or that attested file names are distinct and have no whitespace, and it does not print the image digests.
+
 A dry run needs what a release needs up to publication. It fails when there is nothing to release, and a reviewed release needs its signed tag. It also catches setup output, such as `vendor/bundle`, that `.gitignore` is missing. To dispatch dry runs, add a boolean input:
 
 ```yaml
@@ -267,7 +269,7 @@ Do not dispatch the same version again. RubyGems only accepts the identical arch
 
 ## Build Provenance
 
-Set `attestations: build-provenance` to attest [build provenance](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations) for every file the release publishes: each gem archive, including every member of a [package collection](../packages.md), and any [release assets](../assets.md) with their inventory. Unknown kinds fail at capture. It is empty by default. See [Attestations](https://github.com/dblock/releases-as-code/blob/master/DESIGN.md#attestations). Grant the job these permissions:
+Set `attestations: build-provenance` to attest [build provenance](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations) for every file the release publishes: each gem archive, including every member of a [package collection](../packages.md), any [release assets](../assets.md) with their inventory, and any [container images](../containers.md). Unknown kinds fail at capture. It is empty by default. See [Attestations](https://github.com/dblock/releases-as-code/blob/master/DESIGN.md#attestations). Grant the job these permissions:
 
 ```yaml
 permissions:
@@ -277,13 +279,23 @@ permissions:
   id-token: write
 ```
 
-[`actions/attest`](https://github.com/actions/attest) signs after the recovery artifact is verified and before `publish-command`, so a failed attestation publishes nothing. GitHub lists the attestation in the job summary. Publication rebuilds the files and fails, before anything is uploaded, if a gem or asset differs from the attested names and digests. A custom `publish-command` gets `RELEASE_ATTESTATIONS` and `RELEASE_ATTESTATION_URL`, but the check runs only through `release:publish`.
+[`actions/attest`](https://github.com/actions/attest) signs after the recovery artifact is verified and before `publish-command`, so a failed attestation publishes nothing. GitHub lists the attestation in the job summary. Publication rebuilds the files and fails, before anything is uploaded, if a gem, an asset, or an image differs from the attested names and digests, or if `attestations` asks for a kind that this attempt did not make. One attestation holds at most 1024 files and images. A custom `publish-command` gets `RELEASE_ATTESTATIONS` and `RELEASE_ATTESTATION_URL`. If it does not run `release:publish`, it must make these checks itself. So must a [custom publish callback](../workflow/ruby_gem.md#custom-attestation-checks). Only the `publish` of the built-in workflows makes them.
+
+A container image is attested by its index digest, under a name such as `ghcr.io/acme/widget`. The digest is computed from the retained image files, so it is known before the image is pushed. A prerelease publishes no image, so none is attested.
+
+Attestations are stored on GitHub, not in the registry. They say which workflow run signed which bytes. They do not say how another job built a file that the release only downloaded.
 
 Each attempt signs a new attestation for the files it publishes, so a rerun adds another one for the same digests. Anyone can check a downloaded gem or asset with `gh`. With the reusable workflow, this repository's `release.yml` signs, so name it as the signer:
 
 ```sh
 gem fetch example -v 1.2.3
 gh attestation verify example-1.2.3.gem --repo owner/example --signer-workflow dblock/ruby-gem-release/.github/workflows/release.yml
+```
+
+Verify an image by its tag or digest. A private image needs a login to its registry first, such as `docker login ghcr.io`:
+
+```sh
+gh attestation verify oci://ghcr.io/acme/widget:1.2.3 --repo owner/example --signer-workflow dblock/ruby-gem-release/.github/workflows/release.yml
 ```
 
 With the [composite action](action.md), your own workflow signs, so `--repo owner/example` is enough. Add `--signer-workflow owner/example/.github/workflows/release.yml` to require that workflow. Attestations work in public repositories on every plan; private repositories need GitHub Enterprise Cloud. [Local tests](../testing.md) cannot check signing, which needs a GitHub Actions run.

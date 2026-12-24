@@ -4,7 +4,7 @@
 
 ## Configure
 
-`configure!` exports the composite action's inputs to `GITHUB_ENV`. It checks the timezone, the attestation kinds in `INPUT_ATTESTATIONS`, and any channel name in `INPUT_VERSION`, and rejects line breaks in values. The reusable workflow sets these values itself.
+`configure!` exports the composite action's inputs to `GITHUB_ENV`. It writes the attestation kinds on one line, so that publication knows which were asked for. It checks the timezone, the attestation kinds in `INPUT_ATTESTATIONS`, and any channel name in `INPUT_VERSION`, and rejects line breaks in values. The reusable workflow sets these values itself.
 
 ## Capture
 

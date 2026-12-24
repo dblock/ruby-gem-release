@@ -186,7 +186,9 @@ module RubyGemRelease
         with_failure_capture('release:workflow:attestation_subjects') do
           raise 'Workflow must implement attestation_subjects for build provenance attestation' unless @workflow.respond_to?(:attestation_subjects)
 
-          Workflow::Attestation.new(provider: @provider).write!(@workflow.attestation_subjects(context('release:workflow:attestation_subjects').release))
+          release = context('release:workflow:attestation_subjects').release
+          images = @workflow.respond_to?(:attestation_images) ? @workflow.attestation_images(release) : {}
+          Workflow::Attestation.new(provider: @provider).write!(@workflow.attestation_subjects(release), images: images)
         end
       end
     end

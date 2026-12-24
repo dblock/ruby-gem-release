@@ -64,6 +64,17 @@ RSpec.describe RubyGemRelease::ContainerPublisher do
     expect { described_class.new(containers).check!(suffixed, [__FILE__], provider: provider) }.to raise_error(/No retained release asset/)
   end
 
+  it 'computes the digest each repository will hold without connecting, and none for a suffixed version', :aggregate_failures do
+    publisher = described_class.new(containers)
+    digests = publisher.digests(release, [image])
+    expect(publisher.digests(release.with_version('1.1.0.rc1'), [image])).to eq({})
+    expect(servers.flat_map(&:requests)).to be_empty
+    publish
+    expect(digests.keys).to eq(%w[registry0.example/acme/widget registry1.example/acme/widget])
+    expect(digests.values).to eq(servers.map { |server| Digest::SHA256.hexdigest(server.manifests.fetch('1.0.0')) })
+    expect { publisher.digests(release, []) }.to raise_error(/Container digest failed for 2 of 2 registries.*No retained release asset/)
+  end
+
   it 'reports logins and published versions before the images are built', :aggregate_failures do
     publish
     servers.last.manifests.clear
