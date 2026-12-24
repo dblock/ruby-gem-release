@@ -98,6 +98,30 @@ RSpec.describe RubyGemRelease::Workflow::ReviewedRubyGem do
     end
   end
 
+  it 'retains and attests the SBOM of a package collection, and hosts it without other assets', :aggregate_failures do
+    Dir.mktmpdir do |data|
+      gems = %w[example-1.2.3.gem example-1.2.3-java.gem].map { |name| File.join(data, name).tap { |path| File.write(path, name) } }
+      collection = instance_double(RubyGemRelease::Package::Collection, artifacts: gems, build!: gems, built?: false)
+      sbom = instance_double(RubyGemRelease::Sbom, build!: nil, name: 'example.spdx.json')
+      path = File.join(data, 'example.spdx.json').tap { |file| File.write(file, '{}') }
+      allow(sbom).to receive_messages(artifacts: [path], retained: path)
+      allow(RubyGemRelease::Sbom).to receive(:new).with('pkg/example.spdx.json', directory: data).and_return(sbom)
+      allow(Gem::Package).to receive(:new).and_return(instance_double(Gem::Package, spec: Gem::Specification.new('example', '1.2.3')))
+      values.update('RELEASE_DATA_DIR' => data, 'INPUT_ATTESTATIONS' => 'sbom')
+      described_class.new(branches: ['7-2-stable'], provider: RubyGemRelease::ExecutionProvider.new(environment: values), sbom: 'pkg/example.spdx.json', **objects, package: collection).install_tasks
+      Rake::Task['release:workflow:preserve'].invoke
+      expect(sbom).to have_received(:build!).with(anything, name: 'example', reserved: gems.map { |gem| File.basename(gem) })
+      expect { Rake::Task['release:workflow:attestation_subjects'].invoke }.to output(/subjects \(3\):.*example-1.2.3-java.gem.*example.spdx.json/m).to_stdout
+      expect(File.read(File.join(data, 'release-attestation-sbom.json'))).to eq('{}')
+      expect { Rake::Task['release:publish'].invoke }.to raise_error(/asks for sbom, but.*Nothing was published\./)
+      expect(objects.fetch(:publisher)).not_to have_received(:publish!)
+      Rake::Task['release:publish'].reenable
+      values['RELEASE_ATTESTATIONS'] = ' sbom'
+      expect { Rake::Task['release:publish'].invoke }.to output(/Publishing 3 files with SBOM attestation\./).to_stdout
+      expect(objects.fetch(:host)).to have_received(:publish!).with(anything, package: collection, assets: sbom)
+    end
+  end
+
   it 'publishes a signed prerelease tag without bumping' do
     values.update('RELEASE_VERSION' => '1.3.0.rc1', 'GEMSPEC_VERSION' => '1.3.0.rc1')
     workflow.install_tasks

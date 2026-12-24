@@ -48,7 +48,15 @@ RSpec.describe RubyGemRelease::Workflow::Environment do
     ENV['INPUT_ATTESTATIONS'] = 'build-provenance'
     expect { described_class.new.capture! }.not_to raise_error
     ENV['INPUT_ATTESTATIONS'] = 'true'
-    expect { described_class.new.capture! }.to raise_error(ArgumentError, 'unknown attestation kinds: true; use build-provenance')
+    expect { described_class.new.capture! }.to raise_error(ArgumentError, 'unknown attestation kinds: true; use build-provenance, sbom')
+  end
+
+  it 'refuses the sbom kind at capture when the workflow has no SBOM, before exporting anything', :aggregate_failures do
+    ENV['INPUT_ATTESTATIONS'] = 'build-provenance sbom'
+    expect { described_class.new.capture! }
+      .to raise_error(ArgumentError, 'attestations asks for sbom, but no sbom setting names the file. Set sbom in rgr.json, or sbom: in the Rakefile.')
+    expect(File.exist?(environment_file) ? File.read(environment_file) : '').to eq('')
+    expect { described_class.new(sbom: :sbom).capture! }.not_to raise_error
   end
 
   it 'captures and resolves RubyGems prerelease versions and rejects SemVer prerelease syntax', :aggregate_failures do
@@ -367,14 +375,14 @@ RSpec.describe RubyGemRelease::Workflow::Environment do
     end
 
     it 'accepts known attestation kinds, separated by spaces or commas, and rejects others before exporting inputs', :aggregate_failures do
-      ['', 'build-provenance', ' build-provenance, build-provenance '].each do |value|
+      ['', 'build-provenance', 'sbom', ' build-provenance, sbom build-provenance '].each do |value|
         ENV['INPUT_ATTESTATIONS'] = value
         expect { described_class.new.configure! }.not_to raise_error
       end
       File.write(environment_file, '')
-      %w[true build-provenance,sbom].each do |value|
+      %w[true build-provenance,sboms].each do |value|
         ENV['INPUT_ATTESTATIONS'] = value
-        expect { described_class.new.configure! }.to raise_error(ArgumentError, /unknown attestation kinds: (true|sbom); use build-provenance/)
+        expect { described_class.new.configure! }.to raise_error(ArgumentError, /unknown attestation kinds: (true|sboms); use build-provenance, sbom/)
       end
       expect(File.read(environment_file)).to eq('')
     end

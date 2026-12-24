@@ -27,6 +27,7 @@ RubyGemRelease::Workflow::RubyGem.new(
   channels: { next: RubyGemRelease::Channel.new(destinations: ENV.fetch('CONSUMER_PUBLISH', 'github').split.map(&:to_sym)) },
   assets: (assets unless ENV['CONSUMER_WITHOUT_ASSETS']),
   containers: [LoopbackContainer.new(registry: 'ghcr.io', repository: 'acme/widget', images: [ENV.fetch('CONSUMER_IMAGES', 'example-*.tar')])],
+  sbom: ENV.fetch('CONSUMER_SBOM', nil),
   provider: RubyGemRelease::RSpec::Provider.new,
   publisher: RubyGemRelease::RSpec::SimulatedRegistry.new,
   host: RubyGemRelease::RSpec::SimulatedReleaseHost.new

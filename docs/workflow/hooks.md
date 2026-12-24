@@ -33,7 +33,7 @@ This is the Actions order. Every stage takes before and after hooks. A Rake task
 4. Next development version: `next`, `commit_next`, `push_next`, `success`.
 5. On failure: `failure`.
 
-Stages for [downloads](../download.md), [assets](../assets.md), [containers](../containers.md), the release host, and [floating tags](ruby_gem.md#floating-tags) run only when configured. Floating tags move only for stable releases.
+Stages for [downloads](../download.md), [assets](../assets.md), [containers](../containers.md), the release host, and [floating tags](ruby_gem.md#floating-tags) run only when configured. `build_assets` also runs for an [SBOM](../assets.md#sbom) without assets. Floating tags move only for stable releases.
 
 In Actions, `commit`, `download_files`, `build`, `build_assets`, and `tag` hooks run twice, in preservation and in publication. `release:publish` run on its own runs them once. `push` pushes the release commit and tag. `push_next` pushes only the development commit.
 

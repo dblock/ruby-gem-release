@@ -3,6 +3,7 @@
 ## 0.13.0 (Next)
 
 - [#140](https://github.com/dblock/ruby-gem-release/pull/140): Attest container images by their index digest with `attestations: build-provenance`, before anything is published. Publication fails if a requested attestation was not made - [@dblock](https://github.com/dblock).
+- [#141](https://github.com/dblock/ruby-gem-release/pull/141): Attach the SBOM that the build writes to the GitHub Release with `sbom`, and sign it with `attestations: sbom` - [@dblock](https://github.com/dblock).
 - Your contribution here.
 
 ## 0.12.0 (2026/12/22)

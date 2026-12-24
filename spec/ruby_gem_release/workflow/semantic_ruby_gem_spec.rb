@@ -61,6 +61,14 @@ RSpec.describe RubyGemRelease::Workflow::SemanticRubyGem do
     expect(received).to have_attributes(analysis: have_attributes(version: '1.3.0'), release: have_attributes(version: '1.3.0', gemspec_version: '9.9.9', next_version: nil))
   end
 
+  it 'tells the environment about its SBOM, so that capture accepts the sbom kind', :aggregate_failures do
+    allow(RubyGemRelease::Workflow::Environment).to receive(:new).and_call_original
+    workflow = described_class.new(**components, provider: provider, host: RubyGemRelease::ReleaseHost::GitHub.new, sbom: 'pkg/example.spdx.json')
+    workflow.environment
+    expect(workflow.sbom.name).to eq('example.spdx.json')
+    expect(RubyGemRelease::Workflow::Environment).to have_received(:new).with(hash_including(sbom: workflow.sbom))
+  end
+
   it 'refuses an analyzed version that is not higher than the releases before any edit', :aggregate_failures do
     allow(components.fetch(:git)).to receive(:check_newer_version!).with('1.3.0').and_raise(ArgumentError, 'version 1.3.0 is not higher than 2.0.0.rc1')
     install

@@ -21,12 +21,14 @@ module RubyGemRelease
       end
 
       # channels lists the declared prerelease channel names, or is nil when the workflow, named by unsupported, has none.
-      def initialize(provider: ExecutionProvider.current, source: nil, branches: nil, channels: nil, unsupported: 'this workflow')
+      # The last keyword is the SBOM that the workflow publishes, or nil when it has none.
+      def initialize(provider: ExecutionProvider.current, source: nil, branches: nil, channels: nil, unsupported: 'this workflow', sbom: nil)
         @provider = provider
         @source = source
         @branch = ReleaseBranch.new(provider: provider, branches: branches)
         @channels = channels
         @unsupported = unsupported
+        @sbom = sbom
       end
 
       def configure!
@@ -43,7 +45,7 @@ module RubyGemRelease
       def capture!(package: nil)
         channel = requested_channel
         check_branch
-        Attestation.kinds(@provider.fetch('INPUT_ATTESTATIONS', ''))
+        check_attestations!
         validate_timezone(@provider.fetch('TZ', 'UTC'))
         git = configured_git
         git.check_clean!
@@ -68,6 +70,11 @@ module RubyGemRelease
       end
 
       private
+
+      def check_attestations!
+        kinds = Attestation.kinds(@provider.fetch('INPUT_ATTESTATIONS', ''))
+        raise ArgumentError, 'attestations asks for sbom, but no sbom setting names the file. Set sbom in rgr.json, or sbom: in the Rakefile.' if kinds.include?('sbom') && @sbom.nil?
+      end
 
       def authentication_for(publisher)
         authentication = publisher.authentication

@@ -21,10 +21,11 @@ module RubyGemRelease
     KEYWORDS = {
       version: %w[version-file version-constant], changelog: %w[changelog changelog-format placeholder], next_version: %w[next-version],
       destinations: %w[destinations], channels: %w[channels], branches: %w[branches], floating_tags: %w[floating-tags],
-      version_references: %w[version-references], release_references: %w[release-references]
+      version_references: %w[version-references], release_references: %w[release-references],
+      sbom: %w[sbom]
     }.freeze
     SETTINGS = ['workflow', *KEYWORDS.values.flatten].freeze
-    STRINGS = %w[workflow version-file version-constant changelog changelog-format placeholder].freeze
+    STRINGS = %w[workflow version-file version-constant changelog changelog-format placeholder sbom].freeze
 
     def initialize(path = nil)
       @path = path || PATH
@@ -187,6 +188,10 @@ module RubyGemRelease
 
     def build_release_references
       references('release-references')
+    end
+
+    def build_sbom
+      @settings.fetch('sbom')
     end
 
     # A list of {"file": path or glob, "pattern": expression with a (?<version>) capture}.

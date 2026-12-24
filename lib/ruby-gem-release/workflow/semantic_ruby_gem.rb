@@ -21,7 +21,7 @@ module RubyGemRelease
       end
 
       def environment
-        Environment.new(provider: @provider, unsupported: 'Workflow::SemanticRubyGem')
+        Environment.new(provider: @provider, unsupported: 'Workflow::SemanticRubyGem', sbom: @sbom)
       end
 
       private

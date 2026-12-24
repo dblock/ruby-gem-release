@@ -33,7 +33,7 @@ module RubyGemRelease
                      publisher: Publisher::RubyGems.new,
                      git: nil, host: DEFAULT_HOST, branches: nil, assets: nil, download: nil,
                      validate: nil, success: nil, failure: nil, next_version: :patch, version_references: nil, release_references: nil,
-                     channels: {}, containers: nil, floating_tags: nil, destinations: Channel::DESTINATIONS)
+                     channels: {}, containers: nil, floating_tags: nil, destinations: Channel::DESTINATIONS, sbom: nil)
         configure_version!(version, next_version, version_references, release_references)
         configure_channels!(channels)
         @changelog = changelog
@@ -42,12 +42,12 @@ module RubyGemRelease
         @provider = provider
         configure_branch!(branches, git, host)
         check_publishing!(floating_tags, destinations)
-        configure_files!(assets, download, containers)
+        configure_files!(assets, download, containers, sbom)
         configure_callbacks!(validate, success, failure)
       end
 
       def environment
-        Environment.new(provider: @provider, branches: @branches, channels: @channels.keys)
+        Environment.new(provider: @provider, branches: @branches, channels: @channels.keys, sbom: @sbom)
       end
 
       # Where the run publishes: destinations:, or for a prerelease channel, what the channel lists.
@@ -87,6 +87,12 @@ module RubyGemRelease
       def configure_containers!(containers)
         super
         raise ArgumentError, 'containers require destinations: to include :github.' if containers && !@destinations.include?(:github)
+      end
+
+      # The SBOM is an asset of the GitHub Release.
+      def configure_sbom!(sbom)
+        super
+        raise ArgumentError, 'sbom requires destinations: to include :github.' if sbom && !@destinations.include?(:github)
       end
 
       def check_channel_host!

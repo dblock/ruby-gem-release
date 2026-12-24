@@ -272,7 +272,11 @@ RubyGemRelease::Workflow::RubyGem.new(
 
 ## Assets
 
-`assets:` takes a [`RubyGemRelease::Assets`](../assets.md) object, or your own with `build!(release, name:, reserved:)`, `artifacts(release)`, and `package_command`. The command runs on the release commit, after the gem and before the tag. It is required unless `download:` is set.
+`assets:` takes a [`RubyGemRelease::Assets`](../assets.md) object, or your own with `build!(release, name:, reserved:)`, `artifacts(release)`, and `package_command`. The command runs on the release commit, after the gem and before the tag. It is required unless `download:` is set. When an SBOM is configured, `build!` also gets `sbom:`, as [SBOM](../assets.md#sbom) describes.
+
+## SBOM
+
+`sbom:` takes the path of the [SBOM](../assets.md#sbom) that your build writes. It is attached to the GitHub Release and can be [attested](../actions/release.md#sbom-attestation). It requires `:github`.
 
 ## Download
 
@@ -284,7 +288,7 @@ RubyGemRelease::Workflow::RubyGem.new(
 
 `success:` and `failure:` lambdas send [notifications](../tasks.md#success-and-failure).
 
-To use `attestations`, a custom workflow implements `attestation_subjects(release)`, which returns the path of every published file. If it publishes container images, it also implements `attestation_images(release)`, which returns a hash of `registry/repository` names to index digests in hexadecimal.
+To use `attestations`, a custom workflow implements `attestation_subjects(release)`, which returns the path of every published file. If it publishes container images, it also implements `attestation_images(release)`, which returns a hash of `registry/repository` names to index digests in hexadecimal. To attest an SBOM, it implements `attestation_sbom(release)`, which returns the path of the retained SBOM, and passes `sbom:` to its [`Environment`](environment.md).
 
 ### Custom Attestation Checks
 

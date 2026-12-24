@@ -38,9 +38,9 @@ RSpec.describe RubyGemRelease::Workflow::Attestation do
   it 'rejects duplicate file names, names with whitespace, an empty list, and a missing data directory', :aggregate_failures do
     other = File.join(directory, 'other').tap { |path| FileUtils.mkdir_p(path) }
     copy = File.join(other, 'example-1.2.3.gem').tap { |path| File.write(path, 'copy') }
-    expect { attestation.write!([files.first, copy]) }.to raise_error(RuntimeError, 'Attestation subjects must have distinct file names: example-1.2.3.gem')
+    expect { attestation.write!([files.first, copy]) }.to raise_error(RuntimeError, 'Attestation subjects must have distinct file names: example-1.2.3.gem.')
     spaced = File.join(directory, 'gem with spaces.gem').tap { |path| File.write(path, 'gem') }
-    expect { attestation.write!([spaced]) }.to raise_error(RuntimeError, 'Attestation subjects must have names without whitespace: "gem with spaces.gem"')
+    expect { attestation.write!([spaced]) }.to raise_error(RuntimeError, 'Attestation subjects must have names without whitespace: "gem with spaces.gem".')
     expect { attestation.write!([]) }.to raise_error(ArgumentError, /at least one file/)
     expect { attestation('RUNNER_TEMP' => '').write!(files) }.to raise_error(RuntimeError, /requires a release data directory/)
     expect(File).not_to exist(subjects)
@@ -50,7 +50,7 @@ RSpec.describe RubyGemRelease::Workflow::Attestation do
     expect(attestation.attested?).to be(false)
     expect(attestation('RELEASE_ATTESTATIONS' => '').attested?).to be(false)
     expect(attestation('RELEASE_ATTESTATIONS' => 'build-provenance').attested?).to be(true)
-    expect { attestation('RELEASE_ATTESTATIONS' => 'true').attested? }.to raise_error(ArgumentError, 'unknown attestation kinds: true; use build-provenance')
+    expect { attestation('RELEASE_ATTESTATIONS' => 'true').attested? }.to raise_error(ArgumentError, 'unknown attestation kinds: true; use build-provenance, sbom')
     expect { attestation('RELEASE_ATTESTATIONS' => '').verify!(files) }.not_to output.to_stdout
   end
 
@@ -93,6 +93,31 @@ RSpec.describe RubyGemRelease::Workflow::Attestation do
       .to raise_error('attestations asks for build-provenance, but the attestation step produced no such attestation. Nothing was published.')
     expect { attestation('INPUT_ATTESTATIONS' => 'build-provenance', 'RELEASE_ATTESTATIONS' => 'build-provenance').check_requested! }.not_to raise_error
     expect { attestation('INPUT_ATTESTATIONS' => '').check_requested! }.not_to raise_error
+    { 'sbom' => '', 'build-provenance sbom' => ' build-provenance ' }.each do |requested, made|
+      expect { attestation('INPUT_ATTESTATIONS' => requested, 'RELEASE_ATTESTATIONS' => made).check_requested! }.to raise_error(/asks for sbom, but the attestation step/)
+    end
+    expect { attestation('INPUT_ATTESTATIONS' => 'sbom build-provenance', 'RELEASE_ATTESTATIONS' => ' sbom').check_requested! }.to raise_error(/asks for build-provenance, but/)
+  end
+
+  it 'checks the subjects when only the SBOM was attested, and names each attestation that was made', :aggregate_failures do
+    write(files.first(1))
+    urls = { 'RELEASE_ATTESTATION_URL' => 'https://example.com/1', 'RELEASE_SBOM_ATTESTATION_URL' => 'https://example.com/2' }
+    { ' sbom' => 'SBOM attestation https://example.com/2',
+      'build-provenance sbom' => 'build provenance attestation https://example.com/1 and SBOM attestation https://example.com/2' }.each do |kinds, text|
+      expect { attestation('RELEASE_ATTESTATIONS' => kinds, **urls).verify!(files.first(1)) }.to output("Publishing 1 file with #{text}.\n").to_stdout
+    end
+    File.write(files.first, 'rebuilt')
+    expect { attestation('RELEASE_ATTESTATIONS' => ' sbom').verify!(files.first(1)) }.to raise_error(/differs from the attested subjects: example-1.2.3.gem\. Nothing/)
+  end
+
+  it 'copies the SBOM to the path that is signed, and never leaves the copy of an earlier attempt', :aggregate_failures do
+    copy = File.join(directory, 'release-attestation-sbom.json')
+    sbom = attestation('INPUT_ATTESTATIONS' => 'sbom')
+    expect { sbom.write!(files, sbom: files[2]) }.to output(/subjects/).to_stdout
+    expect(File.read(copy)).to eq('asset')
+    File.delete(subjects)
+    expect { sbom.write!(files) }.to raise_error('attestations asks for sbom, but the release has no SBOM.')
+    expect([copy, subjects].map { |path| File.exist?(path) }).to eq([false, false])
   end
 
   it 'fails when the subjects are missing or malformed', :aggregate_failures do
