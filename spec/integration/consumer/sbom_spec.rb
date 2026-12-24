@@ -108,7 +108,7 @@ RSpec.describe 'SBOM integration' do
     with_release_project do |project|
       write_project(project)
       project.environment['INPUT_ATTESTATIONS'] = 'sbom'
-      expect { project.run_task('release:workflow:capture') }.to raise_error(/no sbom setting names the file/)
+      expect { project.run_task('release:workflow:capture') }.to raise_error(/but the release has no SBOM/)
       expect(project.git('status', '--porcelain')).to eq('')
     end
   end

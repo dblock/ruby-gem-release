@@ -276,7 +276,7 @@ RubyGemRelease::Workflow::RubyGem.new(
 
 ## SBOM
 
-`sbom:` takes the path of the [SBOM](../assets.md#sbom) that your build writes. It is attached to the GitHub Release and can be [attested](../actions/release.md#sbom-attestation). It requires `:github`.
+`sbom:` takes `{ generate: :cyclonedx }` to [generate an SBOM](../assets.md#generated-sbom), or the path of the [SBOM](../assets.md#sbom) that your build writes. It is attached to the GitHub Release and can be [attested](../actions/release.md#sbom-attestation). It requires `:github`.
 
 ## Download
 

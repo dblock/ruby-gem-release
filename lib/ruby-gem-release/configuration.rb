@@ -25,7 +25,7 @@ module RubyGemRelease
       sbom: %w[sbom]
     }.freeze
     SETTINGS = ['workflow', *KEYWORDS.values.flatten].freeze
-    STRINGS = %w[workflow version-file version-constant changelog changelog-format placeholder sbom].freeze
+    STRINGS = %w[workflow version-file version-constant changelog changelog-format placeholder].freeze
 
     def initialize(path = nil)
       @path = path || PATH
@@ -191,7 +191,13 @@ module RubyGemRelease
     end
 
     def build_sbom
-      @settings.fetch('sbom')
+      sbom = @settings.fetch('sbom')
+      return sbom if sbom.is_a?(String) && !sbom.empty?
+
+      valid = sbom.is_a?(Hash) && sbom.keys == ['generate'] && GeneratedSbom::FORMATS.include?(sbom['generate'])
+      invalid!('sbom must be a path, such as "pkg/example.spdx.json", or { "generate": "cyclonedx" }') unless valid
+
+      { generate: sbom['generate'].to_sym }
     end
 
     # A list of {"file": path or glob, "pattern": expression with a (?<version>) capture}.

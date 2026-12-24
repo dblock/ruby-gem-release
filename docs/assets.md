@@ -62,7 +62,64 @@ The workflow and composite action preserve `release-assets/` in the recovery art
 
 ## SBOM
 
-`sbom` names one software bill of materials that your build writes. Set it in [`rgr.json`](configuration.md), or as a workflow keyword in the `Rakefile`. The library does not generate it:
+`sbom` publishes one software bill of materials with the release. The library generates it, or your build writes it. Set it in [`rgr.json`](configuration.md), or as a workflow keyword in the `Rakefile`.
+
+- A missing or invalid SBOM stops the release before anything is published. A dry run finds it too.
+- It is attached to the GitHub Release, so `host:` and the `github` destination are required. A hosted SBOM is never replaced.
+- It has at most 16 MiB.
+- A [channel build](workflow/ruby_gem.md#prerelease-channels) publishes a gem, so it needs the SBOM too. A channel that publishes only to RubyGems keeps and signs it, but attaches it nowhere.
+- To sign it, set [`attestations: sbom`](actions/release.md#sbom-attestation).
+
+The release publishes the copy that it retained first. A rerun on a new runner makes the SBOM again, and stops if it differs from the hosted one.
+
+### Generated SBOM
+
+For a release of gems, one line is enough:
+
+```json
+{ "sbom": { "generate": "cyclonedx" } }
+```
+
+```ruby
+RubyGemRelease::Workflow::RubyGem.new(
+  version: RubyGemRelease::Version::RubyConstant.new(path: 'lib/example/version.rb', constant: 'VERSION'),
+  changelog: RubyGemRelease::Changelog::KeepAChangelog.new,
+  sbom: { generate: :cyclonedx }
+).install_tasks
+```
+
+The library then lists the gem and its dependencies with [`bundler-sbom`](https://github.com/hsbt/bundler-sbom), which is installed with it, and attaches `sbom.cdx.json` to the GitHub Release. Your checkout does not change.
+
+- It describes the gem that was built, at the release version. The list has the gems that it needs at run time, directly or not, but no development dependencies.
+- The versions come from the lockfile in the checkout: the one of the Gemfile that Bundler uses, or else `Gemfile.lock` or `gems.locked`. Without a lockfile, or when it does not have what the gem needs, the release stops. `bundle install` writes one in the release job.
+- The same commit, lockfile, and `bundler-sbom` version give the same SBOM. [Commit the lockfile](#committed-lockfile) if you can. Without a committed one, a rerun can find newer dependencies, and then stops because the hosted SBOM differs.
+- Gems [released together](packages.md) share one SBOM, which starts from the first gem.
+- Its time is `SOURCE_DATE_EPOCH`, the time of the commit that the release starts from.
+
+It does not cover everything:
+
+- It lists the versions that your lockfile has. Someone who installs your gem can get others that its version ranges allow.
+- It does not list Ruby, system libraries, or code that you copied into the gem.
+- It does not say where a gem comes from, such as a private gem server or a Git repository. URLs in the lockfile, which can hold credentials, are never copied.
+- Package URLs name no platform. A gem with variants for several platforms is one entry, with the dependencies of all the variants.
+- It has the licenses of your gem, but not those of its dependencies. The lockfile does not have them, and the installed gems differ between machines.
+- It describes only gems. With `assets:` or `containers:`, the release refuses to generate one. Set the path of an SBOM that your build writes instead.
+
+#### Committed Lockfile
+
+A committed `Gemfile.lock` also holds the version of your own gem. When the release changes that version, Bundler stops the next step until the lockfile has it too. Update it in hooks, so that it is part of the release commit and of the next development commit:
+
+```ruby
+%i[prepare next].each do |stage|
+  workflow.after(stage) { Bundler.with_original_env { sh 'bundle lock --local' } }
+end
+```
+
+A [reviewed release](workflow/reviewed_ruby_gem.md) needs no hook, since its version changes in a pull request. Update the lockfile there.
+
+### SBOM of Your Build
+
+Set `sbom` to the path of the file that your build writes:
 
 ```json
 { "sbom": "pkg/example.spdx.json" }
@@ -76,16 +133,12 @@ RubyGemRelease::Workflow::RubyGem.new(
 ).before(:build_assets) { sh 'script/sbom pkg/example.spdx.json' }.install_tasks
 ```
 
-- It is SPDX 2 JSON, with `spdxVersion` and `SPDXID`, or CycloneDX JSON, with `bomFormat`, `serialNumber`, and `specVersion`. It is a regular file inside the repository, of at most 16 MiB. Its name follows the rules for asset names.
-- A missing or invalid SBOM stops the release before anything is published. A dry run finds it too.
-- It is attached to the GitHub Release, so `host:` and the `github` destination are required. A hosted SBOM is never replaced.
+- It is SPDX 2 JSON, with `spdxVersion` and `SPDXID`, or CycloneDX JSON, with `bomFormat`, `serialNumber`, and `specVersion`. It is a regular file inside the repository. Its name follows the rules for asset names.
 - With `assets:`, it is one of the assets and is listed in the inventory. If `files:` selects it as well, it is attached once. Without `assets:`, it is attached alone, without an inventory.
-- A [channel build](workflow/ruby_gem.md#prerelease-channels) publishes a gem, so it needs the SBOM too. A channel that publishes only to RubyGems keeps and signs it, but attaches it nowhere.
-- To sign it, set [`attestations: sbom`](actions/release.md#sbom-attestation).
 
 Write it on the release commit, with `package_command` or a `before(:build_assets)` hook, to an ignored path. `prepare-artifacts-command` runs before the release commit, so an SBOM from there describes the source commit and may name another version. The library does not compare the SBOM with the release.
 
-The release publishes the copy that it retained first, even if a later step writes another one. A rerun on a new runner builds the SBOM again, and stops if it differs from the hosted one. Take timestamps from `SOURCE_DATE_EPOCH`, which is the same in a rerun, and use a fixed SPDX `documentNamespace` or CycloneDX `serialNumber` for each version.
+A later step can write the file again without changing what is published. Make the build reproducible for reruns: take timestamps from `SOURCE_DATE_EPOCH`, which is the same in a rerun, and use a fixed SPDX `documentNamespace` or CycloneDX `serialNumber` for each version.
 
 A custom `assets:` object must accept `sbom:` in `build!` when an SBOM is configured, and return the retained copy from `artifacts`.
 

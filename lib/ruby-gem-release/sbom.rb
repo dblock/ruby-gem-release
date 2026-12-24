@@ -18,6 +18,10 @@ module RubyGemRelease
     RECORD = 'release-sbom.json'
     SPDX = /\ASPDX-2\.\d+\z/
 
+    # The content is not an SBOM that can be published and signed.
+    class InvalidDocument < RuntimeError; end
+    private_constant :InvalidDocument
+
     attr_reader :path
 
     # The path is relative to the repository. The directory is the release data directory.
@@ -90,17 +94,21 @@ module RubyGemRelease
     end
 
     def check_regular!(path, label)
-      raise "The SBOM #{label} is missing. Write it before the release assets are built." unless File.exist?(path) || File.symlink?(path)
+      raise "The SBOM #{label} is missing. #{missing_hint}" unless File.exist?(path) || File.symlink?(path)
       raise "The SBOM #{label} must be a regular file, not a symbolic link or a directory." if File.symlink?(path) || !File.file?(path)
+    end
+
+    def missing_hint
+      'Write it before the release assets are built.'
     end
 
     def check_document!(path, label)
       raise "The SBOM #{label} is larger than 16 MiB, the most that can be signed." if File.size(path) > LIMIT
 
       document = JSON.parse(File.binread(path).force_encoding(Encoding::UTF_8))
-      raise "The SBOM #{label} must be SPDX 2 JSON with spdxVersion and SPDXID, or CycloneDX JSON with bomFormat, serialNumber, and specVersion." unless spdx?(document) || cyclonedx?(document)
+      raise InvalidDocument, "The SBOM #{label} must be SPDX 2 JSON with spdxVersion and SPDXID, or CycloneDX JSON with bomFormat, serialNumber, and specVersion." unless spdx?(document) || cyclonedx?(document)
     rescue JSON::ParserError, EncodingError
-      raise "The SBOM #{label} is not valid JSON."
+      raise InvalidDocument, "The SBOM #{label} is not valid JSON."
     end
 
     def spdx?(document)
@@ -138,10 +146,17 @@ module RubyGemRelease
     # Copies first and records last, so a failed copy is never reused.
     def retain!(identity)
       check_empty_directory!
-      check_source!
-      FileUtils.mkdir_p(directory)
-      FileUtils.copy_file(File.join(@root, @path), retained_path)
+      with_source do |source|
+        FileUtils.mkdir_p(directory)
+        FileUtils.copy_file(source, retained_path)
+      end
       File.write(record_path, "#{JSON.generate(identity.merge('sha256' => digest(retained_path)))}\n")
+    end
+
+    # Yields the path of the checked SBOM.
+    def with_source
+      check_source!
+      yield File.join(@root, @path)
     end
 
     def check_empty_directory!

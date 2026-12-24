@@ -73,7 +73,7 @@ module RubyGemRelease
 
       def check_attestations!
         kinds = Attestation.kinds(@provider.fetch('INPUT_ATTESTATIONS', ''))
-        raise ArgumentError, 'attestations asks for sbom, but no sbom setting names the file. Set sbom in rgr.json, or sbom: in the Rakefile.' if kinds.include?('sbom') && @sbom.nil?
+        raise ArgumentError, 'attestations asks for sbom, but the release has no SBOM. Set sbom in rgr.json, or sbom: in the Rakefile.' if kinds.include?('sbom') && @sbom.nil?
       end
 
       def authentication_for(publisher)
