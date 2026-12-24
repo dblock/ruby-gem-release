@@ -78,6 +78,13 @@ RSpec.describe RubyGemRelease::Configuration do
     expect(options[:release_references]).to eq('docs/*.md' => [/v(?<version>\d+)/])
   end
 
+  it 'takes an SBOM path or the format of a generated SBOM', :aggregate_failures do
+    expect(configure({ 'sbom' => { 'generate' => 'cyclonedx' } })[:sbom]).to eq(generate: :cyclonedx)
+    [true, '', {}, { 'generate' => true }, { 'generate' => 'spdx' }, { 'generate' => 'cyclonedx', 'all' => true }].each do |value|
+      expect { configure({ 'sbom' => value }) }.to raise_error(ArgumentError, 'rgr.json: sbom must be a path, such as "pkg/example.spdx.json", or { "generate": "cyclonedx" }.')
+    end
+  end
+
   it 'lets keywords replace settings without building them', :aggregate_failures do
     FileUtils.rm('lib/example/version.rb')
     options = configure({ 'next-version' => 'minor' }, version: :object, changelog: nil, next_version: :major)
@@ -98,7 +105,6 @@ RSpec.describe RubyGemRelease::Configuration do
 
   it 'rejects values that are not strings or files that do not exist', :aggregate_failures do
     expect { configure({ 'changelog' => nil }) }.to raise_error(ArgumentError, /changelog must be a nonempty string/)
-    expect { configure({ 'sbom' => true }) }.to raise_error(ArgumentError, /sbom must be a nonempty string/)
     expect { configure({ 'version-file' => 5 }) }.to raise_error(ArgumentError, /version-file must be a nonempty string/)
     expect { configure({ 'version-file' => 'nope.rb' }) }.to raise_error(ArgumentError, /version-file nope.rb does not exist/)
     expect { described_class.new('lib') }.to raise_error(ArgumentError, 'lib: the file cannot be read.')

@@ -396,6 +396,19 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
       .to raise_error(ArgumentError, 'sbom requires host:, because the SBOM is attached to the hosted release.')
   end
 
+  it 'generates an SBOM only for a release of gems', :aggregate_failures do
+    assets = instance_double(RubyGemRelease::Assets, build!: nil, artifacts: [], package_command: 'true')
+    allow(RubyGemRelease::ContainerPublisher).to receive(:new).and_return(instance_double(RubyGemRelease::ContainerPublisher))
+    expect(described_class.new(version: version, changelog: nil, sbom: { generate: :cyclonedx }).sbom.name).to eq('sbom.cdx.json')
+    [{ assets: assets }, { assets: assets, containers: [] }].each do |files|
+      expect { described_class.new(version: version, changelog: nil, sbom: { generate: :cyclonedx }, **files) }
+        .to raise_error(ArgumentError, 'sbom: { generate: ... } describes only gems, so a release of assets or container images needs the path of an SBOM that your project builds.')
+    end
+    expect { described_class.new(version: version, changelog: nil, sbom: { generate: :cyclonedx }, destinations: [:rubygems]) }
+      .to raise_error(ArgumentError, 'sbom requires destinations: to include :github.')
+    expect { described_class.new(version: version, changelog: nil, sbom: { generate: :spdx }) }.to raise_error(ArgumentError, /sbom must be a path,/)
+  end
+
   it 'rejects a GitHub-only release without hosting' do
     expect { described_class.new(version: version, changelog: nil, host: nil, destinations: [:github]) }
       .to raise_error(ArgumentError, 'destinations: [:github] needs a host:, but host: is nil.')

@@ -155,7 +155,7 @@ Replace only what you need.
 - **Custom callbacks:** replace [validation, preparation, publication, and notifications](docs/tasks.md). Callbacks receive an [execution context](docs/execution.md).
 - **Semantic releases:** use [Conventional Commits, versions from release history, and generated notes](docs/workflow/semantic_ruby_gem.md).
 - **Release assets:** attach [project-built files](docs/assets.md) next to the gem, including [files built by other jobs](docs/download.md).
-- **SBOM:** attach and sign the [software bill of materials](docs/assets.md#sbom) that your build writes.
+- **SBOM:** attach and sign the [software bill of materials](docs/assets.md#sbom) that the release generates or your build writes.
 - **Container images:** push `docker save` release assets to [container registries](docs/containers.md).
 - **Packages and registries:** override [how the gem is built](docs/packages.md) or [where it is published](docs/publisher.md).
 - **Release host:** replace or turn off [GitHub Release creation](docs/workflow/ruby_gem.md#release-host).

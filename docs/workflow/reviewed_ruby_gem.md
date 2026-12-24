@@ -43,7 +43,7 @@ Optional arguments:
 - `notes:`: a [read-only notes reader](../changelogs.md). Invalid or empty notes fail validation before anything is published.
 - `download:`: [downloads](../download.md), made on the tagged commit before the build.
 - `assets:`: [release assets](../assets.md), built on the tagged commit after the gem. The package command must leave the checkout clean.
-- `sbom:`: the [SBOM](../assets.md#sbom), built on the tagged commit too.
+- `sbom:`: the [SBOM](../assets.md#sbom), generated or built on the tagged commit too.
 
 ## Package Sets and Retained Inputs
 

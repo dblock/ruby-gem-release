@@ -303,11 +303,11 @@ With the [composite action](action.md), your own workflow signs, so `--repo owne
 
 ## SBOM Attestation
 
-Set `attestations: build-provenance sbom` to also sign the [SBOM](../assets.md#sbom) that the `sbom` setting names, for the same files and images. `sbom` alone signs only the SBOM. It needs the same permissions, and one attestation holds one SBOM. Without the setting, the release stops at capture, before anything changes.
+Set `attestations: build-provenance sbom` to also sign the [SBOM](../assets.md#sbom) of the `sbom` setting, for the same files and images. `sbom` alone signs only the SBOM. It needs the same permissions, and one attestation holds one SBOM. Without the setting, the release stops at capture, before anything changes.
 
 The workflow signs the retained SBOM, which is the file it attaches to the GitHub Release. If any requested kind was not made, the built-in workflows publish nothing. [Custom publication](../workflow/ruby_gem.md#custom-attestation-checks) must check that itself.
 
-The SBOM describes what your build wrote into it. Include the operating system packages of a container image: the library cannot tell that they are missing.
+A [generated SBOM](../assets.md#generated-sbom) describes the gems and their dependencies. An SBOM that your build writes describes what your build put into it. Include the operating system packages of a container image: the library cannot tell that they are missing.
 
 To verify, name the predicate type. It is `https://spdx.dev/Document/v2.3` for SPDX 2.3, with the version from `spdxVersion`, and `https://cyclonedx.org/bom` for CycloneDX:
 

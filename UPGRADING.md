@@ -12,6 +12,10 @@ With `attestations: build-provenance` and `containers:`, a stable release now al
 
 The `publish` of the built-in workflows now fails when `INPUT_ATTESTATIONS` names a kind that `RELEASE_ATTESTATIONS` does not. The action and the reusable workflow set both. If your own workflow sets `INPUT_ATTESTATIONS`, set `RELEASE_ATTESTATIONS` for the publish step once `actions/attest` returned an attestation ID.
 
+### The Gem Depends on `bundler-sbom`
+
+`bundle install` now also installs `bundler-sbom`, `rexml`, and `spdx-licenses`, which [generate an SBOM](docs/assets.md#generated-sbom) ([#143](https://github.com/dblock/ruby-gem-release/pull/143)). If your Gemfile has `bundler-sbom` at another version than 0.4.0, change it to 0.4.0 or remove it. If you commit `Gemfile.lock`, it lists the three gems after the upgrade.
+
 ## Upgrading To 0.12.0
 
 ### Rename to the Shared Names

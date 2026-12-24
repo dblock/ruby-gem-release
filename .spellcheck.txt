@@ -86,3 +86,4 @@ SBOM
 SPDX
 CycloneDX
 MiB
+UUID

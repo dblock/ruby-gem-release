@@ -1,0 +1,273 @@
+# frozen_string_literal: true
+
+require 'spec_helper'
+require 'ruby-gem-release/generated_sbom'
+require 'ruby-gem-release/release'
+require 'rubygems/package'
+require 'tmpdir'
+
+RSpec.describe RubyGemRelease::GeneratedSbom do
+  let(:directory) { File.realpath(Dir.mktmpdir('generated-sbom-')) }
+  let(:release) { RubyGemRelease::Release.new(version: '1.2.3', gemspec_version: '1.2.3', date: Date.new(2026, 12, 18)) }
+  let(:rexml) { Gem::Specification.find_by_name('rexml').version }
+  # The gems were locked at a development version, with tool for two platforms, and checker only for tests.
+  let(:lockfile) do
+    <<~LOCK
+      PATH
+        remote: .
+        specs:
+          core (0.0.1)
+            tool
+          widget (0.0.1)
+            bundler
+            core
+            leaf (~> 1)
+            rexml
+
+      GEM
+        remote: https://rubygems.org/
+        specs:
+          checker (3.0.0)
+            leaf
+          leaf (1.4.0)
+          rexml (#{rexml})
+          tool (2.0.0)
+            portable
+          tool (2.0.0-java)
+            jar (>= 1)
+          jar (1.0.0-java)
+          portable (0.9.0)
+
+      PLATFORMS
+        java
+        ruby
+
+      DEPENDENCIES
+        checker
+        core!
+        widget!
+
+      BUNDLED WITH
+        2.6.1
+    LOCK
+  end
+  let!(:epoch) { ENV.fetch('SOURCE_DATE_EPOCH', nil) }
+
+  before { ENV['SOURCE_DATE_EPOCH'] = '86400' }
+
+  after do
+    ENV['SOURCE_DATE_EPOCH'] = epoch
+    FileUtils.remove_entry(directory)
+  end
+
+  def project(name = 'project', lock: lockfile, file: 'Gemfile.lock')
+    File.join(directory, name).tap do |root|
+      FileUtils.mkdir_p(root)
+      File.write(File.join(root, file), lock) if lock
+    end
+  end
+
+  # Builds a gem at the release version, outside the project.
+  def gem(name, *dependencies)
+    spec = Gem::Specification.new(name, '1.2.3') do |gem|
+      gem.authors = ['Fixture']
+      gem.summary = 'SBOM fixture.'
+      gem.license = 'MIT'
+      gem.homepage = 'https://example.com'
+      dependencies.each { |dependency| gem.add_dependency(*dependency) }
+      gem.add_development_dependency('checker', '>= 0')
+    end
+    Gem::DefaultUserInteraction.use_ui(Gem::SilentUI.new) { Dir.chdir(directory) { File.join(directory, Gem::Package.build(spec)) } }
+  end
+
+  def widget
+    gem('widget', 'bundler', 'core', ['leaf', '~> 1'], 'rexml')
+  end
+
+  def generate(*paths, root: project)
+    described_class::CycloneDX.new(paths, root: root).generate
+  end
+
+  def document(...)
+    JSON.parse(generate(...))
+  end
+
+  def components(document)
+    document.fetch('components').map { |component| component.fetch('purl') }
+  end
+
+  it 'describes the built gem and the locked gems that it needs at run time', :aggregate_failures do
+    document = document(gem('widget', ['leaf', '~> 1'], 'rexml', 'tool'))
+    expect(document).to include('bomFormat' => 'CycloneDX', 'specVersion' => '1.7', 'version' => 1)
+    expect(document['metadata']['timestamp']).to eq('1970-01-02T00:00:00Z')
+    expect(document['metadata']['component']).to eq(
+      'type' => 'library', 'bom-ref' => 'pkg:gem/widget@1.2.3', 'name' => 'widget', 'version' => '1.2.3', 'purl' => 'pkg:gem/widget@1.2.3', 'licenses' => [{ 'license' => { 'id' => 'MIT' } }]
+    )
+    expect(components(document)).to eq(['pkg:gem/jar@1.0.0', 'pkg:gem/leaf@1.4.0', 'pkg:gem/portable@0.9.0', "pkg:gem/rexml@#{rexml}", 'pkg:gem/tool@2.0.0'])
+    expect(document['dependencies'].to_h(&:values)).to eq(
+      'pkg:gem/widget@1.2.3' => ['pkg:gem/leaf@1.4.0', "pkg:gem/rexml@#{rexml}", 'pkg:gem/tool@2.0.0'], 'pkg:gem/tool@2.0.0' => ['pkg:gem/jar@1.0.0', 'pkg:gem/portable@0.9.0'],
+      'pkg:gem/jar@1.0.0' => [], 'pkg:gem/leaf@1.4.0' => [], 'pkg:gem/portable@0.9.0' => [], "pkg:gem/rexml@#{rexml}" => []
+    )
+  end
+
+  it 'lists no licenses of dependencies, so that the bytes do not depend on which gems are installed' do
+    expect(document(gem('widget', 'leaf', 'rexml'))['components'].filter_map { |component| component['licenses'] }).to eq([])
+  end
+
+  it 'leaves out gems for tests, and unreleased gems of the repository with what only they need' do
+    expect(components(document(gem('widget', 'leaf')))).to eq(['pkg:gem/leaf@1.4.0'])
+  end
+
+  it 'describes a gem without dependencies', :aggregate_failures do
+    document = document(gem('widget'))
+    expect(document['components']).to eq([])
+    expect(document['dependencies']).to eq([{ 'ref' => 'pkg:gem/widget@1.2.3', 'dependsOn' => [] }])
+  end
+
+  it 'lists Bundler at the version that wrote the lockfile' do
+    expect(components(document(gem('widget', 'bundler')))).to eq(['pkg:gem/bundler@2.6.1'])
+  end
+
+  it 'gives the same bytes in another directory at another time, without local paths', :aggregate_failures do
+    path = gem('widget', 'leaf', 'tool')
+    first = generate(path, root: project('first'))
+    allow(Time).to receive(:now).and_return(Time.at(0))
+    expect(generate(path, root: project('second'))).to eq(first)
+    expect(first).not_to include(directory)
+    expect(first).to end_with("}\n")
+  end
+
+  it 'numbers the document from its content', :aggregate_failures do
+    path = gem('widget', 'leaf')
+    first = document(path)
+    expect(first['serialNumber']).to match(/\Aurn:uuid:\h{8}-\h{4}-8\h{3}-[89ab]\h{3}-\h{12}\z/)
+    digest = Digest::SHA256.hexdigest(JSON.generate(first.except('serialNumber')))
+    expect(first['serialNumber'].delete('-')).to start_with("urn:uuid:#{digest[0, 12]}8#{digest[13, 3]}")
+    ENV['SOURCE_DATE_EPOCH'] = '86401'
+    expect(document(path)['serialNumber']).not_to eq(first['serialNumber'])
+  end
+
+  it 'uses the time of the gem build without a source commit time' do
+    ENV.delete('SOURCE_DATE_EPOCH')
+    expect(document(gem('widget'))['metadata']['timestamp']).to eq('1980-01-02T00:00:00Z')
+  end
+
+  it 'describes gems released together in one SBOM that starts from the first', :aggregate_failures do
+    paths = [widget, gem('core', 'tool')]
+    document = document(*paths)
+    expect(document['metadata']['component']['purl']).to eq('pkg:gem/widget@1.2.3')
+    expect(components(document)).to include('pkg:gem/core@1.2.3', 'pkg:gem/tool@2.0.0').and(satisfy { |purls| purls.none?(/0\.0\.1|widget/) })
+    expect(document['dependencies'].find { |entry| entry['ref'] == 'pkg:gem/widget@1.2.3' }['dependsOn']).to include('pkg:gem/core@1.2.3')
+    reversed = document(*paths.reverse)
+    expect(reversed['metadata']['component']['purl']).to eq('pkg:gem/core@1.2.3')
+    expect(components(reversed)).to include('pkg:gem/widget@1.2.3')
+  end
+
+  it 'keeps the credentials of private sources and Git remotes out of the document and the messages', :aggregate_failures do
+    lock = <<~LOCK
+      GIT
+        remote: https://user:s3cret@git.example.com/org/forked.git?token=s3cret
+        revision: 0123456789012345678901234567890123456789
+        specs:
+          forked (0.1.0)
+            hidden
+
+      GEM
+        remote: https://user:s3cret@gems.example.com/private/?access_token=s3cret
+        specs:
+          hidden (2.0.0)
+
+      PLATFORMS
+        ruby
+
+      DEPENDENCIES
+        forked!
+        hidden!
+    LOCK
+    root = project(lock: lock)
+    document = generate(gem('widget', 'forked'), root: root)
+    expect(components(JSON.parse(document))).to eq(['pkg:gem/forked@0.1.0', 'pkg:gem/hidden@2.0.0'])
+    expect(document).not_to match(/s3cret|user|token|example\.com/)
+    [gem('widget', 'other'), gem('widget', ['hidden', '>= 3'])].each do |path|
+      expect { generate(path, root: root) }.to raise_error(satisfy { |error| !error.message.match?(/s3cret|example\.com/) })
+    end
+  end
+
+  it 'stops without a lockfile, and with one that does not fit the gem', :aggregate_failures do
+    hint = 'Run bundle install, or set sbom to the path of an SBOM that your project builds.'
+    expect { generate(widget, root: project(lock: nil)) }.to raise_error("The generated SBOM takes its versions from Gemfile.lock, which is missing. #{hint}")
+    expect { generate(gem('widget', 'other')) }.to raise_error("Gemfile.lock does not list other, which the released gems need. #{hint}")
+    expect { generate(gem('widget', ['leaf', '>= 2'])) }.to raise_error("Gemfile.lock lists leaf 1.4.0, but the released gems need >= 2. #{hint}")
+  end
+
+  it 'reads gems.locked, and the lockfile of the Gemfile that Bundler uses in the repository', :aggregate_failures do
+    path = gem('widget', 'leaf')
+    root = project(file: 'gems.locked')
+    expect(components(document(path, root: root))).to eq(['pkg:gem/leaf@1.4.0'])
+    FileUtils.mkdir_p(File.join(root, 'gemfiles'))
+    bundled = File.join(root, 'gemfiles', 'release.gemfile.lock')
+    File.write(bundled, lockfile.gsub('1.4.0', '1.5.0'))
+    allow(Bundler).to receive(:default_lockfile).and_return(Pathname.new(bundled))
+    expect(components(document(path, root: root))).to eq(['pkg:gem/leaf@1.5.0'])
+    allow(Bundler).to receive(:default_lockfile).and_raise(Bundler::GemfileNotFound)
+    expect(components(document(path, root: root))).to eq(['pkg:gem/leaf@1.4.0'])
+  end
+
+  it 'stops when the generator does not load' do
+    generator = described_class::CycloneDX.new([widget], root: project)
+    allow(generator).to receive(:require).with('bundler/sbom/version').and_raise(LoadError, 'cannot load such file')
+    expect { generator.generate }.to raise_error('The generated SBOM needs the bundler-sbom gem, which did not load: cannot load such file. Run bundle install.')
+  end
+
+  it 'accepts only a known format and no other key', :aggregate_failures do
+    ['cyclonedx', :cyclonedx].each { |format| expect(described_class.new({ generate: format }).name).to eq('sbom.cdx.json') }
+    [{}, { generate: nil }, { generate: true }, { generate: :spdx }, { generate: :cyclonedx, all: true }, { 'generate' => 'cyclonedx' }].each do |settings|
+      expect { described_class.new(settings) }.to raise_error(ArgumentError, "sbom must be a path, such as 'pkg/example.spdx.json', or { generate: :cyclonedx }, not #{settings.inspect}.")
+    end
+  end
+
+  describe '#build!' do
+    def root = File.join(directory, 'project')
+    def data = File.join(directory, 'data')
+
+    def build(path)
+      described_class.new({ generate: :cyclonedx }, root: root, directory: data).build!(release, name: 'widget', packages: [path])
+    end
+
+    before do
+      project
+      Open3.capture3('git', 'init', '--quiet', chdir: root)
+      Open3.capture3('git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', '-c', 'commit.gpgsign=false', 'commit', '--quiet', '--allow-empty', '-m', 'Commit', chdir: root)
+    end
+
+    it 'retains the document once and leaves the repository unchanged', :aggregate_failures do
+      files = Dir.glob('**/*', base: root)
+      path = gem('widget', 'leaf')
+      retained = build(path)
+      expect(retained).to eq([File.join(data, 'release-assets', 'sbom.cdx.json')])
+      expect(File.read(retained.first)).to eq(generate(path, root: root))
+      expect(Dir.glob('**/*', base: root)).to eq(files)
+      File.delete(File.join(root, 'Gemfile.lock'))
+      expect(build(path)).to eq(retained)
+    end
+
+    it 'explains a generated document that cannot be signed and a retained copy that is gone', :aggregate_failures do
+      path = gem('widget')
+      ['{}', '{'].each do |content|
+        allow(described_class::CycloneDX).to receive(:new).and_return(instance_double(described_class::CycloneDX, generate: content))
+        expect { build(path) }.to raise_error('The generated SBOM is not a CycloneDX document that can be signed. Instead, set sbom to the path of an SBOM that your project builds.')
+      end
+      allow(described_class::CycloneDX).to receive(:new).and_call_original
+      File.delete(*build(path))
+      expect { build(path) }.to raise_error(/\AThe SBOM sbom\.cdx\.json is missing\. Remove .* to retain it again\.\z/)
+    end
+
+    it 'retains nothing when the document cannot be generated or signed', :aggregate_failures do
+      stub_const('RubyGemRelease::Sbom::LIMIT', 10)
+      expect { build(widget) }.to raise_error('The generated SBOM is larger than 16 MiB, the most that can be signed. Instead, set sbom to the path of an SBOM that your project builds.')
+      File.delete(File.join(root, 'Gemfile.lock'))
+      expect { build(widget) }.to raise_error(/which is missing/)
+      expect(Dir.exist?(data)).to be(false)
+    end
+  end
+end

@@ -61,7 +61,7 @@ inputs:
     description: Set to true to check, validate, test, and build the release without pushing or publishing anything.
     default: 'false'
   attestations:
-    description: Attestation kinds for the gems, release assets, inventory, and container images before publication, space- or comma-separated. build-provenance signs how the files were built, and sbom signs the file that the sbom setting names. Both need the attestations and id-token write permissions.
+    description: Attestation kinds for the gems, release assets, inventory, and container images before publication, space- or comma-separated. build-provenance signs how the files were built, and sbom signs the SBOM of the sbom setting. Both need the attestations and id-token write permissions.
     default: ''
 
 runs:

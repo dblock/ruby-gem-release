@@ -6,6 +6,7 @@ require_relative '../assets'
 require_relative '../container_publisher'
 require_relative '../downloads'
 require_relative '../sbom'
+require_relative '../generated_sbom'
 require_relative 'lifecycle_hooks'
 require_relative 'lifecycle_files'
 
@@ -85,7 +86,8 @@ module RubyGemRelease
         return if sbom.nil?
         raise ArgumentError, 'sbom requires host:, because the SBOM is attached to the hosted release.' unless @host
 
-        @sbom = Sbom.new(sbom, directory: @provider.directory)
+        @sbom = (sbom.is_a?(Hash) ? GeneratedSbom : Sbom).new(sbom, directory: @provider.directory)
+        raise ArgumentError, 'sbom: { generate: ... } describes only gems, so a release of assets or container images needs the path of an SBOM that your project builds.' if generated_sbom? && @assets
       end
 
       def check_assets!
@@ -131,8 +133,18 @@ module RubyGemRelease
 
       def build_release_files(release)
         paths = package_paths(release)
-        options = @assets && @sbom ? { sbom: @sbom } : {}
-        release_files.build!(release, name: Gem::Package.new(paths.first).spec.name, reserved: paths.map { |path| File.basename(path) }, **options)
+        release_files.build!(release, name: Gem::Package.new(paths.first).spec.name, reserved: paths.map { |path| File.basename(path) }, **sbom_options(paths))
+      end
+
+      # Assets take the SBOM as one of their files, and a generated SBOM reads the built gems.
+      def sbom_options(paths)
+        return { sbom: @sbom } if @assets && @sbom
+
+        generated_sbom? ? { packages: paths } : {}
+      end
+
+      def generated_sbom?
+        @sbom.is_a?(GeneratedSbom)
       end
 
       # Checks last, after the Git push and host, that the registry shows the published gems.

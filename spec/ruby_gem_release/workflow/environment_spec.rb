@@ -54,7 +54,7 @@ RSpec.describe RubyGemRelease::Workflow::Environment do
   it 'refuses the sbom kind at capture when the workflow has no SBOM, before exporting anything', :aggregate_failures do
     ENV['INPUT_ATTESTATIONS'] = 'build-provenance sbom'
     expect { described_class.new.capture! }
-      .to raise_error(ArgumentError, 'attestations asks for sbom, but no sbom setting names the file. Set sbom in rgr.json, or sbom: in the Rakefile.')
+      .to raise_error(ArgumentError, 'attestations asks for sbom, but the release has no SBOM. Set sbom in rgr.json, or sbom: in the Rakefile.')
     expect(File.exist?(environment_file) ? File.read(environment_file) : '').to eq('')
     expect { described_class.new(sbom: :sbom).capture! }.not_to raise_error
   end

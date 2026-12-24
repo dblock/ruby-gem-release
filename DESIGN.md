@@ -21,6 +21,7 @@ The [Releases as Code design](https://github.com/dblock/releases-as-code/blob/ma
 | `ReleaseHost::GitHub`       | Create the GitHub Release after the remote tag exists.                         |
 | `Assets`                    | Build, retain, inventory, and check project files attached to the release.     |
 | `Sbom`                      | Check the project's SBOM and retain the copy that is published and signed.     |
+| `GeneratedSbom`             | Generate the SBOM of the built gems from their lockfile, and retain it.        |
 | `Downloads`                 | Download listed files into ignored directories before anything is built.       |
 | `ContainerPublisher`        | Push image archives among the release assets to container registries.          |
 
@@ -49,6 +50,8 @@ Version and changelog objects edit source text without evaluating it, so formatt
 The registry client for [container images](docs/containers.md) is a small part of the OCI distribution API on Ruby's standard library, so the release job needs no container runtime and no new dependency. GitHub Enterprise Server registries get no exception, because the release workflows do not support that server.
 
 A later fetch would refuse to overwrite a moved [floating tag](docs/workflow/ruby_gem.md#floating-tags), so Git retries it with only those tags forced.
+
+A [generated SBOM](docs/assets.md#generated-sbom) is made from the built gems, before the tag. They have the release version and the runtime dependencies. The lockfile can still have the gem at its development version, and has the gems of every group. `bundler-sbom` is a dependency at an exact version, so a new version of it changes the output only with an update of the library. It is loaded only to generate an SBOM. Its `bundle sbom` command names the document after the directory, at version `0.0.0`. The library calls its class instead, and sets the main component, time, and serial number.
 
 [Downloads](docs/download.md) never match the workflow's own `release-gem-*` recovery artifacts. A record of their digests lets publication in the same attempt reuse them, like the gem manifest.
 
