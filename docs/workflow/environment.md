@@ -1,6 +1,6 @@
 # `RubyGemRelease::Workflow::Environment`
 
-`Environment` checks the release context and exports values for later steps. [Tasks](../tasks.md) call it for you. `Environment.new` takes optional `provider:` (an [execution provider](../execution.md)), `branches:`, and `channels:`.
+`Environment` checks the release context and exports values for later steps. [Tasks](../tasks.md) call it for you. `Environment.new` takes optional `provider:` (an [execution provider](../execution.md)), `branches:`, `channels:`, and `sbom:`, the SBOM that the workflow publishes.
 
 ## Configure
 
@@ -13,6 +13,7 @@
 - the ref is the default branch, or one of the [listed `branches:`](ruby_gem.md#branches);
 - the checkout is clean, and the remote branch has not diverged from it;
 - the timezone and any attestation kinds are valid;
+- there is an `sbom:` if the attestation kinds include `sbom`;
 - a channel named in `INPUT_VERSION` is listed in `channels:`.
 
 It also sets the local Git identity and reads the package version. It exports:

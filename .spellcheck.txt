@@ -82,3 +82,7 @@ eStargz
 ghcr
 io
 nuget
+SBOM
+SPDX
+CycloneDX
+MiB

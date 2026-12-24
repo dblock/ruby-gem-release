@@ -389,6 +389,13 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
       .to raise_error(ArgumentError, 'containers require destinations: to include :github.')
   end
 
+  it 'rejects an SBOM without a GitHub Release to attach it to', :aggregate_failures do
+    expect { described_class.new(version: version, changelog: nil, sbom: 'sbom.json', destinations: [:rubygems]) }
+      .to raise_error(ArgumentError, 'sbom requires destinations: to include :github.')
+    expect { described_class.new(version: version, changelog: nil, sbom: 'sbom.json', host: nil) }
+      .to raise_error(ArgumentError, 'sbom requires host:, because the SBOM is attached to the hosted release.')
+  end
+
   it 'rejects a GitHub-only release without hosting' do
     expect { described_class.new(version: version, changelog: nil, host: nil, destinations: [:github]) }
       .to raise_error(ArgumentError, 'destinations: [:github] needs a host:, but host: is nil.')

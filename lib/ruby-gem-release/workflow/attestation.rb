@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'digest'
+require 'fileutils'
 
 module RubyGemRelease
   module Workflow
@@ -12,7 +13,15 @@ module RubyGemRelease
       FILE = 'release-attestation-subjects.txt'
       NAME = /\A\S+\z/
       LINE = /\A(\h{64})  (\S+)\z/
-      KINDS = %w[build-provenance].freeze
+      # The copy of the retained SBOM that `actions/attest` signs. The path is fixed, since an empty
+      # `sbom-path` would silently sign provenance instead.
+      SBOM_FILE = 'release-attestation-sbom.json'
+      # Each kind with its name and the variable that holds the URL of its attestation.
+      LABELS = {
+        'build-provenance' => ['build provenance', 'RELEASE_ATTESTATION_URL'],
+        'sbom' => %w[SBOM RELEASE_SBOM_ATTESTATION_URL]
+      }.freeze
+      KINDS = LABELS.keys.freeze
 
       # The most subjects that `actions/attest` accepts in one attestation.
       LIMIT = 1024
@@ -31,19 +40,22 @@ module RubyGemRelease
       end
 
       def path
-        directory = @provider.directory
-        raise 'Build provenance attestation requires a release data directory, such as RUNNER_TEMP' if directory.to_s.empty?
-
         File.join(directory, FILE)
       end
 
-      # Writes one `SHA256  NAME` line per file, named as it is published, then one per image.
-      def write!(paths, images: {})
+      def sbom_path
+        File.join(directory, SBOM_FILE)
+      end
+
+      # Writes one `SHA256  NAME` line per file, named as it is published, then one per image,
+      # and copies the SBOM to the path that is signed.
+      def write!(paths, images: {}, sbom: nil)
         subjects = subjects(paths, images)
         raise "The release has #{subjects.size} attestation subjects, but one attestation holds at most #{LIMIT}." if subjects.size > LIMIT
 
+        copy_sbom(sbom)
         File.write(path, subjects.map { |name, digest| "#{digest}  #{name}\n" }.join)
-        puts "Build provenance attestation subjects (#{subjects.size}):"
+        puts "Attestation subjects (#{subjects.size}):"
         subjects.each { |name, digest| puts "  #{name} sha256:#{digest}" }
         path
       end
@@ -67,11 +79,33 @@ module RubyGemRelease
         current = subjects(paths, images)
         raise "The release differs from the attested subjects: #{difference(attested, current).join(', ')}. Nothing was published." unless attested == current
 
-        url = @provider.fetch('RELEASE_ATTESTATION_URL', '')
-        puts "Publishing #{contents(paths, images)} with build provenance attestation#{" #{url}" unless url.empty?}."
+        puts "Publishing #{contents(paths, images)} with #{attestations.join(' and ')}."
       end
 
       private
+
+      def directory
+        directory = @provider.directory
+        raise 'Attestation requires a release data directory, such as RUNNER_TEMP.' if directory.to_s.empty?
+
+        directory
+      end
+
+      # Removes the copy of an earlier attempt first, so that it is never signed for this release.
+      def copy_sbom(sbom)
+        FileUtils.rm_f(sbom_path)
+        raise 'attestations asks for sbom, but the release has no SBOM.' if sbom.nil? && kinds('INPUT_ATTESTATIONS').include?('sbom')
+
+        FileUtils.copy_file(sbom, sbom_path) if sbom
+      end
+
+      def attestations
+        kinds('RELEASE_ATTESTATIONS').map do |kind|
+          name, variable = LABELS.fetch(kind)
+          url = @provider.fetch(variable, '')
+          ["#{name} attestation", *([url] unless url.empty?)].join(' ')
+        end
+      end
 
       def kinds(variable)
         self.class.kinds(@provider.fetch(variable, ''))
@@ -85,7 +119,7 @@ module RubyGemRelease
       end
 
       def subjects(paths, images)
-        raise ArgumentError, 'Build provenance attestation requires at least one file' if paths.empty?
+        raise ArgumentError, 'Attestation requires at least one file.' if paths.empty?
 
         check_names!(paths.map { |file| File.basename(file) })
         paths.to_h { |file| [File.basename(file), Digest::SHA256.file(file).hexdigest] }.merge(images)
@@ -94,17 +128,17 @@ module RubyGemRelease
       # The checksums format separates names at whitespace, so names must have none.
       def check_names!(names)
         unusable = names.grep_v(NAME)
-        raise "Attestation subjects must have names without whitespace: #{unusable.map(&:inspect).join(', ')}" unless unusable.empty?
+        raise "Attestation subjects must have names without whitespace: #{unusable.map(&:inspect).join(', ')}." unless unusable.empty?
 
         duplicates = names.select { |name| names.count(name) > 1 }.uniq
-        raise "Attestation subjects must have distinct file names: #{duplicates.join(', ')}" unless duplicates.empty?
+        raise "Attestation subjects must have distinct file names: #{duplicates.join(', ')}." unless duplicates.empty?
       end
 
       def read
-        raise "Build provenance attestation subjects are missing: #{path}" unless File.file?(path)
+        raise "The attestation subjects are missing: #{path}." unless File.file?(path)
 
         File.readlines(path, chomp: true).to_h do |line|
-          match = LINE.match(line) || raise("Build provenance attestation subjects are invalid: #{line.inspect}")
+          match = LINE.match(line) || raise("The attestation subjects are invalid: #{line.inspect}.")
           [match[2], match[1]]
         end
       end

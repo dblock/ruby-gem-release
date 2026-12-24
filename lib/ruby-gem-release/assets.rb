@@ -37,15 +37,15 @@ module RubyGemRelease
     end
 
     # Builds, retains, and checks the assets on the current commit, or reuses and checks
-    # assets retained earlier for this release and commit. Returns the retained paths.
-    def build!(release, name:, reserved: [])
+    # assets retained earlier for this release and commit. An SBOM joins the assets. Returns the retained paths.
+    def build!(release, name:, reserved: [], sbom: nil)
       commit = head
       if retained?(release)
         verify_inventory!(release, name: name, commit: commit)
       else
         check_reusable_directory!
         run_command(@package_command, release, commit, 'package_command') if @package_command
-        retain!(release, name, commit, reserved)
+        retain!(select_files | sbom_files(sbom), { 'name' => name, 'version' => release.version, 'commit' => commit }, reserved)
       end
       run_command(@artifact_check_command, release, commit, 'artifact_check_command')
       artifacts(release)
@@ -79,13 +79,12 @@ module RubyGemRelease
     end
 
     # Copies into a private sibling first and renames it into place, so a failed copy leaves nothing to clean up.
-    def retain!(release, name, commit, reserved)
-      selected = select_files
-      check_names!(selected, inventory_name(name, release.version), reserved)
+    def retain!(selected, identity, reserved)
+      check_names!(selected, inventory_name(*identity.values_at('name', 'version')), reserved)
       FileUtils.mkdir_p(File.dirname(directory))
       Dir.mktmpdir("#{DIRECTORY}-", File.dirname(directory)) do |partial|
         records = selected.map { |relative| retain_file(relative, partial) }
-        write_inventory(partial, { 'name' => name, 'version' => release.version, 'commit' => commit, 'assets' => records })
+        write_inventory(partial, identity.merge('assets' => records))
         replace_directory(partial)
       end
     end
@@ -125,6 +124,13 @@ module RubyGemRelease
 
         files
       end.uniq
+    end
+
+    def sbom_files(sbom)
+      return [] if sbom.nil?
+
+      sbom.check_source!
+      [sbom.path]
     end
 
     def asset_file?(real_root, relative)

@@ -14,13 +14,13 @@ module RubyGemRelease
 
       def initialize(package:, branches:, notes: nil, provider: ExecutionProvider.current, git: nil,
                      publisher: Publisher::RubyGems.new, host: ReleaseHost::GitHub.new,
-                     assets: nil, download: nil, containers: nil, validate: nil, success: nil, failure: nil)
+                     assets: nil, download: nil, containers: nil, sbom: nil, validate: nil, success: nil, failure: nil)
         @package = package
         @publisher = publisher
         @git = git || SourceControl::ReviewedGit.new(branch: provider.ref.delete_prefix('refs/heads/'), branches: branches, directory: provider.directory)
         @host = host
         @provider = provider
-        configure_files!(assets, download, containers)
+        configure_files!(assets, download, containers, sbom)
         @notes = notes
         @validate = validate
         @success = success
@@ -28,7 +28,7 @@ module RubyGemRelease
       end
 
       def environment
-        Environment.new(provider: @provider, source: @git, unsupported: 'Workflow::ReviewedRubyGem')
+        Environment.new(provider: @provider, source: @git, unsupported: 'Workflow::ReviewedRubyGem', sbom: @sbom)
       end
 
       private

@@ -60,6 +60,35 @@ Publication runs the stage again in a new process. When the retained inventory m
 
 The workflow and composite action preserve `release-assets/` in the recovery artifact with the gem and bundle; see [Recovery Artifacts](actions/release.md#recovery-artifacts).
 
+## SBOM
+
+`sbom` names one software bill of materials that your build writes. Set it in [`rgr.json`](configuration.md), or as a workflow keyword in the `Rakefile`. The library does not generate it:
+
+```json
+{ "sbom": "pkg/example.spdx.json" }
+```
+
+```ruby
+RubyGemRelease::Workflow::RubyGem.new(
+  version: RubyGemRelease::Version::RubyConstant.new(path: 'lib/example/version.rb', constant: 'VERSION'),
+  changelog: RubyGemRelease::Changelog::KeepAChangelog.new,
+  sbom: 'pkg/example.spdx.json'
+).before(:build_assets) { sh 'script/sbom pkg/example.spdx.json' }.install_tasks
+```
+
+- It is SPDX 2 JSON, with `spdxVersion` and `SPDXID`, or CycloneDX JSON, with `bomFormat`, `serialNumber`, and `specVersion`. It is a regular file inside the repository, of at most 16 MiB. Its name follows the rules for asset names.
+- A missing or invalid SBOM stops the release before anything is published. A dry run finds it too.
+- It is attached to the GitHub Release, so `host:` and the `github` destination are required. A hosted SBOM is never replaced.
+- With `assets:`, it is one of the assets and is listed in the inventory. If `files:` selects it as well, it is attached once. Without `assets:`, it is attached alone, without an inventory.
+- A [channel build](workflow/ruby_gem.md#prerelease-channels) publishes a gem, so it needs the SBOM too. A channel that publishes only to RubyGems keeps and signs it, but attaches it nowhere.
+- To sign it, set [`attestations: sbom`](actions/release.md#sbom-attestation).
+
+Write it on the release commit, with `package_command` or a `before(:build_assets)` hook, to an ignored path. `prepare-artifacts-command` runs before the release commit, so an SBOM from there describes the source commit and may name another version. The library does not compare the SBOM with the release.
+
+The release publishes the copy that it retained first, even if a later step writes another one. A rerun on a new runner builds the SBOM again, and stops if it differs from the hosted one. Take timestamps from `SOURCE_DATE_EPOCH`, which is the same in a rerun, and use a fixed SPDX `documentNamespace` or CycloneDX `serialNumber` for each version.
+
+A custom `assets:` object must accept `sbom:` in `build!` when an SBOM is configured, and return the retained copy from `artifacts`.
+
 ## Release Host
 
-The default [`ReleaseHost::GitHub`](release_host/github.md#publish) attaches the retained files and the inventory after verifying them again. On a retry, a hosted asset with the same SHA-256 is reused, and a missing one is uploaded. A hosted asset with the same name and different content is never replaced: publication stops with an error. Custom hosting objects receive the `Assets` object as `assets:` in `publish!(release, package:, assets:)` only when assets are configured; call `assets.artifacts(release)` for the verified paths.
+The default [`ReleaseHost::GitHub`](release_host/github.md#publish) attaches the retained files and the inventory after verifying them again. On a retry, a hosted asset with the same SHA-256 is reused, and a missing one is uploaded. A hosted asset with the same name and different content is never replaced: publication stops with an error. Custom hosting objects receive the `Assets` object as `assets:` in `publish!(release, package:, assets:)` only when assets or an SBOM are configured; call `assets.artifacts(release)` for the verified paths.

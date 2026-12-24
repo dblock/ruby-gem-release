@@ -5,8 +5,9 @@ require_relative '../tasks'
 require_relative '../assets'
 require_relative '../container_publisher'
 require_relative '../downloads'
+require_relative '../sbom'
 require_relative 'lifecycle_hooks'
-require_relative 'attestation'
+require_relative 'lifecycle_files'
 
 module RubyGemRelease
   module Workflow
@@ -14,8 +15,13 @@ module RubyGemRelease
     # Including workflows set @package, @publisher, @provider, @assets, and
     # @download, configure @containers with configure_containers!, and define install_callbacks, validate_release, and prepare_publication.
     module Lifecycle
+      include LifecycleFiles
+
       # The container repositories the release publishes to, or nil.
       attr_reader :containers
+
+      # The SBOM that the release publishes, or nil.
+      attr_reader :sbom
 
       def before(stage, &)
         hooks.register(:before, stage, &)
@@ -54,16 +60,6 @@ module RubyGemRelease
         run_stage(:preserve, context) { prepare_publication(context) }
       end
 
-      # Every file the release publishes: the package archives, then any release assets and their inventory.
-      def attestation_subjects(release)
-        package_paths(release) + (@assets ? @assets.artifacts(release) : [])
-      end
-
-      # The image index digest that each container repository will hold, by repository name.
-      def attestation_images(release)
-        @containers ? @containers.digests(release, container_files(release)) : {}
-      end
-
       def published?(release)
         @package.respond_to?(:built?) && @package.built?(release) && @publisher.published?(release, package: @package)
       end
@@ -75,13 +71,21 @@ module RubyGemRelease
       end
 
       # Configures downloads first, since they make the asset package command optional.
-      def configure_files!(assets, download, containers)
+      def configure_files!(assets, download, containers, sbom)
         @download = download.is_a?(Array) ? Downloads.new(download, directory: @provider.directory) : download
         raise ArgumentError, 'download must be an array of RubyGemRelease::Download entries or implement fetch!' unless @download.nil? || @download.respond_to?(:fetch!)
 
         @assets = assets
         check_assets! if assets
         configure_containers!(containers)
+        configure_sbom!(sbom)
+      end
+
+      def configure_sbom!(sbom)
+        return if sbom.nil?
+        raise ArgumentError, 'sbom requires host:, because the SBOM is attached to the hosted release.' unless @host
+
+        @sbom = Sbom.new(sbom, directory: @provider.directory)
       end
 
       def check_assets!
@@ -110,11 +114,6 @@ module RubyGemRelease
         run_stage(:publish_containers, ctx) { @containers.publish!(ctx.release, container_files(ctx.release), provider: @provider) }
       end
 
-      # The verified retained assets, never a rebuild.
-      def container_files(release)
-        @assets.artifacts(release).reject { |path| path.end_with?('.assets.json') }
-      end
-
       # Downloads after the release commit and before any build, so the gem and assets can include the files.
       def download_files(ctx)
         run_stage(:download_files, ctx) { @download.fetch!(ctx.release) } if @download
@@ -122,33 +121,23 @@ module RubyGemRelease
 
       # Builds project assets on the commit that will be tagged, after the gem, so their names can be checked against it.
       def build_assets(ctx)
-        return unless @assets
+        return unless release_files
 
         run_stage(:build_assets, ctx) do
-          paths = package_paths(ctx.release)
-          @assets.build!(ctx.release, name: Gem::Package.new(paths.first).spec.name, reserved: paths.map { |path| File.basename(path) })
+          build_release_files(ctx.release)
+          attestation_sbom(ctx.release)
         end
       end
 
-      def package_paths(release)
-        @package.respond_to?(:artifacts) ? @package.artifacts(release) : [@package.artifact(release)]
-      end
-
-      # Every requested attestation must exist, and the files and images about to be published must be the attested ones.
-      def check_attestation!(ctx)
-        attestation = Attestation.new(provider: @provider)
-        attestation.check_requested!
-        attestation.verify!(attestation_subjects(ctx.release), images: attestation_images(ctx.release)) if attestation.attested?
+      def build_release_files(release)
+        paths = package_paths(release)
+        options = @assets && @sbom ? { sbom: @sbom } : {}
+        release_files.build!(release, name: Gem::Package.new(paths.first).spec.name, reserved: paths.map { |path| File.basename(path) }, **options)
       end
 
       # Checks last, after the Git push and host, that the registry shows the published gems.
       def verify_registry(ctx)
         @publisher.verify_visible!(ctx.release, package: @package) if @publisher.respond_to?(:verify_visible!)
-      end
-
-      # Custom host receives assets only when they are configured.
-      def host_options
-        @assets ? { assets: @assets } : {}
       end
 
       def validate_with_hooks(ctx)

@@ -9,7 +9,7 @@ RSpec.describe 'Container publication integration' do
 
   let(:server) { FakeRegistryServer.new }
   let(:package) do
-    <<~RUBY
+    +<<~RUBY
       require_relative 'image_archive'
       Dir.mkdir('dist') unless Dir.exist?('dist')
       %w[amd64 arm64].each { |architecture| File.binwrite("dist/example-\#{architecture}.tar", ImageArchive.docker(architecture, 'shared', architecture)) }
@@ -93,6 +93,19 @@ RSpec.describe 'Container publication integration' do
       project.environment['RELEASE_ATTESTATIONS'] = 'build-provenance'
       expect(project.run_task('release:publish')).to include('Publishing 4 files and 1 image with build provenance attestation.')
       expect(Digest::SHA256.hexdigest(server.manifests.fetch('0.2.0'))).to eq(subjects(project).fetch('ghcr.io/acme/widget'))
+    end
+  end
+
+  it 'never takes the SBOM for an image, and attests both', :aggregate_failures do
+    package.concat(%(File.write('dist/example.cdx.json', '{"bomFormat":"CycloneDX","serialNumber":"urn:uuid:1","specVersion":"1.6"}')\n))
+    with_release_project do |project|
+      write_project(project)
+      project.environment.update('CONSUMER_IMAGES' => 'example*', 'CONSUMER_SBOM' => 'dist/example.cdx.json', 'INPUT_ATTESTATIONS' => 'sbom', 'RELEASE_ATTESTATIONS' => ' sbom')
+      preserve(project)
+      project.run_task('release:workflow:attestation_subjects')
+      expect(subjects(project).keys).to include('example.cdx.json', 'ghcr.io/acme/widget')
+      expect(project.run_task('release:publish')).to include('Publishing 5 files and 1 image with SBOM attestation.')
+      expect(JSON.parse(server.manifests.fetch('0.2.0'))['manifests'].size).to eq(2)
     end
   end
 

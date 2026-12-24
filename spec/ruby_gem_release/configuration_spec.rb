@@ -68,10 +68,10 @@ RSpec.describe RubyGemRelease::Configuration do
   it 'maps the settings to workflow keywords', :aggregate_failures do
     options = configure({ 'version-file' => 'lib/example/version.rb', 'next-version' => 'disabled', 'destinations' => ['github'],
                           'channels' => { 'next' => {}, 'beta' => { 'destinations' => %w[rubygems github], 'keep' => 2 } },
-                          'branches' => ['1.x'], 'floating-tags' => ['major'],
+                          'branches' => ['1.x'], 'floating-tags' => ['major'], 'sbom' => 'pkg/example.spdx.json',
                           'version-references' => [{ 'file' => 'README.md', 'pattern' => '@v(?<version>[\d.]+)' }],
                           'release-references' => [{ 'file' => 'docs/*.md', 'pattern' => 'v(?<version>\d+)' }] })
-    expect(options).to include(next_version: nil, destinations: [:github], branches: ['1.x'], floating_tags: ['major'])
+    expect(options).to include(next_version: nil, destinations: [:github], branches: ['1.x'], floating_tags: ['major'], sbom: 'pkg/example.spdx.json')
     expect(options[:channels].transform_values(&:destinations)).to eq('next' => [:github], 'beta' => %i[rubygems github])
     expect(options[:channels]['beta'].keep).to eq(2)
     expect(options[:version_references]).to eq('README.md' => [/@v(?<version>[\d.]+)/])
@@ -98,6 +98,7 @@ RSpec.describe RubyGemRelease::Configuration do
 
   it 'rejects values that are not strings or files that do not exist', :aggregate_failures do
     expect { configure({ 'changelog' => nil }) }.to raise_error(ArgumentError, /changelog must be a nonempty string/)
+    expect { configure({ 'sbom' => true }) }.to raise_error(ArgumentError, /sbom must be a nonempty string/)
     expect { configure({ 'version-file' => 5 }) }.to raise_error(ArgumentError, /version-file must be a nonempty string/)
     expect { configure({ 'version-file' => 'nope.rb' }) }.to raise_error(ArgumentError, /version-file nope.rb does not exist/)
     expect { described_class.new('lib') }.to raise_error(ArgumentError, 'lib: the file cannot be read.')

@@ -2,6 +2,7 @@
 
 require 'spec_helper'
 require 'ruby-gem-release/assets'
+require 'ruby-gem-release/sbom'
 require 'ruby-gem-release/release'
 require 'tmpdir'
 
@@ -51,6 +52,40 @@ RSpec.describe RubyGemRelease::Assets do
     directory = File.join(data, 'release-assets')
     expect(File.read(File.join(data, 'checked'))).to eq("#{directory} 1.2.3 #{commit} #{directory} 1.2.3 #{commit}")
     expect(assets.artifacts(release)).to eq(paths)
+  end
+
+  describe 'with an SBOM' do
+    let(:package) { [Gem.ruby, '-e', 'Dir.mkdir("dist") unless Dir.exist?("dist"); File.write("dist/tool.tar.gz", "tool"); File.write("dist/sbom.json", ARGV[0])', document] }
+
+    def document = '{"spdxVersion":"SPDX-2.3","SPDXID":"SPDXRef-DOCUMENT"}'
+    def sbom = RubyGemRelease::Sbom.new('dist/sbom.json', root: root, directory: data)
+
+    it 'attaches it once, whether or not a glob also selects it, and lists it in the inventory', :aggregate_failures do
+      { ['dist/*'] => %w[sbom.json tool.tar.gz], ['dist/*.tar.gz'] => %w[tool.tar.gz sbom.json] }.each do |globs, names|
+        FileUtils.rm_rf(File.join(data, 'release-assets'))
+        paths = assets(files: globs).build!(release, name: 'example', sbom: sbom)
+        expect(paths.map { |path| File.basename(path) }).to eq(names + ['example-1.2.3.assets.json'])
+        expect(JSON.parse(File.read(paths.last)).fetch('assets').map { |asset| asset['name'] }).to eq(names)
+        expect(sbom.retained(paths)).to eq(retained('sbom.json'))
+      end
+    end
+
+    it 'reuses the retained copy after the project wrote another SBOM' do
+      assets.build!(release, name: 'example', sbom: sbom)
+      File.write(File.join(root, 'dist', 'sbom.json'), 'the next version')
+      expect(File.read(sbom.retained(assets.build!(release, name: 'example', sbom: sbom)))).to eq(document)
+    end
+
+    it 'retains nothing when the SBOM is not valid or shares its name with another asset', :aggregate_failures do
+      package[-1] = '{}'
+      expect { assets.build!(release, name: 'example', sbom: sbom) }.to raise_error(%r{The SBOM dist/sbom.json must be SPDX 2 JSON})
+      package[-1] = document
+      other = RubyGemRelease::Sbom.new('dist/other/tool.tar.gz', root: root, directory: data)
+      FileUtils.mkdir_p(File.join(root, 'dist', 'other'))
+      File.write(File.join(root, 'dist', 'other', 'tool.tar.gz'), document)
+      expect { assets.build!(release, name: 'example', sbom: other) }.to raise_error(/distinct file names: tool.tar.gz/)
+      expect(File).not_to exist(File.join(data, 'release-assets'))
+    end
   end
 
   it 'reuses retained assets for the same release and commit without packaging again, but checks them again', :aggregate_failures do

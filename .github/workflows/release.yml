@@ -81,7 +81,7 @@ on:
         type: string
         default: bundle exec rake release:failure
       attestations:
-        description: Attestation kinds for the gems, release assets, inventory, and container images before publication, space- or comma-separated; build-provenance needs the attestations and id-token write permissions.
+        description: Attestation kinds for the gems, release assets, inventory, and container images before publication, space- or comma-separated. build-provenance signs how the files were built, and sbom signs the file that the sbom setting names. Both need the attestations and id-token write permissions.
         type: string
         default: ''
       dry-run:
@@ -227,7 +227,7 @@ jobs:
         run: bundle exec rake release:workflow:verify_artifact
       - name: List Attestation Subjects
         id: list_attestation_subjects
-        if: ${{ contains(inputs.attestations, 'build-provenance') && !inputs.dry-run }}
+        if: ${{ (contains(inputs.attestations, 'build-provenance') || contains(inputs.attestations, 'sbom')) && !inputs.dry-run }}
         env:
           RELEASE_STEP_ID: list_attestation_subjects
         run: bundle exec rake release:workflow:attestation_subjects
@@ -237,13 +237,21 @@ jobs:
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-checksums: ${{ runner.temp }}/release-attestation-subjects.txt
+      - name: Attest Release SBOM
+        id: attest_release_sbom
+        if: ${{ contains(inputs.attestations, 'sbom') && !inputs.dry-run }}
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: ${{ runner.temp }}/release-attestation-subjects.txt
+          sbom-path: ${{ runner.temp }}/release-attestation-sbom.json
       - name: Publish Release
         id: publish
         if: ${{ !inputs.dry-run }}
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_ATTESTATIONS: ${{ steps.attest_release_artifacts.outputs.attestation-id != '' && 'build-provenance' || '' }}
+          RELEASE_ATTESTATIONS: ${{ steps.attest_release_artifacts.outputs.attestation-id != '' && 'build-provenance' || '' }} ${{ steps.attest_release_sbom.outputs.attestation-id != '' && 'sbom' || '' }}
           RELEASE_ATTESTATION_URL: ${{ steps.attest_release_artifacts.outputs.attestation-url }}
+          RELEASE_SBOM_ATTESTATION_URL: ${{ steps.attest_release_sbom.outputs.attestation-url }}
           RELEASE_COMMAND: ${{ inputs.publish-command }}
           RELEASE_STEP_ID: publish
           RELEASE_STEPS_JSON: ${{ toJSON(steps) }}
