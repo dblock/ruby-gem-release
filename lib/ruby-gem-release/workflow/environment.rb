@@ -33,11 +33,11 @@ module RubyGemRelease
         names = %w[INPUT_VERSION INPUT_GEMSPEC_PATH DEFAULT_BRANCH GIT_USER_NAME GIT_USER_EMAIL RUBYGEMS_OWNER_ID]
         timezone = @provider.fetch('TZ', 'UTC')
         validate_timezone(timezone)
-        Attestation.kinds(@provider.fetch('INPUT_ATTESTATIONS', ''))
+        attestations = Attestation.kinds(@provider.fetch('INPUT_ATTESTATIONS', ''))
 
         Version::Channel.current(@provider)
 
-        @provider.export(names.to_h { |name| [name, @provider.fetch(name)] }.merge('TZ' => timezone))
+        @provider.export(names.to_h { |name| [name, @provider.fetch(name)] }.merge('TZ' => timezone, 'INPUT_ATTESTATIONS' => attestations.join(' ')))
       end
 
       def capture!(package: nil)

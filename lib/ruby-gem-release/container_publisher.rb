@@ -28,6 +28,15 @@ module RubyGemRelease
       end
     end
 
+    # The index digest each repository will hold, by its name, computed from the retained images
+    # without connecting. A prerelease publishes no image, so it has none.
+    def digests(release, files)
+      return {} unless ContainerTarget::Tags.stable?(release.version)
+
+      images = read_images
+      attempt('digest') { |container| [container.name, ContainerTarget::Archive.index(images.call(container, files)).digest.delete_prefix('sha256:')] }.to_h
+    end
+
     # Checks registry logins and read access before the images are built.
     def preflight(version, provider:)
       return ["Skipped container registries: #{version} takes no image tags."] if version && !ContainerTarget::Tags.stable?(version)
@@ -48,12 +57,18 @@ module RubyGemRelease
     end
 
     def each_publication(release, files, provider, operation)
-      images = {}
+      images = read_images
       attempt(operation) do |container|
-        selected = container.select(files).map { |path| images[path] ||= ContainerTarget::Archive.read(path) }
+        selected = images.call(container, files)
         repository = ContainerTarget::Tags.stable?(release.version) ? container.connect(provider) : nil
         yield ContainerTarget::Publication.new(repository: repository, images: selected, version: release.version), container
       end
+    end
+
+    # Reads the images of a container, each archive once however many repositories take it.
+    def read_images
+      images = {}
+      ->(container, files) { container.select(files).map { |path| images[path] ||= ContainerTarget::Archive.read(path) } }
     end
 
     def attempt(operation)

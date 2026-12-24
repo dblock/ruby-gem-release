@@ -91,7 +91,7 @@ RSpec.describe 'Release interface contracts' do
       expect(subjects.dig('env', 'RELEASE_STEP_ID')).to eq('list_attestation_subjects')
       expect(attestation.fetch('uses')).to match(%r{\Aactions/attest@\h{40}\z})
       expect(attestation.fetch('with')).to eq('subject-checksums' => "${{ runner.temp }}/#{RubyGemRelease::Workflow::Attestation::FILE}")
-      expect(publication.fetch('env')).to include('RELEASE_ATTESTATIONS' => "${{ steps.attest_release_artifacts.outcome == 'success' && 'build-provenance' || '' }}",
+      expect(publication.fetch('env')).to include('RELEASE_ATTESTATIONS' => "${{ steps.attest_release_artifacts.outputs.attestation-id != '' && 'build-provenance' || '' }}",
                                                   'RELEASE_ATTESTATION_URL' => '${{ steps.attest_release_artifacts.outputs.attestation-url }}')
     end
 

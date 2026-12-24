@@ -360,6 +360,12 @@ RSpec.describe RubyGemRelease::Workflow::Environment do
       expect(File.read(environment_file)).to eq('')
     end
 
+    it 'exports the attestation kinds on one line, so that publication knows what was asked for' do
+      ENV['INPUT_ATTESTATIONS'] = "build-provenance,\n build-provenance\n"
+      described_class.new.configure!
+      expect(File.read(environment_file)).to include("INPUT_ATTESTATIONS=build-provenance\n")
+    end
+
     it 'accepts known attestation kinds, separated by spaces or commas, and rejects others before exporting inputs', :aggregate_failures do
       ['', 'build-provenance', ' build-provenance, build-provenance '].each do |value|
         ENV['INPUT_ATTESTATIONS'] = value

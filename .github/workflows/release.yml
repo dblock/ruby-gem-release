@@ -81,7 +81,7 @@ on:
         type: string
         default: bundle exec rake release:failure
       attestations:
-        description: Attestation kinds for the gems, release assets, and inventory before publication, space- or comma-separated; build-provenance needs the attestations and id-token write permissions.
+        description: Attestation kinds for the gems, release assets, inventory, and container images before publication, space- or comma-separated; build-provenance needs the attestations and id-token write permissions.
         type: string
         default: ''
       dry-run:
@@ -242,7 +242,7 @@ jobs:
         if: ${{ !inputs.dry-run }}
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_ATTESTATIONS: ${{ steps.attest_release_artifacts.outcome == 'success' && 'build-provenance' || '' }}
+          RELEASE_ATTESTATIONS: ${{ steps.attest_release_artifacts.outputs.attestation-id != '' && 'build-provenance' || '' }}
           RELEASE_ATTESTATION_URL: ${{ steps.attest_release_artifacts.outputs.attestation-url }}
           RELEASE_COMMAND: ${{ inputs.publish-command }}
           RELEASE_STEP_ID: publish

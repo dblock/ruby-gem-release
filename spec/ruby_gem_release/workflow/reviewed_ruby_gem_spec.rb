@@ -75,6 +75,29 @@ RSpec.describe RubyGemRelease::Workflow::ReviewedRubyGem do
     expect(workflow.attestation_subjects(have_attributes(version: '1.2.3'))).to eq(%w[java/example-1.2.3-java.gem example-1.2.3.gem example.tar.gz example-1.2.3.assets.json])
   end
 
+  it 'attests its images, and publishes nothing when one changed or the attestation is missing', :aggregate_failures do
+    Dir.mktmpdir do |data|
+      gem = File.join(data, 'example-1.2.3.gem').tap { |path| File.write(path, 'gem') }
+      digests = { 'ghcr.io/acme/widget' => 'a' * 64 }
+      containers = instance_double(RubyGemRelease::ContainerPublisher, check!: nil, publish!: nil)
+      allow(containers).to receive(:digests) { digests }
+      allow(RubyGemRelease::ContainerPublisher).to receive(:new).and_return(containers)
+      assets = instance_double(RubyGemRelease::Assets, package_command: ['make'], build!: nil, artifacts: [])
+      allow(objects.fetch(:package)).to receive(:artifact).and_return(gem)
+      allow(Gem::Package).to receive(:new).and_return(instance_double(Gem::Package, spec: Gem::Specification.new('example', '1.2.3')))
+      values.update('RELEASE_DATA_DIR' => data, 'INPUT_ATTESTATIONS' => 'build-provenance')
+      described_class.new(branches: ['7-2-stable'], provider: RubyGemRelease::ExecutionProvider.new(environment: values), assets: assets, containers: [:one], **objects).install_tasks
+      expect { Rake::Task['release:workflow:attestation_subjects'].invoke }.to output(%r{subjects \(2\):.*ghcr.io/acme/widget sha256:a{64}}m).to_stdout
+      expect { Rake::Task['release:publish'].invoke }.to raise_error(/asks for build-provenance, but/)
+      Rake::Task['release:publish'].reenable
+      values['RELEASE_ATTESTATIONS'] = 'build-provenance'
+      digests['ghcr.io/acme/widget'] = 'b' * 64
+      expect { Rake::Task['release:publish'].invoke }.to raise_error(%r{subjects: ghcr.io/acme/widget\. Nothing was published\.\z})
+      expect(objects.fetch(:publisher)).not_to have_received(:publish!)
+      expect(containers).not_to have_received(:publish!)
+    end
+  end
+
   it 'publishes a signed prerelease tag without bumping' do
     values.update('RELEASE_VERSION' => '1.3.0.rc1', 'GEMSPEC_VERSION' => '1.3.0.rc1')
     workflow.install_tasks

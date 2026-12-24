@@ -2,6 +2,16 @@
 
 Upgrade the gem and pinned workflow or action together. Apply the relevant changes below; see the linked PRs for details.
 
+## Upgrading To 0.13.0
+
+### Container Images Are Attested
+
+With `attestations: build-provenance` and `containers:`, a stable release now also attests each container image ([#140](https://github.com/dblock/ruby-gem-release/pull/140)). There is nothing to change. The digest that `gh attestation verify oci://` looks up is that of the index in the registry.
+
+### A Missing Attestation Stops the Release
+
+The `publish` of the built-in workflows now fails when `INPUT_ATTESTATIONS` names a kind that `RELEASE_ATTESTATIONS` does not. The action and the reusable workflow set both. If your own workflow sets `INPUT_ATTESTATIONS`, set `RELEASE_ATTESTATIONS` for the publish step once `actions/attest` returned an attestation ID.
+
 ## Upgrading To 0.12.0
 
 ### Rename to the Shared Names

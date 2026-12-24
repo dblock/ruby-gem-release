@@ -59,6 +59,11 @@ module RubyGemRelease
         package_paths(release) + (@assets ? @assets.artifacts(release) : [])
       end
 
+      # The image index digest that each container repository will hold, by repository name.
+      def attestation_images(release)
+        @containers ? @containers.digests(release, container_files(release)) : {}
+      end
+
       def published?(release)
         @package.respond_to?(:built?) && @package.built?(release) && @publisher.published?(release, package: @package)
       end
@@ -129,10 +134,11 @@ module RubyGemRelease
         @package.respond_to?(:artifacts) ? @package.artifacts(release) : [@package.artifact(release)]
       end
 
-      # With build provenance attestation, the files about to be published must be the attested ones.
+      # Every requested attestation must exist, and the files and images about to be published must be the attested ones.
       def check_attestation!(ctx)
         attestation = Attestation.new(provider: @provider)
-        attestation.verify!(attestation_subjects(ctx.release)) if attestation.attested?
+        attestation.check_requested!
+        attestation.verify!(attestation_subjects(ctx.release), images: attestation_images(ctx.release)) if attestation.attested?
       end
 
       # Checks last, after the Git push and host, that the registry shows the published gems.

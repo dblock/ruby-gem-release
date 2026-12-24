@@ -284,7 +284,19 @@ RubyGemRelease::Workflow::RubyGem.new(
 
 `success:` and `failure:` lambdas send [notifications](../tasks.md#success-and-failure).
 
-To use `attestations`, a custom workflow implements `attestation_subjects(release)`, which returns the path of every published file.
+To use `attestations`, a custom workflow implements `attestation_subjects(release)`, which returns the path of every published file. If it publishes container images, it also implements `attestation_images(release)`, which returns a hash of `registry/repository` names to index digests in hexadecimal.
+
+### Custom Attestation Checks
+
+Only the `publish` of the built-in workflows checks the attestations. A custom workflow, or a [custom `tasks.publish` callback](../usage.md#custom-callbacks), must do it after the files are built and before it publishes anything:
+
+```ruby
+attestation = RubyGemRelease::Workflow::Attestation.new(provider: provider)
+attestation.check_requested!
+attestation.verify!(workflow.attestation_subjects(release), images: workflow.attestation_images(release))
+```
+
+`check_requested!` fails if a requested kind was not made. `verify!` fails if a file or image differs from what was attested, and does nothing when nothing was attested. Leave out `images:` if the workflow publishes none.
 
 ## Lifecycle Hooks
 

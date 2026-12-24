@@ -144,6 +144,7 @@ end
 - Publication never stages files. Later changes fail the release instead of entering the commit.
 - Call `record_next_version!` only after the next-version commit is pushed.
 - Pass `workflow:`, so that `preserve!` can build and save artifacts before publication.
+- To use `attestations`, [check them](workflow/ruby_gem.md#custom-attestation-checks) after `preserve!` and before publishing.
 - Make every step [safe to rerun](../RELEASING.md#verify-and-recover). An existing gem counts as published only if its checksum matches.
 - Never overwrite a published version or move a release tag.
 

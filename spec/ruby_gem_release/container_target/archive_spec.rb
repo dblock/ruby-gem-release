@@ -46,6 +46,17 @@ RSpec.describe RubyGemRelease::ContainerTarget::Archive do
     expect { described_class.index([amd, amd]) }.to raise_error(%r{two container images are for the platform linux/amd64\.}i)
   end
 
+  # The registry and the attestations of released images hold this digest, so these bytes must never change.
+  it 'writes the same index bytes for the same image forever', :aggregate_failures do
+    compressed = 'H4sIAOxWLWsCA8tJrEwtAgAaIdvkBQAAAA=='.unpack1('m0')
+    index = described_class.index([read(ImageArchive.layout('layer', compressed: compressed))])
+    expect(index.bytes).to eq('{"schemaVersion":2,"mediaType":"application/vnd.oci.image.index.v1+json","manifests":[' \
+                              '{"mediaType":"application/vnd.oci.image.manifest.v1+json",' \
+                              '"digest":"sha256:102c2f421bdf581006b5094ff8a44b5cd5fb6a7d3042edfea38715247cbe6bf0","size":400,' \
+                              '"platform":{"os":"linux","architecture":"arm64"}}]}')
+    expect(index.digest).to eq('sha256:eacaedfdf5e73739d6b409dbe9df4c077adab2af51767c59b21d30a3f5828575')
+  end
+
   def archive_of(layer, diff_id: ImageArchive.sha(layer), config_name: 'config', config: nil)
     config ||= JSON.generate('os' => 'linux', 'architecture' => 'amd64', 'rootfs' => { 'diff_ids' => [diff_id] })
     ImageArchive.tar([ImageArchive.manifest(config_name, ['layer']), [config_name, config], ['layer', layer]])

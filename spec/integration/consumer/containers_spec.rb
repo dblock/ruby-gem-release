@@ -73,6 +73,42 @@ RSpec.describe 'Container publication integration' do
     end
   end
 
+  def subjects(project)
+    File.readlines(File.join(project.environment.fetch('RELEASE_DATA_DIR'), 'release-attestation-subjects.txt'), chomp: true).to_h { |line| line.split('  ').reverse }
+  end
+
+  it 'attests each image by the digest that the registry then holds, before anything is published', :aggregate_failures do
+    with_release_project do |project|
+      write_project(project)
+      project.environment['INPUT_ATTESTATIONS'] = 'build-provenance'
+      preserve(project)
+      server.requests.clear
+      expect(project.run_task('release:workflow:attestation_subjects')).to include('ghcr.io/acme/widget sha256:')
+      expect(server.requests).to be_empty
+      expect(subjects(project).keys).to eq(%w[example-0.2.0.gem example-amd64.tar example-arm64.tar example-0.2.0.assets.json ghcr.io/acme/widget])
+
+      expect { project.run_task('release:publish') }.to raise_error(/attestations asks for build-provenance, but the attestation step produced no such attestation/)
+      expect([server.writes, remote_tags(project), File.exist?(hosted(project))]).to eq([[], '', false])
+
+      project.environment['RELEASE_ATTESTATIONS'] = 'build-provenance'
+      expect(project.run_task('release:publish')).to include('Publishing 4 files and 1 image with build provenance attestation.')
+      expect(Digest::SHA256.hexdigest(server.manifests.fetch('0.2.0'))).to eq(subjects(project).fetch('ghcr.io/acme/widget'))
+    end
+  end
+
+  it 'publishes nothing when an image differs from the attested one', :aggregate_failures do
+    with_release_project do |project|
+      write_project(project)
+      preserve(project)
+      project.run_task('release:workflow:attestation_subjects')
+      list = File.join(project.environment.fetch('RELEASE_DATA_DIR'), 'release-attestation-subjects.txt')
+      File.write(list, File.read(list).sub(%r{^\h{64}(?=  ghcr.io/)}, 'a' * 64))
+      project.environment['RELEASE_ATTESTATIONS'] = 'build-provenance'
+      expect { project.run_task('release:publish') }.to raise_error(%r{differs from the attested subjects: ghcr.io/acme/widget\. Nothing was published\.})
+      expect([server.writes, remote_tags(project), File.exist?(hosted(project))]).to eq([[], '', false])
+    end
+  end
+
   it 'reads the registry in the preflight task' do
     with_release_project do |project|
       write_project(project)
@@ -109,6 +145,9 @@ RSpec.describe 'Container publication integration' do
         project.git('tag', 'v0.1.0')
         project.git('push', '--quiet', 'origin', 'v0.1.0')
         project.release!(version: 'next')
+        project.run_task('release:workflow:attestation_subjects')
+        expect(subjects(project).keys).to include('example-amd64.tar')
+        expect(subjects(project).keys).not_to include('ghcr.io/acme/widget')
         expect(remote_tags(project)).to include('v0.2.0-next.1')
         expect(server.requests).to be_empty
       end
