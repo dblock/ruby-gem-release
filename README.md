@@ -146,26 +146,39 @@ The Rakefile keywords of the [standard workflow](docs/workflow/ruby_gem.md) conf
 
 Workflow inputs, such as `timezone` and command overrides, are in the [Actions reference](docs/actions/release.md#inputs).
 
-## Extending the Workflow
+## Features
 
-Replace only what you need.
-
-- **Project conventions:** choose [version objects](docs/usage.md#version-objects) and [changelog formats](docs/usage.md#changelog-objects), or write your own.
-- **Extra steps:** add [lifecycle hooks](docs/workflow/hooks.md) for checks, file edits, publication observers, and notifications.
-- **Custom callbacks:** replace [validation, preparation, publication, and notifications](docs/tasks.md). Callbacks receive an [execution context](docs/execution.md).
-- **Semantic releases:** use [Conventional Commits, versions from release history, and generated notes](docs/workflow/semantic_ruby_gem.md).
-- **Release assets:** attach [project-built files](docs/assets.md) next to the gem, including [files built by other jobs](docs/download.md).
-- **SBOM:** attach and sign the [software bill of materials](docs/assets.md#sbom) that the release generates or your build writes.
-- **Container images:** push `docker save` release assets to [container registries](docs/containers.md).
-- **Packages and registries:** override [how the gem is built](docs/packages.md) or [where it is published](docs/publisher.md).
-- **Release host:** replace or turn off [GitHub Release creation](docs/workflow/ruby_gem.md#release-host).
-- **CI platforms:** supply an [execution provider](docs/execution.md). GitHub Actions is the only built-in platform. Others need their own adapter and pipeline.
-- **Your own job:** use the [composite action](docs/actions/action.md) as a step.
-- **Testing:** use [RSpec helpers and local publishing stand-ins](docs/testing.md).
+- [Trusted Publishing](docs/workflow/ruby_gems_credentials.md) publishes to RubyGems without a stored API key, and [`release:trust:add`](docs/trusted_publishing.md) sets it up for an existing gem. A [new gem](docs/trusted_publishing.md#new-gems) starts with a pending publisher.
+- [Changelogs](docs/changelogs.md) in Keep a Changelog or Intridea format become the notes of the release, or [GitHub generates the notes](docs/changelogs.md#github-release-notes).
+- [Dry Runs](docs/actions/release.md#dry-run) check, test, and build a release without publishing it.
+- [Recovery](RELEASING.md#verify-and-recover) finishes a failed release without publishing twice.
+- [Several Gems per Release](docs/packages.md#several-gems) share one version.
+- [Version and Release References](docs/workflow/ruby_gem.md#references) keep the version in other files current.
+- [Markdown Section Editing](docs/markdown.md) updates one section of a file, such as the README, from a hook.
+- [Next Development Version](docs/workflow/ruby_gem.md#next-version) picks the version part to increment after a release, or turns that off.
+- [Floating Tags](docs/workflow/ruby_gem.md#floating-tags), such as `v1` and `v1.2`, follow the latest release.
+- [Semantic Releases](docs/workflow/semantic_ruby_gem.md) choose versions and write notes from commit messages.
+- [Reviewed Releases](docs/workflow/reviewed_ruby_gem.md) publish a signed tag that already exists.
+- [Maintenance Branches](docs/workflow/ruby_gem.md#branches) release from the branches that you list, not only the default one.
+- [Prerelease Versions](docs/workflow/ruby_gem.md#prereleases), such as `1.2.0.rc1`, are marked as prereleases.
+- [Prerelease Channels](docs/workflow/ruby_gem.md#prerelease-channels) publish a prerelease from each passing build.
+- [GitHub-Only Releases](docs/workflow/ruby_gem.md#github-only-releases) skip RubyGems.
+- [Release Assets](docs/assets.md), such as installers or archives, are attached to the GitHub Release next to the gem.
+- [Files Built Elsewhere](docs/download.md), in other jobs, in earlier releases, or on the web, go into the gem or become release assets.
+- [Archive Checks](docs/packages.md#content-audit) compare the files in the gem with Git and with your own list before it is published.
+- [Container Images](docs/containers.md) push `docker save` release assets to registries.
+- [Build Provenance](docs/actions/release.md#build-provenance) can sign gems, release files, and, from 0.13.0, container images.
+- [SBOMs](docs/assets.md#sbom), from 0.13.0, list what is in a release. The library [generates one](docs/assets.md#generated-sbom) for a release of only gems, or uses [yours](docs/assets.md#sbom-of-your-build) for any release. It attaches the SBOM to the GitHub Release, and can [sign it](docs/actions/release.md#sbom-attestation) for the published files and images.
+- [Verification](docs/publisher.md#visibility-check) checks that RubyGems has the exact gem. If the release was signed, anyone can check its [signature](docs/actions/release.md#build-provenance) and, from 0.13.0, its [SBOM](docs/actions/release.md#sbom-attestation) with `gh`.
+- [Hooks and Project Commands](docs/workflow/hooks.md) add your own steps. Hooks run your Ruby code before or after release steps. [Commands](docs/actions/release.md#inputs) and [custom callbacks](docs/usage.md#custom-callbacks) replace steps. Callbacks can also [send notifications](docs/tasks.md#success-and-failure) when a release succeeds or fails.
+- [Testing a Release](docs/testing.md) runs your real release tasks in a throwaway project, without publishing anything.
+- [Pinned Runners and Containers](docs/actions/release.md#runner-and-container) choose where the release job runs.
+- [Custom Jobs](docs/actions/action.md) run the release as a step of your own job.
+- [Replaceable Objects](docs/usage.md#object-overrides) change how the [version](docs/usage.md#version-objects) is stored, how the [changelog](docs/usage.md#changelog-objects) is written, and how the gem is [built](docs/packages.md) and [published](docs/publisher.md). You can also replace the [release host](docs/workflow/ruby_gem.md#release-host), or turn off GitHub Releases with `host: nil`. GitHub Actions is the only built-in [CI platform](docs/execution.md). Others need their own adapter and pipeline.
 
 Custom publication callbacks must keep the [documented order and artifact checks](docs/usage.md#custom-callbacks).
 
-For complete examples, see [releasing ruby-gem-release itself](examples/self_release/README.md) and [GitLab and semantic releases](examples/gitlab_semantic_release/README.md).
+For complete examples, see [releasing ruby-gem-release itself](examples/self_release/README.md), [lifecycle hooks](examples/lifecycle_hooks/README.md), and [GitLab and semantic releases](examples/gitlab_semantic_release/README.md).
 
 ## Documentation
 
@@ -174,9 +187,12 @@ For complete examples, see [releasing ruby-gem-release itself](examples/self_rel
 - [Configuration File](docs/configuration.md): release settings in `rgr.json`.
 - [GitHub Actions Release Workflow](docs/actions/release.md) and [Composite Release Action](docs/actions/action.md): inputs, dry runs, and recovery.
 - [Standard Workflow](docs/workflow/ruby_gem.md), [Semantic Releases](docs/workflow/semantic_ruby_gem.md), and [Reviewed Releases](docs/workflow/reviewed_ruby_gem.md).
-- [Lifecycle Hooks](docs/workflow/hooks.md) and [Custom Callbacks](docs/tasks.md): extra and replaced release steps.
-- [Trusted Publishing Setup](docs/trusted_publishing.md): add and list RubyGems trusted publishers.
+- [Versions and Version References](docs/versions.md) and [Changelogs](docs/changelogs.md): the files that a release edits.
+- [Lifecycle Hooks](docs/workflow/hooks.md) and [Custom Callbacks](docs/tasks.md): extra and replaced release steps, with the [execution context](docs/execution.md) and [release](docs/release.md) that they receive.
+- [Trusted Publishing Setup](docs/trusted_publishing.md): add and list RubyGems trusted publishers, and [RubyGems Credentials](docs/workflow/ruby_gems_credentials.md): how a release logs in.
 - [Release Assets](docs/assets.md), [Downloads](docs/download.md), and [Container Images](docs/containers.md).
+- SBOMs, from 0.13.0: [configure](docs/assets.md#sbom) or [generate one](docs/assets.md#generated-sbom), and [sign and verify it](docs/actions/release.md#sbom-attestation).
+- [Packages](docs/packages.md), [Publishers](docs/publisher.md), [Git](docs/source_control/git.md), [GitHub Releases](docs/release_host/github.md), and [Release Environment](docs/workflow/environment.md): the Ruby objects behind each step.
 - [Updating Markdown Sections](docs/markdown.md): edit README sections during a release.
 - [Testing Custom Workflows](docs/testing.md): test a release configuration locally.
 - [Upgrading](UPGRADING.md): breaking changes and migration steps. Upgrade the gem and pinned workflow or action together.
