@@ -33,10 +33,17 @@ The [complete spec](../examples/lifecycle_hooks/spec/release_spec.rb) uses the [
 - `project.write(path, content)` creates a file.
 - `project.commit!` commits fixture changes and pushes them to the local `origin`.
 - `project.release!` runs every release step, from capture to success, each in its own Rake process. It skips your test suite so the spec does not run itself; pass `test_task: 'verify_release'` to run a fixture check after resolution.
-- `project.run_task('release:prepare')` runs one task.
+- `project.run_task('release:prepare')` runs one task in its own process, and returns its standard output.
+- `project.close` ends the Rake process that `run_task` starts. `with_release_project` calls it, so call it only if you create a `ReleaseTestProject` yourself.
 - `project.git(...)` and `project.remote_file(ref, path)` inspect the result.
 
 Child processes keep Ruby and Bundler paths but not Actions variables, credentials, Git overrides, or outer release state. Add inputs with `project.environment`. The helper uses the currently loaded release gem and bundle.
+
+To save time, `run_task` starts `bundle exec rake` once for each project, and forks that process for each task. The Rakefile is loaded again for every task, so a missing `require` still fails. A new `bundle exec rake` starts when the Gemfile, its lockfile, the directory, or a variable such as `PATH` or `LANG` changes. Other files and variables that the Gemfile reads are not compared; call `project.close` after changing them.
+
+Each task gets its own `bundle exec rake` when `BUNDLE_GEMFILE` is inside the project, when `project.environment` sets `RUBYOPT`, and where Ruby cannot fork, as on Windows and JRuby.
+
+`run_task` returns when the task ends, without waiting for the output of processes that the task leaves in the background.
 
 ## Copy Fixture Files
 

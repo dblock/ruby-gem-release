@@ -11,7 +11,10 @@ module RubyGemRelease
   module RSpec
     def with_release_project
       Dir.mktmpdir('ruby-gem-release-') do |directory|
-        yield ReleaseTestProject.new(directory: directory)
+        project = ReleaseTestProject.new(directory: directory)
+        yield project
+      ensure
+        project&.close
       end
     end
   end

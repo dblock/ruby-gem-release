@@ -51,7 +51,10 @@ RSpec.describe 'Provider-neutral release lifecycle' do
     run_git('-C', checkout, 'push', '--quiet', '-u', 'origin', 'master')
   end
 
-  after { FileUtils.remove_entry(directory) }
+  after do
+    project.close
+    FileUtils.remove_entry(directory)
+  end
 
   def run_git(*arguments)
     project.git(*arguments)

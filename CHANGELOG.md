@@ -6,6 +6,7 @@
 - [#141](https://github.com/dblock/ruby-gem-release/pull/141): Attach the SBOM that the build writes to the GitHub Release with `sbom`, and sign it with `attestations: sbom` - [@dblock](https://github.com/dblock).
 - [#143](https://github.com/dblock/ruby-gem-release/pull/143): Generate the SBOM of a gem with `{ "sbom": { "generate": "cyclonedx" } }` in `rgr.json`, using `bundler-sbom` - [@dblock](https://github.com/dblock).
 - [#144](https://github.com/dblock/ruby-gem-release/pull/144): List the features in the README, with links to the documentation of each, including the SBOM - [@dblock](https://github.com/dblock).
+- [#146](https://github.com/dblock/ruby-gem-release/pull/146): Run release specs faster by starting `bundle exec rake` once for each project instead of once for each task. Call `close` if you create a `ReleaseTestProject` without `with_release_project` - [@dblock](https://github.com/dblock).
 - Your contribution here.
 
 ## 0.12.0 (2026/12/22)

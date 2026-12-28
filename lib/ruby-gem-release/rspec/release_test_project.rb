@@ -5,6 +5,7 @@ require 'find'
 require 'json'
 require 'open3'
 require 'pathname'
+require_relative 'task_runner'
 
 module RubyGemRelease
   module RSpec
@@ -16,6 +17,7 @@ module RubyGemRelease
         @checkout = File.join(@directory, 'checkout')
         @remote = File.join(@directory, 'remote.git')
         @environment = build_environment
+        @task_runner = TaskRunner.new(directory: @directory)
         FileUtils.mkdir_p([@checkout, @environment.fetch('RELEASE_DATA_DIR')])
         initialize_git
       end
@@ -76,9 +78,9 @@ module RubyGemRelease
       end
 
       def run_task(name, chdir: @checkout)
-        output, error, status = Open3.capture3(@environment, Gem.ruby, '-S', 'bundle', 'exec', 'rake', name, chdir: chdir, unsetenv_others: true)
+        output, error, success = @task_runner.run(name, environment: @environment, chdir: chdir)
         import_environment
-        return output if status.success?
+        return output if success
 
         @environment['RELEASE_TEST_FAILURES'] = JSON.generate([name])
         raise "#{output}\n#{error}"
@@ -89,6 +91,11 @@ module RubyGemRelease
         %w[release:workflow:capture release:prepare release:validate release:workflow:resolve].each { |name| run_task(name) }
         run_task(test_task) if test_task
         %w[release:workflow:preserve release:publish release:bump release:success].each { |name| run_task(name) }
+      end
+
+      # Ends the Rake process that `run_task` started. `with_release_project` calls this.
+      def close
+        @task_runner.close
       end
 
       private
