@@ -56,6 +56,22 @@ RSpec.describe RubyGemRelease::Version::Channel do
       .to raise_error(ArgumentError, 'Workflow::ReviewedRubyGem does not support prerelease channels, such as version next')
   end
 
+  it 'reads the declared channel of an exact build version, and leaves any other prerelease alone', :aggregate_failures do
+    requested = ->(version, channels = %w[next next-gen next-2]) { described_class.requested({ 'INPUT_VERSION' => version }, channels: channels) }
+    expect(%w[1.2.0.pre.next.3 1.2.0.pre.next.gen.3 1.2.0.pre.next.2.3].map { |version| requested.call(version) }).to eq(%w[next next-gen next-2])
+    expect(%w[1.2.0.rc1 1.2.0.pre.3 1.2.0.pre.next 1.2.0.pre.beta.1 1.2.0.next.3].map { |version| requested.call(version) }).to all(be_nil)
+    expect([[], nil].map { |channels| requested.call('1.2.0.pre.next.3', channels) }).to all(be_nil)
+  end
+
+  it 'reads the run channel from an exact version only after capture found it to be a build', :aggregate_failures do
+    current = ->(version, build) { described_class.current('INPUT_VERSION' => version, 'RELEASE_CHANNEL_VERSION' => build) }
+    expect(current.call('1.2.0.pre.next.3', '1.2.0.pre.next.3')).to eq('next')
+    expect(current.call('1.2.0.pre.next.gen.3', '1.2.0.pre.next.gen.3')).to eq('next-gen')
+    expect(current.call('1.2.0.pre.next.3', '')).to be_nil
+    expect(current.call('1.2.0.pre.next.3', '1.2.0.pre.next.2')).to be_nil
+    expect(current.call('', '')).to be_nil
+  end
+
   it 'numbers the next build from the channel tags of the base', :aggregate_failures do
     tags = { 'v0.2.0-next.2' => 'a', 'v0.2.0-next.7' => 'b', 'v0.2.0-beta.9' => 'c', 'v0.3.0-next.12' => 'd', 'v0.2.0' => 'e', 'v0.2.0.pre.next.10' => 'f' }
     expect(described_class.next_number({}, base: '0.2.0', name: 'next')).to eq(1)

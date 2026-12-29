@@ -232,6 +232,12 @@ RSpec.describe RubyGemRelease::Workflow::Environment do
       expect(RubyGemRelease::SourceControl::Git).to have_received(:new).with(hash_including(branch: '1-2-stable', directory: directory))
     end
 
+    it 'releases an exact build version from the branch CI ran on too' do
+      ENV['INPUT_VERSION'] = '1.2.3.pre.next.1'
+      build.capture!
+      expect(RubyGemRelease::SourceControl::Git).to have_received(:new).with(hash_including(branch: '1-2-stable', directory: directory))
+    end
+
     it 'refuses a branch CI ran on that is not listed' do
       File.write(event_file, JSON.generate('workflow_run' => { 'head_branch' => 'topic' }))
       expect { build.capture! }.to raise_error(/explicitly allowed branch/)
@@ -389,6 +395,41 @@ RSpec.describe RubyGemRelease::Workflow::Environment do
       it 'stops when another branch released the version' do
         allow(git).to receive(:tag_commit).with('1.2.4').and_return('other-branch')
         expect { capture_after('1.2.3') }.to raise_error(ArgumentError, 'version 1.2.4 is already released as v1.2.4; a channel builds the next version, so raise the version in the version file, because another branch released this one')
+      end
+    end
+
+    context 'with an exact build version' do
+      def capture_exact(version, ...)
+        ENV['INPUT_VERSION'] = version
+        capture(...)
+      end
+
+      it 'takes the next build of the channel, or the build that the commit has', :aggregate_failures do
+        tags('v1.2.3-next.1' => 'a')
+        expect(capture_exact('1.2.3.pre.next.2')).to eq('1.2.3.pre.next.2')
+        expect(RubyGemRelease::Version::Channel.current).to eq('next')
+        allow(git).to receive(:tags_from).with('initial-commit', 'v*-next.*').and_return(%w[v1.2.2-next.4])
+        expect(capture_exact('1.2.2.pre.next.4')).to eq('1.2.2.pre.next.4')
+      end
+
+      it 'knows the channel before it reads the tags' do
+        allow(git).to receive(:tag_commits) { { "v1.2.3-#{RubyGemRelease::Version::Channel.current}.4" => 'a' } }
+        expect(capture_exact('1.2.3.pre.next.5')).to eq('1.2.3.pre.next.5')
+      end
+
+      it 'refuses any other build of the channel', :aggregate_failures do
+        tags('v1.2.3-next.1' => 'a')
+        %w[1.2.3.pre.next.1 1.2.3.pre.next.3 1.3.0.pre.next.2].each do |version|
+          expect { capture_exact(version) }
+            .to raise_error(ArgumentError, "version #{version} is not the next build of the next channel, 1.2.3.pre.next.2; use that version, or next")
+        end
+      end
+
+      it 'leaves a prerelease of no declared channel an ordinary one', :aggregate_failures do
+        tags({})
+        %w[1.2.3.rc1 1.2.3.pre.beta.1].each { |version| expect(capture_exact(version)).to eq('') }
+        expect(capture_exact('1.2.3.pre.next.7', nil)).to eq('')
+        expect(RubyGemRelease::Version::Channel.current).to be_nil
       end
     end
 

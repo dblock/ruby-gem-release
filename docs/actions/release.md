@@ -89,7 +89,7 @@ A custom `validate-command` fails by exiting nonzero. A Ruby callback fails by r
 
 ### Release Version
 
-Set `version: '1.2.3'` to release that version instead of the checked-in one. A RubyGems prerelease such as `1.2.0.rc1` releases a [prerelease](../workflow/ruby_gem.md#prereleases). The standard workflow writes the version with the version object's `set!` before updating the changelog, and the next development version is bumped from it. Callbacks still see the original gemspec version.
+Set `version: '1.2.3'` to release that version instead of the checked-in one. A RubyGems prerelease such as `1.2.0.rc1` releases a [prerelease](../workflow/ruby_gem.md#prereleases). The [exact version](../workflow/ruby_gem.md#exact-build-version) of a channel build, such as `1.2.0.pre.next.3`, makes that build. The standard workflow writes the version with the version object's `set!` before updating the changelog, and the next development version is bumped from it. Callbacks still see the original gemspec version.
 
 To pick the version at dispatch time, add a string `version` input to `workflow_dispatch` and pass `version: ${{ inputs.version }}`, as in [Usage](../../README.md#2-add-the-release-workflow).
 
@@ -209,7 +209,7 @@ Commands run with `bash -euo pipefail`. An override replaces the whole step and 
 
 | Variable                          | Availability                       | Meaning                                                                                               |
 | ---                               | ---                                | ---                                                                                                   |
-| `INPUT_VERSION`                   | All phases                         | Optional selected release version, or a prerelease channel name.                                      |
+| `INPUT_VERSION`                   | All phases                         | Optional selected release version, prerelease channel name, or exact version of a channel build.      |
 | `RELEASE_FINISH_VERSION`          | After capture                      | Version that a new run of a semantic release finishes, when the release pushes only its tag.          |
 | `INPUT_GEMSPEC_PATH`              | All phases                         | Optional gemspec path supplied by the caller.                                                         |
 | `GEMSPEC_PATH`                    | After capture                      | Selected absolute gemspec path.                                                                       |

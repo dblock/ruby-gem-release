@@ -159,6 +159,59 @@ RSpec.describe 'Tag-only release integration' do
     end
   end
 
+  it 'accepts the exact version of a build that an earlier job chose before a stable release', :aggregate_failures do
+    with_release_project do |project|
+      source = write_project(project)
+      release(project, version: '0.1.0')
+      tip = commit(project, 'A change')
+      release(project, version: '0.2.0')
+      expect { release(project, version: '0.1.1.pre.next.2') }.to raise_error(/0\.1\.1\.pre\.next\.2 is not the next build of the next channel, 0\.2\.1\.pre\.next\.1/)
+      expect { release(project, version: '0.1.2.pre.next.1') }.to raise_error(/0\.1\.2\.pre\.next\.1 is not the next build/)
+      release(project, version: '0.1.1.pre.next.1')
+      expect(remote(project, 'tag')).to eq("v0.1.0\nv0.1.1-next.1\nv0.2.0")
+      expect(remote(project, 'rev-parse', 'v0.1.1-next.1^', 'master')).to eq("#{tip}\n#{tip}")
+      expect(remote(project, 'rev-parse', 'v0.1.0^')).to eq(source)
+    end
+  end
+
+  it 'accepts the exact version of a build after the release of the version it comes before' do
+    with_release_project do |project|
+      write_project(project)
+      release(project, version: '0.1.0')
+      commit(project, 'A change')
+      commit(project, "# Changelog\n\n#{section('0.1.1', 'A fix.')}", 'CHANGELOG.md')
+      release(project, version: '0.1.1')
+      release(project, version: '0.1.1.pre.next.1')
+      expect(remote(project, 'tag')).to eq("v0.1.0\nv0.1.1\nv0.1.1-next.1")
+    end
+  end
+
+  it 'refuses an earlier build version for a commit without the code of a lower release', :aggregate_failures do
+    with_release_project do |project|
+      first = write_project(project)
+      released = commit(project, 'A change')
+      release(project, version: '0.1.0', from: released)
+      release(project, version: '0.2.0')
+      expect { release(project, version: '0.1.1.pre.next.1', from: first) }
+        .to raise_error(/source commit #{first} does not include #{released}, which v0\.1\.0 was released from/)
+      expect(remote(project, 'tag')).to eq("v0.1.0\nv0.2.0")
+    end
+  end
+
+  it 'refuses an earlier build version that another branch released' do
+    with_release_project do |project|
+      write_project(project)
+      release(project, version: '0.1.0')
+      project.git('switch', '--quiet', '--create', 'other')
+      project.git('commit', '--quiet', '--allow-empty', '-m', 'Other')
+      project.git('tag', 'v0.1.1')
+      project.git('push', '--quiet', 'origin', 'v0.1.1')
+      commit(project, 'A change')
+      release(project, version: '0.2.0')
+      expect { release(project, version: '0.1.1.pre.next.1') }.to raise_error(/0\.1\.1\.pre\.next\.1 is not the next build/)
+    end
+  end
+
   it 'refuses a channel build of a commit that a later build or release already includes', :aggregate_failures do
     with_release_project do |project|
       first = write_project(project)

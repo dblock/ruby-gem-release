@@ -83,7 +83,7 @@ runs:
         fi
     - name: Check Channel Source
       # A channel build from workflow_run runs only for a push to this repository, never for fork or pull request code.
-      if: ${{ inputs.version >= 'a' && github.event_name == 'workflow_run' && (github.event.workflow_run.event != 'push' || github.event.workflow_run.head_repository.full_name != github.repository) }}
+      if: ${{ (inputs.version >= 'a' || contains(inputs.version, '.pre.')) && github.event_name == 'workflow_run' && (github.event.workflow_run.event != 'push' || github.event.workflow_run.head_repository.full_name != github.repository) }}
       shell: sh
       run: |
         echo '::error::A prerelease channel builds only a push to this repository; this workflow_run came from another event or repository.'
@@ -93,7 +93,7 @@ runs:
       with:
         fetch-depth: 0
         # A channel prerelease started by workflow_run builds the commit that CI tested.
-        ref: ${{ inputs.version >= 'a' && github.event.workflow_run.head_sha || '' }}
+        ref: ${{ (inputs.version >= 'a' || contains(inputs.version, '.pre.')) && github.event.workflow_run.head_sha || '' }}
     - name: Select Gemfile
       id: select_gemfile
       if: ${{ inputs.gemfile != '' }}

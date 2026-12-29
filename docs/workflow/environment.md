@@ -14,7 +14,8 @@
 - the checkout is clean, and the remote branch has not diverged from it;
 - the timezone and any attestation kinds are valid;
 - there is an `sbom:` if the attestation kinds include `sbom`;
-- a channel named in `INPUT_VERSION` is listed in `channels:`.
+- a channel named in `INPUT_VERSION` is listed in `channels:`;
+- an [exact build version](ruby_gem.md#exact-build-version) of a listed channel is the build that the commit gets.
 
 It also sets the local Git identity and reads the package version. It exports:
 

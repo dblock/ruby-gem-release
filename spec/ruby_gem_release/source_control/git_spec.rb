@@ -111,6 +111,7 @@ RSpec.describe RubyGemRelease::SourceControl::Git do
     command('tag', 'v3.0.0')
     command('switch', '--quiet', 'master')
     expect(tag_only.highest_stable_release).to have_attributes(version: '1.10.0')
+    expect(tag_only.highest_stable_release(below: '1.10.0')).to have_attributes(version: '1.9.0')
     ENV['RELEASE_CHANNEL'] = 'next'
     expect { tag_only.check_newer_version!('1.10.0', build: '1.10.0.pre.next.1') }.not_to raise_error
   end
