@@ -9,20 +9,21 @@ module RubyGemRelease
     # The CycloneDX document of the built gems, written by `bundler-sbom`.
     # The generator names the document after a directory at version 0.0.0, at the current time and with a random
     # serial number. This puts the first gem in its place, derives the time and serial number from the release,
-    # and adds the container images.
+    # and adds the container images and the included files.
     class CycloneDX
       # Each image is the repository name, the file name, and the image that was read from it.
-      def initialize(paths, root:, images: [], registry: true)
+      def initialize(paths, root:, images: [], included: nil, registry: true)
         @released = paths.map { |path| Gem::Package.new(path).spec }
         @root = root
         @images = images
+        @included = included
         @registry = registry
       end
 
       def generate
         document = describe(@released.first.name)
         remove_package_urls(document) unless @registry
-        add_images(document) unless @images.empty?
+        add_parts(document)
         document['metadata']['timestamp'] = Time.at(Integer(source_date_epoch, 10)).utc.strftime('%Y-%m-%dT%H:%M:%SZ')
         document['serialNumber'] = serial_number(document)
         "#{JSON.pretty_generate(document)}\n"
@@ -52,13 +53,18 @@ module RubyGemRelease
         document['dependencies'].map! { |entry| { 'ref' => rename.call(entry['ref']), 'dependsOn' => entry['dependsOn'].map(&rename) } }
       end
 
-      def add_images(document)
-        images = ContainerImages.new(@images, version: @released.first.version.to_s)
+      def add_parts(document)
+        add(document, ContainerImages.new(@images, version: @released.first.version.to_s)) unless @images.empty?
+        add(document, @included) if @included
+      end
+
+      # The main component depends on the added parts.
+      def add(document, parts)
         components, dependencies = document.values_at('components', 'dependencies')
         main = document.dig('metadata', 'component', 'bom-ref')
-        dependencies.find { |entry| entry['ref'] == main }['dependsOn'].concat(images.references)
-        dependencies.concat(images.dependencies)
-        components.concat(images.components)
+        dependencies.find { |entry| entry['ref'] == main }['dependsOn'].concat(parts.references)
+        dependencies.concat(parts.dependencies)
+        components.concat(parts.components)
       end
 
       # Loaded only here, so other releases do not need it.

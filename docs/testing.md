@@ -112,7 +112,7 @@ RUBY
 - `SimulatedRegistry` and `SimulatedReleaseHost` copy the exact built gem to `registry/VERSION.gem` and `hosting/VERSION.gem` under `RELEASE_DATA_DIR`, without authentication or network calls. A repeat accepts an identical gem and rejects a different checksum.
 - `SimulatedReleaseHost` also copies configured [release assets](assets.md) and their inventory to `hosting/assets/`, accepting identical copies and rejecting different ones.
 - `SimulatedReleaseHost` keeps the [release pull requests](workflow/ruby_gem.md#releases-through-pull-requests) in `hosting/pull_requests.json`, newest last. To merge one in a spec, merge its branch and set its `state` to `merged`.
-- A [generated SBOM](assets.md#generated-sbom) takes its versions from the lockfile, so copy or write `Gemfile.lock` into the fixture.
+- A [generated SBOM](assets.md#generated-sbom) takes its versions from the lockfile, so copy or write `Gemfile.lock` into the fixture. The simulated release also reads the [files that you include](assets.md#include-your-own-files), so write them or run the hook that does.
 - Pass `failure: 'Publication rejected'` to either adapter to simulate a failure.
 
 These adapters are not a sandbox; custom callbacks can still reach the network. Keep all Git remotes local, replace every external publication step, and never trigger a publishing Actions workflow from these specs.

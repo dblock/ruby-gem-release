@@ -94,10 +94,10 @@ The library then lists the gem and its dependencies with [`bundler-sbom`](https:
 
 - It describes the gem that was built, at the release version. The list has the gems that it needs at run time, directly or not, but no development dependencies.
 - For [container images](containers.md), it also lists each image and the packages of its operating system. See [Images in a Generated SBOM](#images-in-a-generated-sbom).
-- For other `assets:`, it lists the gem and its dependencies. If the files hold more than that, publish an SBOM that your build writes.
+- For other `assets:`, it lists the gem and its dependencies. If the files hold more than that, [include files of your own](#include-your-own-files).
 - Without the `rubygems` destination, the gem has a name and version but no package URL. Its package URL would mean the gem with that name on RubyGems, which can be another one.
 - The versions come from the lockfile in the checkout: the one of the Gemfile that Bundler uses, or else `Gemfile.lock` or `gems.locked`. Without a lockfile, or when it does not have what the gem needs, the release stops. `bundle install` writes one in the release job.
-- The same commit, lockfile, and `bundler-sbom` version give the same SBOM. With container images, this needs image files that are the same too, because the SBOM has their digests. [Commit the lockfile](#committed-lockfile) if you can. Without a committed one, a rerun can find newer dependencies, and then stops because the hosted SBOM differs.
+- The same commit, lockfile, and `bundler-sbom` version give the same SBOM. With container images, this needs image files that are the same too, because the SBOM has their digests. [Included files](#include-your-own-files) must list the same components. [Commit the lockfile](#committed-lockfile) if you can. Without a committed one, a rerun can find newer dependencies, and then stops because the hosted SBOM differs.
 - Gems [released together](packages.md) share one SBOM, which starts from the first gem.
 - Its time is `SOURCE_DATE_EPOCH`, the time of the commit that the release starts from.
 - With `assets:`, it is one of the assets and is listed in the inventory. An asset of your own with the name `sbom.cdx.json` stops the release.
@@ -120,11 +120,51 @@ The library reads the packages from the image files, without Docker, a scanner, 
 | `FROM scratch`                                                  | The image in each repository.                                                                                                           |
 | Fedora, Red Hat, and other systems without apk or dpkg          | The release stops before anything is published, because the library cannot read their packages. Publish an SBOM that your build writes. |
 
-It does not find programs, libraries, or npm packages that a `Dockerfile` copies or downloads into the image. An image without an `os-release` file and a package database, such as `busybox`, counts as `FROM scratch`. If your images hold such files, publish an SBOM that your build writes.
+It does not find programs, libraries, or npm packages that a `Dockerfile` copies or downloads into the image. An image without an `os-release` file and a package database, such as `busybox`, counts as `FROM scratch`. If your images hold such files, [include a list of them](#include-your-own-files).
 
 A prerelease or a channel build pushes no images, but its SBOM lists the image files that are attached to the GitHub Release. Those images have no package URL, because no registry has them.
 
 A damaged image or package database stops the release, and so does a database that a link leads away from its usual place. One package file can hold at most 64 MiB, and all of those in an image at most 256 MiB.
+
+#### Include Your Own Files
+
+The library does not find everything that a release can hold, such as the npm packages of a web application, or a C library that is compiled into an extension. List them in CycloneDX files, and the library adds them to the SBOM that it generates:
+
+```json
+{ "sbom": { "generate": "cyclonedx", "include": ["build/*.cdx.json", "sbom/linked.cdx.json"] } }
+```
+
+In the `Rakefile`, it is `sbom: { generate: :cyclonedx, include: ['build/*.cdx.json'] }`. A tool can write such a file, for example npm, here for the application in `portal/`:
+
+```ruby
+workflow.before(:build_assets) do
+  mkdir_p 'build'
+  sh 'cd portal && npm sbom --sbom-format cyclonedx --omit dev --package-lock-only > ../build/portal.cdx.json'
+end
+```
+
+The `package.json` needs a `version`, such as `0.0.0`. Without one, npm fails with `EINVALIDPURLTYPE`.
+
+You can also write one yourself and commit it:
+
+```json
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "components": [{ "type": "library", "name": "musl", "version": "1.2.5" }]
+}
+```
+
+Write a file that is not committed to an ignored path, with `package_command` or a `before(:build_assets)` hook.
+
+- Each entry is a path or a glob, relative to the repository. `*` and `?` match inside one path segment, and `**` as a whole segment matches any number of them. `[abc]`, `[a-z]`, `[!a]`, and `{a,b}` work too. Letter case counts, wildcards match hidden files, and nothing in `.git` matches. An entry that equals a file name is that file, even with such characters.
+- An entry that matches no file or a symbolic link stops the release. No two files can have the same name.
+- Each file is CycloneDX JSON of a version from 1.4 to 1.6, of at most 16 MiB. Many tools write another version unless you ask for 1.6, for example with `syft scan dir:. -o cyclonedx-json@1.6` or `cdxgen --spec-version 1.6`. A missing or invalid file stops the release before anything is published, also in a dry run.
+- The library takes the components and their dependencies, with the component that the file describes. It leaves out the annotations and the other metadata, such as the serial number, time, and tools, so a tool that changes them with each run still gives the same SBOM. npm names the application after its directory, so keep that name the same.
+- It also leaves out the `evidence` and `signature` of a component, and user names and passwords in URLs. If a password in a URL has a character such as `/` or `#` that is not percent-encoded, nothing says where it ends, so the release stops. Everything else is published, so check the file for tokens in URL queries and for paths of your machine.
+- A package that npm marks as private, because its `package.json` has `"private": true`, keeps its name and version but not its package URL. That URL would mean the package with the same name in the npm registry, which can be another one. With `--package-lock-only`, npm does not mark a private package that you install from a tarball. A file that lists the same name and version both as a private and as a public package is an error. Rename the private one.
+- Each `bom-ref` gets the name of its file in front, such as `portal.cdx.json#ms@2.1.3`, so files cannot conflict. A component that the library also finds itself is then listed twice.
+- A file with anything else, such as `services`, `vulnerabilities`, `compositions`, or components with `cryptoProperties`, is an error, because the library would have to leave it out. A component field that CycloneDX does not have is an error too, and so are two components that have the same `bom-ref` and differ.
 
 #### Committed Lockfile
 

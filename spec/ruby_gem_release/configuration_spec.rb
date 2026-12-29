@@ -93,8 +93,11 @@ RSpec.describe RubyGemRelease::Configuration do
 
   it 'takes an SBOM path or the format of a generated SBOM', :aggregate_failures do
     expect(configure({ 'sbom' => { 'generate' => 'cyclonedx' } })[:sbom]).to eq(generate: :cyclonedx)
-    [true, '', {}, { 'generate' => true }, { 'generate' => 'spdx' }, { 'generate' => 'cyclonedx', 'all' => true }].each do |value|
-      expect { configure({ 'sbom' => value }) }.to raise_error(ArgumentError, 'rgr.json: sbom must be a path, such as "pkg/example.spdx.json", or { "generate": "cyclonedx" }.')
+    expect(configure({ 'sbom' => { 'include' => ['*.cdx.json'], 'generate' => 'cyclonedx' } })[:sbom]).to eq(generate: :cyclonedx, include: ['*.cdx.json'])
+    [true, '', {}, { 'generate' => true }, { 'generate' => 'spdx' }, { 'generate' => 'cyclonedx', 'all' => true }, { 'include' => ['a'] },
+     { 'generate' => 'cyclonedx', 'include' => 'a' }, { 'generate' => 'cyclonedx', 'include' => [1] }].each do |value|
+      expect { configure({ 'sbom' => value }) }
+        .to raise_error(ArgumentError, 'rgr.json: sbom must be a path, such as "pkg/example.spdx.json", or { "generate": "cyclonedx" }, which can have an "include" list of paths.')
     end
   end
 
