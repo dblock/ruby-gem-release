@@ -247,6 +247,7 @@ module RubyGemRelease
       end
 
       def prepare_stable_files(release)
+        @version.check_workflow_files! if @next_version && @version.respond_to?(:check_workflow_files!)
         prepare_release_files(release)
         update_release_references(prepared_version(release)) if @release_references
       end
@@ -254,12 +255,12 @@ module RubyGemRelease
       # The build-only version change of a channel release: the version and version references, never the changelog.
       def prepare_channel_files(release)
         set_version!(release)
-        @version_references&.update!(release.version)
+        @version_references&.update!(release.version, tag_only: tag_only?)
       end
 
       # Release references point at the latest release, so a prerelease updates only version references.
       def update_release_references(version)
-        (Version::Components.prerelease?(version) ? @version_references : @release_references)&.update!(version)
+        (Version::Components.prerelease?(version) ? @version_references : @release_references)&.update!(version, tag_only: tag_only?)
       end
 
       def prepare_release_files(release)
