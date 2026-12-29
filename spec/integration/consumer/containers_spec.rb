@@ -109,6 +109,39 @@ RSpec.describe 'Container publication integration' do
     end
   end
 
+  def write_generated(project, release)
+    package.sub!(/%w\[amd64 arm64\].*/) { |line| "layer = ImageArchive.layer(#{release.inspect})\n#{line.sub("'shared', architecture", "layer, ImageArchive.layer('architecture' => architecture)")}" }
+    write_project(project)
+    project.write('Gemfile.lock', "PATH\n  remote: .\n  specs:\n    example (0.2.0)\n\nGEM\n  remote: https://rubygems.org/\n  specs:\n\nPLATFORMS\n  ruby\n\nDEPENDENCIES\n  example!\n")
+    project.commit!('Add the lockfile')
+    project.environment.update('CONSUMER_SBOM' => 'generate', 'CONSUMER_DESTINATIONS' => 'github', 'INPUT_ATTESTATIONS' => 'sbom', 'RELEASE_ATTESTATIONS' => ' sbom')
+  end
+
+  it 'lists the images and their packages in a generated SBOM, and attests it for them', :aggregate_failures do
+    with_release_project do |project|
+      write_generated(project, 'etc/os-release' => "ID=alpine\nVERSION_ID=3.25.1\n", 'lib/apk/db/installed' => "P:musl\nV:1.2.6-r2\nA:x86_64\n")
+      preserve(project)
+      project.run_task('release:workflow:attestation_subjects')
+      expect(subjects(project).keys).to include('sbom.cdx.json', 'ghcr.io/acme/widget')
+      project.run_task('release:publish')
+
+      sbom = JSON.parse(File.read(File.join(project.environment.fetch('RELEASE_DATA_DIR'), 'hosting', 'assets', 'sbom.cdx.json')))
+      digests = JSON.parse(server.manifests.fetch('0.2.0'))['manifests'].map { |entry| entry['digest'] }
+      images = sbom['components'].select { |component| component['type'] == 'container' }
+      expect(images.map { |image| image['purl'][/sha256:\h{64}/] }).to match_array(digests)
+      expect(sbom['components'].map { |component| component['name'] }).to include('alpine', 'musl')
+      expect(sbom['metadata']['component']).to include('bom-ref' => 'example@0.2.0').and(satisfy { |component| !component.key?('purl') })
+    end
+  end
+
+  it 'stops before the release tag when it cannot list the packages of an image', :aggregate_failures do
+    with_release_project do |project|
+      write_generated(project, 'etc/os-release' => "ID=fedora\nVERSION_ID=43\n", 'usr/lib/sysimage/rpm/rpmdb.sqlite' => 'packages')
+      expect { preserve(project) }.to raise_error(/example-amd64\.tar: the operating system packages of the image cannot be listed, because the library cannot read usr/)
+      expect([project.git('tag'), server.writes]).to eq(['', []])
+    end
+  end
+
   it 'publishes nothing when an image differs from the attested one', :aggregate_failures do
     with_release_project do |project|
       write_project(project)

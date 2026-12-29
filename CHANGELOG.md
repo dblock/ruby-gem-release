@@ -14,6 +14,7 @@
 - [#151](https://github.com/dblock/ruby-gem-release/pull/151): Finish an existing channel build when it runs again after a newer stable release - [@dblock](https://github.com/dblock).
 - [#151](https://github.com/dblock/ruby-gem-release/pull/151): Refuse a new channel build of a commit that lacks the source commit of the highest stable release - [@dblock](https://github.com/dblock).
 - [#152](https://github.com/dblock/ruby-gem-release/pull/152): Tag the source commit without any edit with `tag_updates: :none`, or `tag-updates` in `rgr.json`. The version file can hold a placeholder, and the gemspec gets the released version as `RGR_RELEASE_VERSION` - [@dblock](https://github.com/dblock).
+- [#153](https://github.com/dblock/ruby-gem-release/pull/153): Generate the SBOM of a release with assets or container images too, with the operating system packages of images that use apk or dpkg - [@dblock](https://github.com/dblock).
 - Your contribution here.
 
 ## 0.12.0 (2026/12/22)

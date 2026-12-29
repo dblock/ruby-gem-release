@@ -22,6 +22,31 @@ module ImageArchive
     io.string
   end
 
+  # A layer with the files, whose contents are text, `:link`, `:directory`, or `{ link: target }`.
+  def layer(files)
+    io = StringIO.new(''.b)
+    Gem::Package::TarWriter.new(io) { |writer| files.each { |name, contents| add(writer, name, contents) } }
+    io.string
+  end
+
+  # The layer with another type for its first entry, such as a record that names the next one.
+  def retype(layer, type)
+    header = layer.byteslice(0, 512)
+    header[156] = type
+    header[148, 8] = ' ' * 8
+    header[148, 8] = format("%06o\0 ", header.sum(32))
+    header + layer.byteslice(512..)
+  end
+
+  def add(writer, name, contents)
+    case contents
+    when :link then writer.add_symlink(name, '/elsewhere', 0o777)
+    when Hash then writer.add_symlink(name, contents.fetch(:link), 0o777)
+    when :directory then writer.mkdir(name, 0o755)
+    else writer.add_file_simple(name, 0o644, contents.bytesize) { |entry| entry.write(contents) }
+    end
+  end
+
   # The classic layout: <digest>.json and <digest>.tar with uncompressed layers.
   def docker(architecture, *layers, gzip: false, variant: nil)
     diff_ids = layers.map { |layer| sha(layer) }

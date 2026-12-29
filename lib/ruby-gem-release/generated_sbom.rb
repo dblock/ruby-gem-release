@@ -4,8 +4,9 @@ require 'tmpdir'
 require_relative 'sbom'
 
 module RubyGemRelease
-  # An SBOM that the release generates from the built gems and the lockfile, set with `sbom: { generate: :cyclonedx }`.
-  # Nothing is written into the repository. The bytes depend only on the release commit, the lockfile, and the generator.
+  # An SBOM that the release generates from the built gems, the lockfile, and the container images, set with
+  # `sbom: { generate: :cyclonedx }`. Nothing is written into the repository. The bytes depend only on the release
+  # commit, the lockfile, the image files, and the generator.
   class GeneratedSbom < Sbom
     FORMATS = %w[cyclonedx].freeze
     # A release has one generated SBOM, so its name needs no gem name.
@@ -13,16 +14,35 @@ module RubyGemRelease
     ALTERNATIVE = 'set sbom to the path of an SBOM that your project builds.'
     private_constant :ALTERNATIVE
 
-    def initialize(settings, **)
+    # The containers are those that the release publishes, or nil.
+    def initialize(settings, containers: nil, **)
       raise ArgumentError, "sbom must be a path, such as 'pkg/example.spdx.json', or { generate: :cyclonedx }, not #{settings.inspect}." unless settings.is_a?(Hash) && settings.keys == [:generate] && FORMATS.include?(settings[:generate].to_s)
 
+      @containers = containers
       super(NAME, **)
     end
 
+    def generated?
+      true
+    end
+
     # The packages are the paths of the built gems. The first one is the subject of the SBOM.
-    def build!(release, packages:, **)
+    # A gem that the release does not publish to RubyGems has no package URL.
+    def describe(packages, registry: true)
       @packages = packages
-      super(release, **)
+      @registry = registry
+      self
+    end
+
+    # Writes the checked SBOM into the directory. The files are the release assets, which can be images.
+    def write!(directory, files)
+      raise "A release asset has the name of the generated SBOM: #{name}." if files.any? { |file| File.basename(file) == name }
+
+      path = File.join(directory, name)
+      images = @containers ? @containers.images(files) : []
+      File.binwrite(path, CycloneDX.new(@packages, root: @root, images: images, registry: @registry).generate)
+      check_document!(path, name)
+      path
     end
 
     private
@@ -43,14 +63,12 @@ module RubyGemRelease
     # Checks the document before it is retained, so that one which cannot be signed leaves nothing behind.
     def with_source
       Dir.mktmpdir('ruby-gem-release-sbom-') do |temporary|
-        path = File.join(temporary, name)
-        File.binwrite(path, CycloneDX.new(@packages, root: @root).generate)
-        check_document!(path, name)
-        yield path
+        yield write!(temporary, [])
       end
     end
   end
 end
 
+require_relative 'generated_sbom/container_images'
 require_relative 'generated_sbom/dependencies'
 require_relative 'generated_sbom/cyclone_dx'

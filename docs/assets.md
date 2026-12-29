@@ -76,7 +76,7 @@ The release publishes the copy that it retained first. A rerun on a new runner m
 
 ### Generated SBOM
 
-For a release of gems, one line is enough:
+One line is enough:
 
 ```json
 { "sbom": { "generate": "cyclonedx" } }
@@ -93,10 +93,14 @@ RubyGemRelease::Workflow::RubyGem.new(
 The library then lists the gem and its dependencies with [`bundler-sbom`](https://github.com/hsbt/bundler-sbom), which is installed with it, and attaches `sbom.cdx.json` to the GitHub Release. Your checkout does not change.
 
 - It describes the gem that was built, at the release version. The list has the gems that it needs at run time, directly or not, but no development dependencies.
+- For [container images](containers.md), it also lists each image and the packages of its operating system. See [Images in a Generated SBOM](#images-in-a-generated-sbom).
+- For other `assets:`, it lists the gem and its dependencies. If the files hold more than that, publish an SBOM that your build writes.
+- Without the `rubygems` destination, the gem has a name and version but no package URL. Its package URL would mean the gem with that name on RubyGems, which can be another one.
 - The versions come from the lockfile in the checkout: the one of the Gemfile that Bundler uses, or else `Gemfile.lock` or `gems.locked`. Without a lockfile, or when it does not have what the gem needs, the release stops. `bundle install` writes one in the release job.
-- The same commit, lockfile, and `bundler-sbom` version give the same SBOM. [Commit the lockfile](#committed-lockfile) if you can. Without a committed one, a rerun can find newer dependencies, and then stops because the hosted SBOM differs.
+- The same commit, lockfile, and `bundler-sbom` version give the same SBOM. With container images, this needs image files that are the same too, because the SBOM has their digests. [Commit the lockfile](#committed-lockfile) if you can. Without a committed one, a rerun can find newer dependencies, and then stops because the hosted SBOM differs.
 - Gems [released together](packages.md) share one SBOM, which starts from the first gem.
 - Its time is `SOURCE_DATE_EPOCH`, the time of the commit that the release starts from.
+- With `assets:`, it is one of the assets and is listed in the inventory. An asset of your own with the name `sbom.cdx.json` stops the release.
 
 It does not cover everything:
 
@@ -105,7 +109,22 @@ It does not cover everything:
 - It does not say where a gem comes from, such as a private gem server or a Git repository. URLs in the lockfile, which can hold credentials, are never copied.
 - Package URLs name no platform. A gem with variants for several platforms is one entry, with the dependencies of all the variants.
 - It has the licenses of your gem, but not those of its dependencies. The lockfile does not have them, and the installed gems differ between machines.
-- It describes only gems. With `assets:` or `containers:`, the release refuses to generate one. Set the path of an SBOM that your build writes instead.
+
+#### Images in a Generated SBOM
+
+The library reads the packages from the image files, without Docker, a scanner, or a network connection.
+
+| Image                                                           | Listed                                                                                                                                  |
+| ---                                                             | ---                                                                                                                                     |
+| Alpine, Debian, Ubuntu, and others with an apk or dpkg database | The image in each repository, its operating system, and every installed package.                                                        |
+| `FROM scratch`                                                  | The image in each repository.                                                                                                           |
+| Fedora, Red Hat, and other systems without apk or dpkg          | The release stops before anything is published, because the library cannot read their packages. Publish an SBOM that your build writes. |
+
+It does not find programs, libraries, or npm packages that a `Dockerfile` copies or downloads into the image. An image without an `os-release` file and a package database, such as `busybox`, counts as `FROM scratch`. If your images hold such files, publish an SBOM that your build writes.
+
+A prerelease or a channel build pushes no images, but its SBOM lists the image files that are attached to the GitHub Release. Those images have no package URL, because no registry has them.
+
+A damaged image or package database stops the release, and so does a database that a link leads away from its usual place. One package file can hold at most 64 MiB, and all of those in an image at most 256 MiB.
 
 #### Committed Lockfile
 
@@ -142,7 +161,7 @@ Write it on the release commit, with `package_command` or a `before(:build_asset
 
 A later step can write the file again without changing what is published. Make the build reproducible for reruns: take timestamps from `SOURCE_DATE_EPOCH`, which is the same in a rerun, and use a fixed SPDX `documentNamespace` or CycloneDX `serialNumber` for each version.
 
-A custom `assets:` object must accept `sbom:` in `build!` when an SBOM is configured, and return the retained copy from `artifacts`.
+A custom `assets:` object must accept `sbom:` in `build!` when an SBOM is configured, and return the retained copy from `artifacts`. If `sbom.generated?`, there is no file to copy: write it with `sbom.write!(directory, files)`, where `files` are the paths of the retained assets.
 
 ## Release Host
 

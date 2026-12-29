@@ -37,6 +37,16 @@ module RubyGemRelease
       attempt('digest') { |container| [container.name, ContainerTarget::Archive.index(images.call(container, files)).digest.delete_prefix('sha256:')] }.to_h
     end
 
+    # The repository name, file name, and ContainerTarget::Archive::Image of every image among the files.
+    # A prerelease publishes no image, but its image files are release assets too.
+    def images(files)
+      images = read_images
+      @containers.flat_map do |container|
+        names = container.select(files).map { |path| File.basename(path) }
+        names.zip(images.call(container, files)).map { |name, image| [container.name, name, image] }
+      end
+    end
+
     # Checks registry logins and read access before the images are built.
     def preflight(version, provider:)
       return ["Skipped container registries: #{version} takes no image tags."] if version && !ContainerTarget::Tags.stable?(version)

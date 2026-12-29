@@ -61,6 +61,11 @@ module RubyGemRelease
         run_stage(:preserve, context) { prepare_publication(context) }
       end
 
+      # A workflow that has destinations overrides this.
+      def registry_publication?
+        true
+      end
+
       def published?(release)
         @package.respond_to?(:built?) && @package.built?(release) && @publisher.published?(release, package: @package)
       end
@@ -86,8 +91,7 @@ module RubyGemRelease
         return if sbom.nil?
         raise ArgumentError, 'sbom requires host:, because the SBOM is attached to the hosted release.' unless @host
 
-        @sbom = (sbom.is_a?(Hash) ? GeneratedSbom : Sbom).new(sbom, directory: @provider.directory)
-        raise ArgumentError, 'sbom: { generate: ... } describes only gems, so a release of assets or container images needs the path of an SBOM that your project builds.' if generated_sbom? && @assets
+        @sbom = sbom.is_a?(Hash) ? GeneratedSbom.new(sbom, containers: @containers, directory: @provider.directory) : Sbom.new(sbom, directory: @provider.directory)
       end
 
       def check_assets!
@@ -133,18 +137,13 @@ module RubyGemRelease
 
       def build_release_files(release)
         paths = package_paths(release)
-        release_files.build!(release, name: Gem::Package.new(paths.first).spec.name, reserved: paths.map { |path| File.basename(path) }, **sbom_options(paths))
+        @sbom.describe(paths, registry: registry_publication?) if @sbom&.generated?
+        release_files.build!(release, name: Gem::Package.new(paths.first).spec.name, reserved: paths.map { |path| File.basename(path) }, **sbom_options)
       end
 
-      # Assets take the SBOM as one of their files, and a generated SBOM reads the built gems.
-      def sbom_options(paths)
-        return { sbom: @sbom } if @assets && @sbom
-
-        generated_sbom? ? { packages: paths } : {}
-      end
-
-      def generated_sbom?
-        @sbom.is_a?(GeneratedSbom)
+      # Assets take the SBOM as one of their files.
+      def sbom_options
+        @assets && @sbom ? { sbom: @sbom } : {}
       end
 
       # Checks last, after the Git push and host, that the registry shows the published gems.

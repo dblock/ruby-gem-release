@@ -88,3 +88,5 @@ SPDX
 CycloneDX
 MiB
 UUID
+apk
+dpkg

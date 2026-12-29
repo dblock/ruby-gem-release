@@ -45,7 +45,7 @@ module RubyGemRelease
       else
         check_reusable_directory!
         run_command(@package_command, release, commit, 'package_command') if @package_command
-        retain!(select_files | sbom_files(sbom), { 'name' => name, 'version' => release.version, 'commit' => commit }, reserved)
+        retain!(select_files | sbom_files(sbom), { 'name' => name, 'version' => release.version, 'commit' => commit }, reserved, (sbom if sbom&.generated?))
       end
       run_command(@artifact_check_command, release, commit, 'artifact_check_command')
       artifacts(release)
@@ -79,14 +79,20 @@ module RubyGemRelease
     end
 
     # Copies into a private sibling first and renames it into place, so a failed copy leaves nothing to clean up.
-    def retain!(selected, identity, reserved)
+    def retain!(selected, identity, reserved, generated)
       check_names!(selected, inventory_name(*identity.values_at('name', 'version')), reserved)
       FileUtils.mkdir_p(File.dirname(directory))
       Dir.mktmpdir("#{DIRECTORY}-", File.dirname(directory)) do |partial|
-        records = selected.map { |relative| retain_file(relative, partial) }
-        write_inventory(partial, identity.merge('assets' => records))
+        write_inventory(partial, identity.merge('assets' => retain_files(selected, partial, generated)))
         replace_directory(partial)
       end
+    end
+
+    # The release writes a generated SBOM next to the copies, which can be images that it describes.
+    def retain_files(selected, partial, generated)
+      records = selected.map { |relative| retain_file(relative, partial) }
+      records << record(generated.write!(partial, records.map { |asset| File.join(partial, asset['name']) })) if generated
+      records
     end
 
     def write_inventory(partial, inventory)
@@ -112,7 +118,11 @@ module RubyGemRelease
       FileUtils.copy_file(source, destination)
       raise "Release asset changed while it was retained: #{relative}" unless digest(destination) == digest(source)
 
-      { 'name' => File.basename(relative), 'size' => File.size(destination), 'sha256' => digest(destination) }
+      record(destination)
+    end
+
+    def record(path)
+      { 'name' => File.basename(path), 'size' => File.size(path), 'sha256' => digest(path) }
     end
 
     def select_files
@@ -127,7 +137,7 @@ module RubyGemRelease
     end
 
     def sbom_files(sbom)
-      return [] if sbom.nil?
+      return [] if sbom.nil? || sbom.generated?
 
       sbom.check_source!
       [sbom.path]
