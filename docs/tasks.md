@@ -84,6 +84,7 @@ The workflows run `release:workflow:preflight` after capture and before any edit
 - Push access and repository rules are checked on GitHub Actions only, for the release branch and the `vVERSION` tag. A [channel](workflow/ruby_gem.md#prerelease-channels) run checks only its tag, and reports it instead on a rerun that already pushed it.
 - A [release through a pull request](workflow/ruby_gem.md#releases-through-pull-requests) checks its tag and its `release/` branch, that the job may open pull requests, and that the pull request of the last release is merged.
 - A [tag-only release](workflow/ruby_gem.md#tag-only-releases) checks its tag and not the branch, and that the changelog has a dated section for the version. A semantic release does not know its version yet, so it checks the tag `v0.0.0-preflight` and floating tags such as `v0`.
+- A [reviewed release](workflow/reviewed_ruby_gem.md) pushes nothing, so only the access to create its GitHub Release is checked.
 - With [floating tags](workflow/ruby_gem.md#floating-tags), a tag ruleset that blocks creating or updating them fails the check.
 
 `release:workflow:credentials` logs in to RubyGems for [custom publication commands](workflow/ruby_gems_credentials.md#custom-publication-commands). `release:publish` authenticates by itself.

@@ -31,6 +31,11 @@ module RubyGemRelease
         Environment.new(provider: @provider, source: @git, unsupported: 'Workflow::ReviewedRubyGem', sbom: @sbom)
       end
 
+      # What preflight checks, as keywords of Preflight. The release pushes nothing.
+      def branch_update_checks
+        { github_access: @host.is_a?(ReleaseHost::GitHub) ? :release : :none }
+      end
+
       private
 
       def install_callbacks(tasks)

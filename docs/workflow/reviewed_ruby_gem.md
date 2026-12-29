@@ -32,6 +32,7 @@ Lightweight, unsigned, missing, conflicting, or untrusted tags fail. No option s
 ## Differences from the Standard Workflow
 
 - `release:prepare` only verifies the source, and `release:bump` does nothing.
+- [Preflight](../tasks.md#workflow-credentials) checks no push access or rules of the branch and tag, only the `contents: write` that creates the GitHub Release. With `host: nil`, it does not check that either.
 - There are no `version:` or `changelog:` arguments.
 - Build hooks must leave the checkout clean.
 - It always publishes to RubyGems.
