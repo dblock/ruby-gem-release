@@ -270,13 +270,18 @@ module RubyGemRelease
       def prepare_publication(ctx)
         commit_release(ctx)
         download_files(ctx)
-        run_stage(:build, ctx) { @package.build!(ctx.release) }
+        run_stage(:build, ctx) do
+          check_release_commit!(ctx)
+          @package.build!(ctx.release)
+        end
         build_assets(ctx)
         check_containers(ctx)
         run_stage(:tag, ctx) { generated_notes? ? @git.tag!(ctx.release, notes: ctx.release_notes) : @git.tag!(ctx.release) }
+        check_release_commit!(ctx)
       end
 
       def commit_release(ctx)
+        @git.check_source!(ctx.release) if @git.respond_to?(:check_source!)
         check_newer_version!(ctx.release.version)
         run_stage(:commit, ctx) { @git.commit!(ctx.release) }
       end
@@ -377,7 +382,17 @@ module RubyGemRelease
       end
 
       def publish_registry(ctx)
-        run_stage(:publish, ctx) { @publisher.publish!(ctx.release, package: @package) } if registry_publication?
+        return unless registry_publication?
+
+        run_stage(:publish, ctx) do
+          check_release_commit!(ctx)
+          @publisher.publish!(ctx.release, package: @package)
+        end
+      end
+
+      # The hooks and commands of the release must leave its commit checked out.
+      def check_release_commit!(ctx)
+        @git.check_release_commit!(ctx.release) if @git.respond_to?(:check_release_commit!)
       end
 
       # Reads changelog notes before any publication, so a missing section fails before the gem is pushed.

@@ -6,6 +6,7 @@ require 'fileutils'
 require_relative 'git/floating_tags'
 require_relative 'git/preparation'
 require_relative 'git/pull_request'
+require_relative 'git/release_commit'
 require_relative 'git/source_commit'
 require_relative 'git/tag_only'
 require_relative 'release_history'
@@ -19,6 +20,7 @@ module RubyGemRelease
       include TagOnly
       include PullRequest
       include SourceCommit
+      include ReleaseCommit
 
       # What a release does to its branch: push its commits, open a pull request with them, or nothing.
       BRANCH_UPDATES = %i[push pull_request none].freeze
@@ -95,28 +97,25 @@ module RubyGemRelease
         @source_commit = ENV['SOURCE_COMMIT'] || head
         # A release commit that is never pushed to a branch must not move the checked-out one.
         run('switch', '--quiet', '--detach') if pushes_only_tag?
-        return commit_nothing! if source_commit?
-
-        existing = tag_commit(release.version)
-        return reuse_release!(existing) if existing
-
-        commit_changes(ReleaseHistory.message("Prepare release #{release.version}", channel ? :push : branch_updates), required: false)
+        check_source!(release)
+        @last_commit = source_commit? ? commit_nothing! : commit_release(release)
       end
 
       def commit_next!(release)
         raise ArgumentError, 'next development iteration version is required' if release.next_version.to_s.empty?
 
         @release = release
-        @next_commit_parent = head
-        existing = next_iteration(release)
-        return reuse_iteration!(existing, release) if existing
-
-        commit_changes("Prepare next development iteration, #{release.next_version}", required: true)
+        check_release_commit!(release)
+        repeated = next_commit?(release)
+        @next_commit_parent = repeated ? tag_commit(release.version) : head
+        existing = repeated ? iteration(head) : next_iteration(release)
+        @last_commit = existing ? reuse_iteration!(existing, release) : commit_iteration(release)
       end
 
       # With notes, the tag is annotated and its message keeps the notes after a `Release X.Y.Z.` subject, so reruns reuse them.
       def tag!(release, notes: nil)
         @release = release
+        check_release_commit!(release) if @last_commit
         ensure_clean!
         fetch!
         existing = tag_commit(release.version)
@@ -140,6 +139,8 @@ module RubyGemRelease
       def push!(release = @release)
         raise ArgumentError, 'a release context is required before pushing' unless release
 
+        check_release_commit!(release)
+        check_tag!(release)
         fetch!
         return push_prerelease_tag!(release) if channel
         return push_release_tag!(release) if off_branch?
@@ -235,10 +236,7 @@ module RubyGemRelease
       def next_iteration(release)
         fetch!
         candidate = existing_iteration(release)
-        return unless candidate
-
-        version = run('log', '-1', '--format=%s', candidate)[/\APrepare next development iteration, (\d+\.\d+\.\d+(?:\.#{Version::Components::PRERELEASE.source})?)\n?\z/, 1]
-        { commit: candidate, version: version, tree: run('rev-parse', "#{candidate}^{tree}").strip } if version
+        iteration(candidate) if candidate
       end
 
       # The branch that the release runs from.
@@ -355,6 +353,10 @@ module RubyGemRelease
         remote_head == expected || (existing && ancestor?(head, remote_head))
       end
 
+      def commit_iteration(release)
+        commit_changes(next_message(release), required: true)
+      end
+
       def push_iteration!
         return if ancestor?(head, remote_head)
 
@@ -367,6 +369,11 @@ module RubyGemRelease
 
         check_current!(expected: @source_commit || ENV.fetch('SOURCE_COMMIT'))
         run('push', '--atomic', @remote, "HEAD:refs/heads/#{branch}", "refs/tags/#{tag_name(release.version)}")
+      end
+
+      def iteration(candidate)
+        version = run('log', '-1', '--format=%s', candidate)[/\APrepare next development iteration, (\d+\.\d+\.\d+(?:\.#{Version::Components::PRERELEASE.source})?)\n?\z/, 1]
+        { commit: candidate, version: version, tree: run('rev-parse', "#{candidate}^{tree}").strip } if version
       end
 
       # A pull request keeps the next development iteration on its own branch.

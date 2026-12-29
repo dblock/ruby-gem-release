@@ -614,8 +614,46 @@ RSpec.describe RubyGemRelease::SourceControl::Git do
     released = git.head
     File.write('version', 'another release')
     command('commit', '--quiet', '-am', 'Conflicting release')
+    git = described_class.new(branch: 'master', directory: directory)
     expect { git.tag!(release) }.to raise_error(/tag already exists at another commit/)
     expect(command('rev-parse', 'v1.2.3')).to eq(released)
+  end
+
+  it 'refuses to tag another commit than the release commit' do
+    git.stage_changes! { File.write('version', 'release files') }
+    git.commit!(release)
+    released = git.head
+    command('commit', '--quiet', '--allow-empty', '-m', 'More')
+    expect { git.tag!(release) }.to raise_error(/A command or a hook moved HEAD from #{released[0, 7]}, which is the last commit of this release, to #{git.head[0, 7]}\. Do not commit or reset in hooks\./)
+    expect(command('tag')).to eq('')
+  end
+
+  it 'refuses to push when a commit follows the release commit' do
+    prepare_tag
+    command('commit', '--quiet', '--allow-empty', '-m', 'More')
+    expect { git.push! }.to raise_error(/A command or a hook moved HEAD/)
+    expect(command('ls-remote', 'origin')).not_to include('v1.2.3')
+  end
+
+  it 'refuses to push a tag that moved from the release commit' do
+    prepare_tag
+    command('tag', '--force', 'v1.2.3', initial)
+    expect { git.push! }.to raise_error("A command or a hook moved the tag v1.2.3 to #{initial[0, 7]}, but the release is #{git.head[0, 7]}.")
+    expect(command('ls-remote', 'origin')).not_to include('v1.2.3')
+  end
+
+  it 'compares with the release tag in a new process, and with nothing before there is one', :aggregate_failures do
+    expect { git.check_release_commit!(release) }.not_to raise_error
+    prepare_tag
+    command('commit', '--quiet', '--allow-empty', '-m', 'More')
+    expect { described_class.new(branch: 'master', directory: directory).check_release_commit!(release) }.to raise_error(/moved HEAD/)
+  end
+
+  it 'commits a release only on its source commit', :aggregate_failures do
+    ENV['SOURCE_COMMIT'] = initial
+    command('commit', '--quiet', '--allow-empty', '-m', 'More')
+    expect { git.commit!(release) }.to raise_error(/moved HEAD from #{initial[0, 7]}, which is the source commit of this release/)
+    expect(command('log', '-1', '--format=%s')).to eq('More')
   end
 
   it 'reuses a pushed development commit for the next prerelease' do
@@ -652,6 +690,7 @@ RSpec.describe RubyGemRelease::SourceControl::Git do
     expect(resumed.head).to eq(iteration)
     expect(command('status', '--porcelain')).to eq('')
     command('switch', '--detach', released)
+    resumed = described_class.new(branch: 'master', directory: directory)
     resumed.stage_changes! { File.write('version', 'different contents') }
     expect { resumed.commit_next!(next_release) }.to raise_error(/differs from the intended changes/)
     expect(resumed.head).to eq(released)

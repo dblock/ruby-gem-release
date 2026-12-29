@@ -42,6 +42,7 @@ module RubyGemRelease
           name = PullRequest.branch(release.version)
           raise ArgumentError, "a release pull request needs a branch of its own, but the release runs from #{name}" if name == branch
 
+          check_release_commit!(release)
           existing = remote_branch(name)
           return if existing == head
           raise foreign_commits(name) if existing
