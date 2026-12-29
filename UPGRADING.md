@@ -16,6 +16,10 @@ The `publish` of the built-in workflows now fails when `INPUT_ATTESTATIONS` name
 
 `bundle install` now also installs `bundler-sbom`, `rexml`, and `spdx-licenses`, which [generate an SBOM](docs/assets.md#generated-sbom) ([#143](https://github.com/dblock/ruby-gem-release/pull/143)). If your Gemfile has `bundler-sbom` at another version than 0.4.0, change it to 0.4.0 or remove it. If you commit `Gemfile.lock`, it lists the three gems after the upgrade.
 
+### Only Channel Builds Start After CI
+
+A run started by `workflow_run` can now only build a declared [prerelease channel](docs/workflow/ruby_gem.md#prerelease-channels) ([#164](https://github.com/dblock/ruby-gem-release/pull/164)). Before, any other version, or none, released the newest commit of the default branch, which CI may not have tested. Start other releases with `workflow_dispatch`.
+
 ## Upgrading To 0.12.0
 
 ### Rename to the Shared Names

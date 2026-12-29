@@ -14,6 +14,7 @@
 - the checkout is clean, and the remote branch has not diverged from it;
 - the timezone and any attestation kinds are valid;
 - there is an `sbom:` if the attestation kinds include `sbom`;
+- a run that `workflow_run` starts is a build of a listed channel;
 - a channel named in `INPUT_VERSION` is listed in `channels:`;
 - an [exact build version](ruby_gem.md#exact-build-version) of a listed channel is the build that the commit gets.
 

@@ -22,6 +22,10 @@ module RubyGemRelease
         branch ? "refs/heads/#{branch}" : fetch('GITHUB_REF')
       end
 
+      def workflow_run?
+        fetch('GITHUB_EVENT_NAME', nil) == 'workflow_run'
+      end
+
       def git_identity
         { name: fetch('GIT_USER_NAME', 'github-actions[bot]'), email: fetch('GIT_USER_EMAIL', '41898282+github-actions[bot]@users.noreply.github.com') }
       end
@@ -65,7 +69,7 @@ module RubyGemRelease
       private
 
       def workflow_run_branch
-        return unless fetch('GITHUB_EVENT_NAME', nil) == 'workflow_run'
+        return unless workflow_run?
 
         path = fetch('GITHUB_EVENT_PATH', '')
         JSON.parse(File.read(path)).dig('workflow_run', 'head_branch') unless path.empty?

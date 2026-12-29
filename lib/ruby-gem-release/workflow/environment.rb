@@ -92,7 +92,19 @@ module RubyGemRelease
         @tag_updates == :none
       end
 
+      # A workflow_run checks out the tip of the default branch for any other release, and CI may not have tested it.
+      # An empty version can also be the missing output of an earlier job.
+      def check_event!(channel)
+        return if channel || !@provider.workflow_run?
+
+        version = @provider.fetch('INPUT_VERSION', '')
+        reason = version.empty? ? 'the version is empty' : "version #{version} is not one"
+        raise ArgumentError, "Only a build of a declared prerelease channel can start from workflow_run, and #{reason}. " \
+                             'For a channel build, pass the channel or the exact version of the build. Start any other release with workflow_dispatch.'
+      end
+
       def check_inputs!(channel)
+        check_event!(channel)
         check_version_input! if channel.nil?
         check_attestations!
       end

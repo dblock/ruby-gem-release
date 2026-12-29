@@ -87,6 +87,7 @@ The base reads its `environment:` argument, default `ENV`:
 
 `ExecutionProvider::GitHub` reads `GITHUB_REF` and `RUNNER_TEMP`, takes a `workflow_run` channel build's branch from the event payload at `GITHUB_EVENT_PATH`, uses the GitHub bot as the default Git identity, and adds step results and run details to contexts.
 
+- `workflow_run?` is true when `workflow_run` started the job. Capture then accepts only a channel build. It is false in the base provider.
 - `export(values)` also appends to `GITHUB_ENV` for later steps. Capture exports the runner directory as `RELEASE_DATA_DIR`.
 - `output(name, value)` appends to `GITHUB_OUTPUT`, as an output of the step.
 - `oidc_token(audience:)` requests an OpenID Connect token from the Actions token endpoint. It replaces any audience in the URL, requires HTTPS, has timeouts, does not retry, and raises on a malformed response without showing its body. The workflow must grant `id-token: write`.

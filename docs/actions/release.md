@@ -93,6 +93,8 @@ Set `version: '1.2.3'` to release that version instead of the checked-in one. A 
 
 To pick the version at dispatch time, add a string `version` input to `workflow_dispatch` and pass `version: ${{ inputs.version }}`, as in [Usage](../../README.md#2-add-the-release-workflow).
 
+A run that `workflow_run` starts, such as after CI, accepts only a [channel build](../workflow/ruby_gem.md#channel-caller-workflow).
+
 A custom `prepare-command` or callback must apply the selected version; a mismatched prepared gemspec fails before publication. Custom version objects implement `read`, `set!`, and `increment!`.
 
 ### Release Gemfile
