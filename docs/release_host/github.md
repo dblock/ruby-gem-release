@@ -30,7 +30,7 @@ A [prerelease](../workflow/ruby_gem.md#prereleases) or [channel](../workflow/rub
 
 ## Reruns
 
-An existing release is checked and fixed: a differing title and wrong latest or prerelease flags are updated, and missing assets are uploaded. A gem archive with different content is replaced (`--clobber`). A release asset from `assets:` with the same name and different content raises instead. The notes are written only when the release is created, so a rerun keeps notes that a person edited. Invalid responses and duplicate asset names raise.
+An existing release is checked and fixed: a differing title and wrong latest or prerelease flags are updated, and missing assets are uploaded. A hosted gem archive or asset with the same name and different content raises before anything is changed. The notes are written only when the release is created, so a rerun keeps notes that a person edited. Invalid responses and duplicate asset names raise.
 
 Failed commands raise without retries. See [Verify and Recover](../../RELEASING.md#verify-and-recover).
 

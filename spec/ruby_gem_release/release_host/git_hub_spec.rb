@@ -304,10 +304,9 @@ RSpec.describe RubyGemRelease::ReleaseHost::GitHub do
 
       before { File.write(asset, 'tool') }
 
-      it 'uploads missing release assets without replacement' do
+      it 'uploads missing release assets' do
         publisher.publish!(release, artifacts: [artifact], assets: assets)
         expect(Open3).to have_received(:capture3).with('gh', 'release', 'upload', 'v1.2.3', '--repo', 'example/gem', asset)
-        expect(Open3).not_to have_received(:capture3).with('gh', 'release', 'upload', 'v1.2.3', '--clobber', any_args)
       end
 
       it 'reuses a hosted release asset with the same digest' do
@@ -324,10 +323,10 @@ RSpec.describe RubyGemRelease::ReleaseHost::GitHub do
       end
     end
 
-    it 'uploads missing assets with replacement enabled for retry-safe publication' do
+    it 'uploads a missing gem file without replacement' do
       metadata[:assets] = []
       publisher.publish!(release, artifacts: [artifact])
-      expect(Open3).to have_received(:capture3).with('gh', 'release', 'upload', 'v1.2.3', '--clobber', '--repo', 'example/gem', artifact)
+      expect(Open3).to have_received(:capture3).with('gh', 'release', 'upload', 'v1.2.3', '--repo', 'example/gem', artifact)
       expect(Open3).not_to have_received(:capture3).with('gh', 'release', 'create', any_args)
     end
 
@@ -338,20 +337,23 @@ RSpec.describe RubyGemRelease::ReleaseHost::GitHub do
       expect(Open3).not_to have_received(:capture3).with('gh', 'release', any_args)
     end
 
-    it 'replaces differing metadata and assets, then treats matching outputs as complete' do
+    it 'corrects differing metadata, then treats matching outputs as complete' do
       metadata[:prerelease] = true
-      metadata[:assets].first[:digest] = "sha256:#{'0' * 64}"
       allow(Open3).to receive(:capture3).with('gh', 'release', 'edit', any_args) do
         metadata[:prerelease] = false
         ['', '', status]
       end
-      allow(Open3).to receive(:capture3).with('gh', 'release', 'upload', any_args) do
-        metadata[:assets].first[:digest] = "sha256:#{Digest::SHA256.file(artifact).hexdigest}"
-        ['', '', status]
-      end
       2.times { publisher.publish!(release, artifacts: [artifact]) }
       expect(Open3).to have_received(:capture3).with('gh', 'release', 'edit', any_args).once
-      expect(Open3).to have_received(:capture3).with('gh', 'release', 'upload', 'v1.2.3', '--clobber', '--repo', 'example/gem', artifact).once
+      expect(Open3).not_to have_received(:capture3).with('gh', 'release', 'upload', any_args)
+    end
+
+    it 'refuses to replace a differing gem file before changing anything' do
+      metadata[:prerelease] = true
+      metadata[:assets].first[:digest] = "sha256:#{'0' * 64}"
+      expect { publisher.publish!(release, artifacts: [artifact]) }
+        .to raise_error(/asset gem with spaces.gem differs from the retained file; refusing to replace it/)
+      expect(Open3).not_to have_received(:capture3).with('gh', 'release', any_args)
     end
 
     context 'with notes that a person edited' do
