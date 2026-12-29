@@ -84,6 +84,14 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
       expect(events).not_to include(:increment, :commit_next!)
     end
 
+    it 'also keeps a higher latest release with :pull_request' do
+      allow(git).to receive(:branch_updates).and_return(:pull_request)
+      host = instance_double(RubyGemRelease::ReleaseHost::GitHub, pull_requests: [], open_pull_request!: nil)
+      allow(RubyGemRelease::ReleaseHost::GitHub).to receive(:new).and_return(host)
+      install(branch_updates: :pull_request)
+      expect(RubyGemRelease::ReleaseHost::GitHub).to have_received(:new).with(latest: :highest)
+    end
+
     it 'stops before any edit without the dated changelog section' do
       install(branch_updates: :none)
       expect { Rake::Task['release:prepare'].invoke }.to raise_error(ArgumentError, /has no dated section for 1\.2\.3/)
@@ -95,7 +103,7 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
     end
 
     it 'refuses unknown settings, a next version, and a Git object with another setting', :aggregate_failures do
-      expect { install(branch_updates: 'none') }.to raise_error(ArgumentError, 'branch_updates must be :push or :none')
+      expect { install(branch_updates: 'none') }.to raise_error(ArgumentError, 'branch_updates must be :push, :pull_request, or :none')
       expect { install(branch_updates: :none, next_version: :patch) }.to raise_error(ArgumentError, 'next_version must be nil with branch_updates: :none, because the branch does not change')
       expect { install(branch_updates: :none, next_version: nil) }.not_to raise_error
       allow(git).to receive(:branch_updates).and_return(:push)

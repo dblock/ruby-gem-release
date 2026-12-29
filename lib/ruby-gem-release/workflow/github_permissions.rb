@@ -2,12 +2,15 @@
 
 require_relative '../github_api'
 require_relative '../source_control/git'
+require_relative 'rulesets'
 
 module RubyGemRelease
   module Workflow
     # Checks that the job's GitHub token can push release commits and tags,
     # without sending any objects or changing refs.
     class GitHubPermissions
+      include Rulesets
+
       # The remote rejected a push because the branch has commits that the checkout lacks.
       class MovedBranch < RuntimeError; end
 
@@ -15,11 +18,9 @@ module RubyGemRelease
       TAG_BLOCKERS = %w[creation required_signatures].freeze
       # A floating tag is also updated in place.
       FLOATING_TAG_BLOCKERS = %w[creation update non_fast_forward required_signatures].freeze
-      BYPASS = %w[always exempt].freeze
-
       PUSHES = %i[branch tag].freeze
 
-      # push: :branch checks the branch and any tag; push: :tag, as for a prerelease channel run, checks only the tag.
+      # push: :branch checks the branch and any tag; push: :tag, as for a prerelease channel run or a tag-only release, checks only the tag.
       def initialize(branch:, tag: nil, api: GitHubAPI.new, remote: 'origin', push: :branch, floating_tags: [])
         raise ArgumentError, 'a default branch is required to check GitHub permissions' if branch.to_s.empty?
         raise ArgumentError, 'push must be :branch or :tag' unless PUSHES.include?(push)
@@ -92,11 +93,7 @@ module RubyGemRelease
       end
 
       def blocked_branch_rules
-        rules = Array(@api.get("rules/branches/#{@branch}")).select { |rule| BRANCH_BLOCKERS.include?(rule['type']) }
-        rules.group_by { |rule| rule['ruleset_id'] }.filter_map do |id, matched|
-          ruleset = ruleset(id)
-          blocked(ruleset, id, "branch #{@branch}", matched.map { |rule| rule['type'] }.uniq) unless bypass?(ruleset)
-        end
+        blocked_branch(@branch) { |rule| BRANCH_BLOCKERS.include?(rule['type']) }
       end
 
       def blocked_tag_rules
@@ -128,23 +125,10 @@ module RubyGemRelease
         Array(ruleset['rules']).map { |rule| rule['type'] } & blockers
       end
 
-      def ruleset(id)
-        @api.get("rulesets/#{id}?includes_parents=true")
-      end
-
-      def bypass?(ruleset)
-        ruleset && BYPASS.include?(ruleset['current_user_can_bypass'])
-      end
-
       def matches?(ruleset, ref)
         names = ruleset.dig('conditions', 'ref_name') || {}
         included = Array(names['include']).any? { |pattern| pattern == '~ALL' || File.fnmatch?(pattern, ref) }
         included && Array(names['exclude']).none? { |pattern| File.fnmatch?(pattern, ref) }
-      end
-
-      def blocked(ruleset, id, ref, types)
-        name = ruleset && ruleset['name']
-        "#{ref}: #{name ? "ruleset #{name.inspect}" : "ruleset #{id}"} requires #{types.join(', ')}"
       end
 
       def warnings

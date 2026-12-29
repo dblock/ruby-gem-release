@@ -89,4 +89,10 @@ RSpec.describe RubyGemRelease::SemanticRelease::GitHistory do
     expect(described_class.new.read(head: head)[:last_release]).to include('version' => '1.0.0')
     expect(described_class.new.read(head: head, tag_only: true)[:last_release]).to be_nil
   end
+
+  it 'leaves out the commits of releases, however their pull request was merged', :aggregate_failures do
+    ['Release 1.0.0', 'Release 1.0.0 (#12)', 'Prepare release 1.0.0', 'Prepare next development iteration, 1.0.1', 'Merge pull request #12 from owner/release/v1.0.0'].each { |message| commit(message) }
+    kept = ['Release notes', 'Release 1.0.0 to staging', 'Merge pull request #13 from owner/release/vnext', 'Merge pull request #14 from owner/feature'].map { |message| commit(message) }
+    expect(described_class.new.read(head: kept.last)[:commits].map { |entry| entry.fetch('sha') }).to eq(kept)
+  end
 end

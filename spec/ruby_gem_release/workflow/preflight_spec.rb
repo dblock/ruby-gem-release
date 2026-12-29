@@ -88,6 +88,44 @@ RSpec.describe RubyGemRelease::Workflow::Preflight do
       expect { preflight.check! }.to raise_error(ArgumentError, /the changelog has no dated section for 1\.4\.0/)
     end
 
+    context 'with a release pull request' do
+      before do
+        allow(pull_request).to receive_messages(preflight: ['Verified the last one'], finishing?: true)
+        allow(RubyGemRelease::Workflow::PullRequestPermissions).to receive(:new)
+          .and_return(instance_double(RubyGemRelease::Workflow::PullRequestPermissions, check!: ['Verified the setting']))
+      end
+
+      def pull_request
+        @pull_request ||= instance_double(RubyGemRelease::Workflow::ReleasePullRequest)
+      end
+
+      def check(**options)
+        described_class.new(publisher: RubyGemRelease::Publisher.new, provider: provider, output: output, pull_request: pull_request, **options).check!
+      end
+
+      it 'checks the tag, the last pull request, and the branch and setting of the new one', :aggregate_failures do
+        check
+        expect(pull_request).to have_received(:preflight).with('1.2.3', channel: nil)
+        expect(RubyGemRelease::Workflow::GitHubPermissions).to have_received(:new).with(hash_including(tag: 'v1.2.3', push: :tag))
+        expect(RubyGemRelease::Workflow::PullRequestPermissions).to have_received(:new).with(branch: 'release/v1.2.3', api: an_instance_of(RubyGemRelease::GitHubAPI), finishing: true)
+        expect(output.string).to start_with("Verified the last one\n").and end_with("Verified the setting\n")
+      end
+
+      it 'checks a placeholder when commits choose the version', :aggregate_failures do
+        check(semantic: true, floating_tags: %i[major])
+        expect(pull_request).to have_received(:preflight).with(nil, channel: nil)
+        expect(RubyGemRelease::Workflow::GitHubPermissions).to have_received(:new).with(hash_including(tag: 'v0.0.0-preflight', floating_tags: %w[v0]))
+        expect(RubyGemRelease::Workflow::PullRequestPermissions).to have_received(:new).with(hash_including(branch: 'release/v0.0.0-preflight'))
+      end
+
+      it 'needs no branch and no setting for a channel, which opens none', :aggregate_failures do
+        environment.merge!('INPUT_VERSION' => 'next', 'RELEASE_CHANNEL_VERSION' => '1.2.3.pre.next.4')
+        check
+        expect(pull_request).to have_received(:preflight).with('1.2.3.pre.next.4', channel: 'next')
+        expect(RubyGemRelease::Workflow::PullRequestPermissions).not_to have_received(:new)
+      end
+    end
+
     it 'checks only the push of the computed channel tag for a prerelease channel run' do
       environment.merge!('INPUT_VERSION' => 'next', 'RELEASE_CHANNEL_VERSION' => '1.2.3.pre.next.4')
       described_class.new(publisher: RubyGemRelease::Publisher.new, provider: provider, output: output).check!

@@ -4,7 +4,7 @@ require_relative '../source_control/git'
 
 module RubyGemRelease
   module Workflow
-    # The branch_updates: setting of the standard workflow. With :none, a release pushes only its tag.
+    # The branch_updates: setting of the standard workflow, and what it means with :none, when a release pushes only its tag.
     module TagOnly
       DEFAULT_NEXT_VERSION = Object.new.freeze
 
@@ -15,11 +15,18 @@ module RubyGemRelease
         raise ArgumentError, "the changelog has no dated section for #{version}, and a tag-only release does not date it on the branch; date it in a pull request first"
       end
 
-      # :push pushes the release commits to the branch; :none pushes only the tag.
+      # :push pushes the release commits to the branch; :pull_request opens a pull request with them; :none pushes only the tag.
       attr_reader :branch_updates
 
       def tag_only?
         @branch_updates == :none
+      end
+
+      # What preflight checks for the setting, as keywords of Preflight.
+      def branch_update_checks
+        return { tag_only: true, dated_changelog: dated_changelog } if tag_only?
+
+        pull_request? ? { pull_request: pull_request, semantic: semantic? } : {}
       end
 
       # The changelog that must already have a dated section for the released version, or nil.
@@ -29,9 +36,14 @@ module RubyGemRelease
 
       private
 
+      # Whether commits choose the version.
+      def semantic?
+        false
+      end
+
       # Returns the next version setting, whose default depends on the branch updates.
       def configure_branch_updates!(branch_updates, next_version)
-        raise ArgumentError, 'branch_updates must be :push or :none' unless SourceControl::Git::BRANCH_UPDATES.include?(branch_updates)
+        raise ArgumentError, SourceControl::Git::BRANCH_UPDATES_MESSAGE unless SourceControl::Git::BRANCH_UPDATES.include?(branch_updates)
 
         @branch_updates = branch_updates
         return tag_only? ? nil : :patch if next_version.equal?(DEFAULT_NEXT_VERSION)
@@ -41,7 +53,7 @@ module RubyGemRelease
       end
 
       def branch_updates_option
-        tag_only? ? { branch_updates: @branch_updates } : {}
+        @branch_updates == :push ? {} : { branch_updates: @branch_updates }
       end
 
       def check_git_updates!

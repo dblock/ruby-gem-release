@@ -10,6 +10,8 @@ module RubyGemRelease
     class Base
       include Markdown::Source
 
+      attr_reader :path
+
       def initialize(path: 'CHANGELOG.md')
         @path = path
       end

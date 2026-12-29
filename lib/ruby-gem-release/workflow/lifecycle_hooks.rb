@@ -31,8 +31,11 @@ module RubyGemRelease
         raise
       end
 
+      # An error that only adds to the message of the failed one has it as its cause.
       def failure_details(error)
-        @failure_error.equal?(error) ? @failure_details : {}
+        return {} if @failure_error.nil?
+
+        @failure_error.equal?(error) || @failure_error.equal?(error.cause) ? @failure_details : {}
       end
 
       private

@@ -8,7 +8,7 @@ These instructions do not authorize publication. Upgrade the gem and the pinned 
 2. Protect the environment as described in [Maintainer-Approved Publication](#maintainer-approved-publication).
 3. Allow the Actions token to push fast-forward commits and tags.
 
-A branch rule that requires PRs blocks the Actions token. A bypass for a separate release App keeps PR enforcement. A [tag-only release](docs/workflow/ruby_gem.md#tag-only-releases) needs no push to the branch. Pushes by the Actions token do not trigger other push workflows, so the release run must run every check you need.
+A branch rule that requires PRs blocks the Actions token. A bypass for a separate release App keeps PR enforcement. A [release through a pull request](docs/workflow/ruby_gem.md#releases-through-pull-requests) and a [tag-only release](docs/workflow/ruby_gem.md#tag-only-releases) need no push to the branch. Pushes by the Actions token do not trigger other push workflows, so the release run must run every check you need.
 
 This repository lets all writers push directly but blocks force pushes and deletion. Ordinary development still uses PRs. For this project's own trusted publisher, leave the workflow repository fields blank: `publish.yml` starts the run, but the OIDC job runs in this repository's `release.yml`.
 

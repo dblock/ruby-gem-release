@@ -64,4 +64,9 @@ RSpec.describe RubyGemRelease::GitHubAPI do
     allow(Open3).to receive(:capture3).and_return(['', 'gh: Not Found (HTTP 404)', instance_double(Process::Status, success?: false)])
     expect { described_class.new.download('releases/assets/1') }.to raise_error(RuntimeError, 'GitHub download failed: gh: Not Found (HTTP 404)')
   end
+
+  it 'accepts the status of a created resource' do
+    allow(Open3).to receive(:capture3).and_return(["HTTP/2.0 201 Created\n\n{\"number\":7}", '', instance_double(Process::Status, success?: true)])
+    expect(described_class.new.post('pulls', {})).to eq('number' => 7)
+  end
 end

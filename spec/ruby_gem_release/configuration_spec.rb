@@ -68,7 +68,8 @@ RSpec.describe RubyGemRelease::Configuration do
   it 'maps branch-updates to its keyword and refuses other values', :aggregate_failures do
     expect(configure({ 'branch-updates' => 'none' })).to include(branch_updates: :none)
     expect(configure({ 'branch-updates' => 'push' })).to include(branch_updates: :push)
-    expect { configure({ 'branch-updates' => false }) }.to raise_error(/branch-updates must be "push" or "none"/)
+    expect(configure({ 'branch-updates' => 'pull-request' })).to include(branch_updates: :pull_request)
+    expect { configure({ 'branch-updates' => false }) }.to raise_error(/branch-updates must be "push" or "pull-request" or "none"/)
   end
 
   it 'maps the settings to workflow keywords', :aggregate_failures do

@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative '../github_api'
+require_relative 'release_pull_requests'
 require 'open3'
 require 'rubygems/version'
 require_relative '../version/channel'
@@ -32,6 +33,8 @@ module RubyGemRelease
         response = @api.post('releases/generate-notes', parameters)
         notes = response['body'] if response.is_a?(Hash)
         raise ArgumentError, 'GitHub release notes response has no body' unless notes.is_a?(String)
+
+        notes = ReleasePullRequests.strip(notes)
         raise ArgumentError, "GitHub generated empty release notes for #{Version::Channel.tag(release.version)}" unless meaningful?(notes)
 
         notes

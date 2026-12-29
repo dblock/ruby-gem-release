@@ -19,20 +19,23 @@ module RubyGemRelease
       JSON.parse(body)
     end
 
-    # Sends parameters as a JSON body and returns the parsed response; any status but 200 raises.
+    # Sends parameters as a JSON body and returns the parsed response; any status but 200 and 201 raises.
     def post(path, parameters)
       output, error, status = Open3.capture3('gh', 'api', '--include', '--method', 'POST', '--input', '-', endpoint(path), stdin_data: JSON.generate(parameters))
       headers, body = output.split(/\r?\n\r?\n/, 2)
       code = headers.to_s[%r{\AHTTP/[\d.]+ (\d{3})}, 1]
-      raise "GitHub API request failed (HTTP #{code || 'unknown'}): #{error.strip}" unless status.success? && code == '200'
+      raise "GitHub API request failed (HTTP #{code || 'unknown'}): #{error.strip}" unless status.success? && %w[200 201].include?(code)
 
       JSON.parse(body)
     end
 
-    # Returns every item of a list endpoint, following pages of 100.
-    def list(path)
+    # Returns every item of a list endpoint, following pages of 100. A 404 is an empty list, or with required: an error.
+    def list(path, required: false)
       (1..).each_with_object([]) do |page, items|
-        batch = get("#{path}#{path.include?('?') ? '&' : '?'}per_page=100&page=#{page}") || []
+        batch = get("#{path}#{path.include?('?') ? '&' : '?'}per_page=100&page=#{page}")
+        raise 'GitHub API request failed (HTTP 404)' if batch.nil? && required
+
+        batch ||= []
         items.concat(batch)
         break items if batch.size < 100
       end

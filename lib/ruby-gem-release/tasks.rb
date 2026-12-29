@@ -127,7 +127,7 @@ module RubyGemRelease
           branch = @workflow.release_branch if @workflow.respond_to?(:release_branch)
           options = { containers: (@workflow.containers if @workflow.respond_to?(:containers)),
                       floating_tags: (@workflow.floating_tags if @workflow.respond_to?(:floating_tags)) }.compact
-          options.update(tag_only: true, dated_changelog: @workflow.dated_changelog) if @workflow.respond_to?(:tag_only?) && @workflow.tag_only?
+          options.update(@workflow.branch_update_checks) if @workflow.respond_to?(:branch_update_checks)
           Workflow::Preflight.new(publisher: @publisher, provider: @provider, branch: branch, destinations: publication, **options).check!
         end
       end

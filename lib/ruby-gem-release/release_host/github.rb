@@ -3,6 +3,7 @@
 require 'open3'
 require 'tempfile'
 require_relative 'github/existing'
+require_relative 'github/pull_requests'
 require_relative '../github_api'
 require_relative '../version/components'
 require_relative '../version/channel'
@@ -36,6 +37,15 @@ module RubyGemRelease
         raise "GitHub Release creation failed: #{error.strip}" unless status.success?
 
         output.strip
+      end
+
+      # The pull requests from a branch of the repository, in any state, newest first.
+      def pull_requests(branch)
+        PullRequests.new(repository: @repository).from(branch)
+      end
+
+      def open_pull_request!(branch:, base:, title:, body:)
+        PullRequests.new(repository: @repository).open(branch: branch, base: base, title: title, body: body)
       end
 
       # Removes the channel's GitHub prereleases and their tags beyond the newest keep. It never removes the current
