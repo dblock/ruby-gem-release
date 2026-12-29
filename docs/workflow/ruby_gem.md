@@ -64,13 +64,42 @@ Before you release `1.2.3`, merge a changelog section for it that has its date. 
 - The `version` input is required, except for [channels](#prerelease-channels) and [semantic releases](semantic_ruby_gem.md#tag-only-releases). The version file can stay at any lower version, or at a placeholder such as `0.0.0`.
 - A [channel](#channel-version-and-tag) builds on the next patch after the highest stable release of the branch when the version file has no higher version.
 - A release without a dated changelog section for the version stops before any edit. With `changelog: nil` or [generated notes](../changelogs.md#github-release-notes), no section is needed.
-- The version and reference edits go into a release commit that only the tag points at. When nothing changes, the tag is on the source commit.
+- The version and reference edits go into a release commit that only the tag points at. When nothing changes, the tag is on the source commit. To always tag it, see [Tag the Source Commit](#tag-the-source-commit).
 - `next_version:` must stay unset or `nil`.
 - The branch can move during the release. Several versions can be released from the same commit.
 - The release commit has a `Branch-Updates: none` trailer. It tells later releases that this version belongs to the branch.
 - A release takes GitHub's "latest" label only when its version is higher than the current latest release.
 
 To finish a failed release, run it again from the same commit with the same version. A custom `git:` object must have the same `branch_updates`.
+
+### Tag the Source Commit
+
+A tag-only release still makes a commit when it edits a file. Add `tag_updates: :none` to edit nothing and tag the source commit itself. The [design](https://github.com/dblock/releases-as-code/blob/master/DESIGN.md#a-tag-on-the-source-commit) has every rule.
+
+```ruby
+RubyGemRelease::Workflow::RubyGem.new(
+  version: RubyGemRelease::Version::RubyConstant.new(path: 'lib/example/version.rb', constant: 'VERSION'),
+  changelog: RubyGemRelease::Changelog::KeepAChangelog.new,
+  branch_updates: :none,
+  tag_updates: :none
+).install_tasks
+```
+
+The version file keeps its own version, such as the placeholder `0.0.0`. The gemspec gets the released version in `RGR_RELEASE_VERSION` while the gem is built, so read it there:
+
+```ruby
+spec.version = ENV.fetch('RGR_RELEASE_VERSION', Example::VERSION)
+```
+
+- The gem must have the released version. Otherwise the release stops before it tags, pushes, or publishes anything. This also holds for [GitHub-only releases](#github-only-releases) and [channels](#prerelease-channels). A gemspec that reads only the version file works when that file already has the version.
+- `Example::VERSION` in the gem is still the version of the file. Code that must know the released version can read it from `Gem.loaded_specs`.
+- A build from the tag without the variable has the version of the file.
+- The gem, the [SBOM](../assets.md#sbom), the [assets](../assets.md), and the GitHub Release have the released version. In callbacks and hooks it is `ctx.release.version`, so `validate:` can pass it to a command. The `test` step gets it as `RELEASE_VERSION`.
+- The release stops before it builds if a reference, the `prepare-command`, or a hook changes a tracked file, or adds one that Git does not ignore. If the job writes `Gemfile.lock`, commit it or ignore it.
+- `branch_updates:` must be `:none`. A [semantic release](semantic_ruby_gem.md#tag-only-releases) also needs `changelog: nil`.
+- After a change of `tag_updates:`, a [channel](#prerelease-channels) makes a new build of the same commit.
+
+A custom `git:` object must have the same `tag_updates`.
 
 ## References
 
@@ -166,7 +195,7 @@ The real `0.2.0` sorts above every channel build. During a run, `INPUT_VERSION` 
 It runs the same steps as a release, except:
 
 - Only the version file and `version_references` change, not the changelog or `release_references`. No pending notes are needed.
-- The change is committed outside any branch, and only the tag is pushed. Nothing is committed back.
+- The change is committed outside any branch, and only the tag is pushed. Nothing is committed back. With [`tag_updates: :none`](#tag-the-source-commit), there is no commit, and the tag is on the tested commit.
 - The tag is pushed before the gem is published, because it reserves the number. If publication then fails, the tag stays and a rerun finishes the build.
 - The branch may move on during the run, as long as it still holds the built commit. It follows `branches:`, so it can build a maintenance branch.
 - A rerun reuses the tag of the commit, even after a newer stable release, and [reconciles that prerelease](../../RELEASING.md#verify-and-recover). A new build fails for a commit that another build already includes, or that lacks the commit that the highest stable release of the branch was made from. A commit of a side branch can lack it, even after the merge.

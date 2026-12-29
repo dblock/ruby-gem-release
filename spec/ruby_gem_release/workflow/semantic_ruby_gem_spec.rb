@@ -207,4 +207,11 @@ RSpec.describe RubyGemRelease::Workflow::SemanticRubyGem do
     expect { described_class.new(**components.except(:git), semantic_release: semantic, provider: provider, host: host, branch_updates: :pull_request) }
       .to raise_error(ArgumentError, 'branch_updates: :pull_request needs a host: that implements pull_requests and open_pull_request!')
   end
+
+  it 'refuses a changelog with tag_updates: :none', :aggregate_failures do
+    options = { **components.except(:git, :changelog), semantic_release: semantic, provider: provider, host: nil, branch_updates: :none, tag_updates: :none }
+    expect { described_class.new(**options) }
+      .to raise_error(ArgumentError, 'tag_updates: :none releases the source commit as it is, so a semantic release needs changelog: nil, or changelog-format "disabled" in rgr.json')
+    expect { described_class.new(**options, changelog: nil) }.not_to raise_error
+  end
 end

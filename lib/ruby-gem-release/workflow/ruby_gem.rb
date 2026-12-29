@@ -13,6 +13,7 @@ require_relative '../channel'
 require_relative '../changelog/github_release_notes'
 require_relative 'release_branch'
 require_relative 'tag_only'
+require_relative 'source_commit'
 require_relative 'pull_requests'
 
 module RubyGemRelease
@@ -20,6 +21,7 @@ module RubyGemRelease
     class RubyGem
       include Lifecycle
       include TagOnly
+      include SourceCommit
       include PullRequests
 
       NEXT_VERSIONS = %i[major minor patch].freeze
@@ -37,8 +39,8 @@ module RubyGemRelease
                      publisher: Publisher::RubyGems.new,
                      git: nil, host: DEFAULT_HOST, branches: nil, assets: nil, download: nil,
                      validate: nil, success: nil, failure: nil, next_version: DEFAULT_NEXT_VERSION, version_references: nil, release_references: nil,
-                     channels: {}, containers: nil, floating_tags: nil, destinations: Channel::DESTINATIONS, sbom: nil, branch_updates: :push)
-        configure_version!(version, configure_branch_updates!(branch_updates, next_version), version_references, release_references)
+                     channels: {}, containers: nil, floating_tags: nil, destinations: Channel::DESTINATIONS, sbom: nil, branch_updates: :push, tag_updates: :commit)
+        configure_version!(version, configure_branch_updates!(branch_updates, tag_updates, next_version), version_references, release_references)
         configure_channels!(channels)
         @changelog = changelog
         @package = package
@@ -51,7 +53,7 @@ module RubyGemRelease
       end
 
       def environment
-        Environment.new(provider: @provider, branches: @branches, channels: @channels.keys, sbom: @sbom, branch_updates: @branch_updates)
+        Environment.new(provider: @provider, branches: @branches, channels: @channels.keys, sbom: @sbom, **git_options)
       end
 
       # Where the run publishes: destinations:, or for a prerelease channel, what the channel lists.
@@ -140,7 +142,7 @@ module RubyGemRelease
       def configure_branch!(branches, git, host)
         @branches = branches
         @branch = ReleaseBranch.new(provider: @provider, branches: branches)
-        @git = git || SourceControl::Git.new(branch: release_branch, directory: @provider.directory, **branch_updates_option)
+        @git = git || SourceControl::Git.new(branch: release_branch, directory: @provider.directory, **git_options)
         check_git_updates!
         @host = host.equal?(DEFAULT_HOST) ? default_host : host
         pull_request
@@ -238,15 +240,20 @@ module RubyGemRelease
         ctx = record_generated_notes(ctx)
         stage_release! do
           run_stage(:prepare, ctx) do
-            channel ? prepare_channel_files(ctx.release) : prepare_release_files(ctx.release)
-            update_release_references(@version.read) if @release_references && !channel
+            channel ? prepare_channel_files(ctx.release) : prepare_stable_files(ctx.release)
           end
+          @git.check_unchanged! if source_commit?
         end
+      end
+
+      def prepare_stable_files(release)
+        prepare_release_files(release)
+        update_release_references(prepared_version(release)) if @release_references
       end
 
       # The build-only version change of a channel release: the version and version references, never the changelog.
       def prepare_channel_files(release)
-        @version.set!(release.version)
+        set_version!(release)
         @version_references&.update!(release.version)
       end
 
@@ -256,8 +263,8 @@ module RubyGemRelease
       end
 
       def prepare_release_files(release)
-        @version.set!(release.version) unless Environment.selected_version(@provider).empty?
-        @changelog&.release!(release.with_version(@version.read))
+        set_version!(release) unless Environment.selected_version(@provider).empty?
+        @changelog&.release!(release.with_version(prepared_version(release)))
       end
 
       def prepare_publication(ctx)

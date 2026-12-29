@@ -93,6 +93,8 @@ With `branch_updates: :pull_request`, a release [opens a pull request](ruby_gem.
 
 With `branch_updates: :none`, a release [pushes only its tag](ruby_gem.md#tag-only-releases). The generated notes go into the changelog of the tagged commit, not into the one on the branch. No version input or changelog section is needed.
 
+With [`tag_updates: :none`](ruby_gem.md#tag-the-source-commit) as well, the tag is on the source commit. The release then writes no changelog, so it needs `changelog: nil`. Its notes are still in the GitHub Release.
+
 A new run on a commit that already has a stable release finishes that release. If the commit has several, it finishes the highest. It keeps the date of the release commit. To release another version from the same commit, pass it as the `version` input.
 
 ## State and Callbacks

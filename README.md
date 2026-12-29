@@ -158,7 +158,7 @@ Workflow inputs, such as `timezone` and command overrides, are in the [Actions r
 - [Next Development Version](docs/workflow/ruby_gem.md#next-version) picks the version part to increment after a release, or turns that off.
 - [Floating Tags](docs/workflow/ruby_gem.md#floating-tags), such as `v1` and `v1.2`, follow the latest release.
 - [Releases Through Pull Requests](docs/workflow/ruby_gem.md#releases-through-pull-requests), from 0.13.0, push only the tag, then open a pull request that brings the release to the branch.
-- [Tag-Only Releases](docs/workflow/ruby_gem.md#tag-only-releases), from 0.13.0, push only the tag and leave the branch unchanged.
+- [Tag-Only Releases](docs/workflow/ruby_gem.md#tag-only-releases), from 0.13.0, push only the tag and leave the branch unchanged. They can also [tag the source commit](docs/workflow/ruby_gem.md#tag-the-source-commit) without any edit.
 - [Semantic Releases](docs/workflow/semantic_ruby_gem.md) choose versions and write notes from commit messages.
 - [Reviewed Releases](docs/workflow/reviewed_ruby_gem.md) publish a signed tag that already exists.
 - [Maintenance Branches](docs/workflow/ruby_gem.md#branches) release from the branches that you list, not only the default one.

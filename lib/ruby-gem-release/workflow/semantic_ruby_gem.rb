@@ -19,16 +19,23 @@ module RubyGemRelease
 
         @semantic_release = semantic_release
         super(changelog: changelog, next_version: next_version, **options)
+        check_changelog!
       end
 
       def environment
-        Environment.new(provider: @provider, unsupported: 'Workflow::SemanticRubyGem', sbom: @sbom, branch_updates: @branch_updates, semantic: true)
+        Environment.new(provider: @provider, unsupported: 'Workflow::SemanticRubyGem', sbom: @sbom, semantic: true, **git_options)
       end
 
       private
 
       def semantic?
         true
+      end
+
+      def check_changelog!
+        return unless source_commit? && @changelog
+
+        raise ArgumentError, 'tag_updates: :none releases the source commit as it is, so a semantic release needs changelog: nil, or changelog-format "disabled" in rgr.json'
       end
 
       def check_next_version!(next_version)
@@ -104,7 +111,7 @@ module RubyGemRelease
       end
 
       def prepare_release_files(release)
-        @version.set!(release.version)
+        set_version!(release)
         @changelog&.release!(release)
       end
     end

@@ -42,25 +42,27 @@ module RubyGemRelease
       end
 
       # Returns the next version setting, whose default depends on the branch updates.
-      def configure_branch_updates!(branch_updates, next_version)
+      def configure_branch_updates!(branch_updates, tag_updates, next_version)
         raise ArgumentError, SourceControl::Git::BRANCH_UPDATES_MESSAGE unless SourceControl::Git::BRANCH_UPDATES.include?(branch_updates)
 
         @branch_updates = branch_updates
+        configure_tag_updates!(tag_updates)
         return tag_only? ? nil : :patch if next_version.equal?(DEFAULT_NEXT_VERSION)
         raise ArgumentError, 'next_version must be nil with branch_updates: :none, because the branch does not change' if tag_only? && !next_version.nil?
 
         next_version
       end
 
-      def branch_updates_option
-        @branch_updates == :push ? {} : { branch_updates: @branch_updates }
+      def check_git_updates!
+        check_git_setting!(:branch_updates, @branch_updates, :push)
+        check_git_setting!(:tag_updates, @tag_updates, :commit)
       end
 
-      def check_git_updates!
-        configured = @git.respond_to?(:branch_updates) ? @git.branch_updates : :push
-        return if configured == @branch_updates
+      def check_git_setting!(name, value, default)
+        configured = @git.respond_to?(name) ? @git.public_send(name) : default
+        return if configured == value
 
-        raise ArgumentError, "branch_updates: #{@branch_updates.inspect} needs a git: object with the same branch_updates, but it has #{configured.inspect}"
+        raise ArgumentError, "#{name}: #{value.inspect} needs a git: object with the same #{name}, but it has #{configured.inspect}"
       end
 
       def handwritten_changelog?
