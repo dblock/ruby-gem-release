@@ -69,6 +69,19 @@ RSpec.describe RubyGemRelease::Workflow::Environment do
     expect(File.readlines(environment_file).grep(/RELEASE_FINISH_VERSION/).last).to eq("RELEASE_FINISH_VERSION=\n")
   end
 
+  it 'resolves the selected version with tag_updates: :none, stages nothing, and stops at changed files', :aggregate_failures do
+    allow(git).to receive_messages(check_unchanged!: nil, release_from: nil)
+    ENV['INPUT_VERSION'] = '1.4.0'
+    environment = described_class.new(branch_updates: :none, tag_updates: :none)
+    environment.capture!
+    environment.resolve!
+    expect(File.read(environment_file)).to include("GEMSPEC_VERSION=1.2.3\n", "RELEASE_VERSION=1.4.0\n")
+    expect(git).not_to have_received(:stage_changes!)
+    expect(RubyGemRelease::SourceControl::Git).to have_received(:new).with(hash_including(tag_updates: :none))
+    allow(git).to receive(:check_unchanged!).and_raise(ArgumentError, 'changed')
+    expect { environment.resolve! }.to raise_error(ArgumentError, 'changed')
+  end
+
   it 'selects the version to finish only without the version input' do
     versions = [{}, { 'RELEASE_FINISH_VERSION' => '1.1.0' }, { 'INPUT_VERSION' => '1.4.0', 'RELEASE_FINISH_VERSION' => '1.1.0' }].map do |values|
       described_class.selected_version(RubyGemRelease::ExecutionProvider.new(environment: values))
@@ -190,11 +203,11 @@ RSpec.describe RubyGemRelease::Workflow::Environment do
   it 'captures from an explicitly allowed branch and checks that branch on the remote', :aggregate_failures do
     ENV['GITHUB_REF'] = 'refs/heads/1-2-stable'
     described_class.new(branches: %w[master 1-2-stable]).capture!
-    expect(RubyGemRelease::SourceControl::Git).to have_received(:new).with(branch: '1-2-stable', directory: directory)
+    expect(RubyGemRelease::SourceControl::Git).to have_received(:new).with(hash_including(branch: '1-2-stable', directory: directory))
     expect(File.read(environment_file)).to include("GEMSPEC_VERSION=1.2.3\n")
     ENV['GITHUB_REF'] = 'refs/heads/master'
     described_class.new(branches: %w[master 1-2-stable]).capture!
-    expect(RubyGemRelease::SourceControl::Git).to have_received(:new).with(branch: nil, directory: directory)
+    expect(RubyGemRelease::SourceControl::Git).to have_received(:new).with(hash_including(branch: nil, directory: directory))
   end
 
   it 'rejects branches that are not listed, including the default branch', :aggregate_failures do
@@ -211,12 +224,12 @@ RSpec.describe RubyGemRelease::Workflow::Environment do
     before do
       File.write(event_file, JSON.generate('workflow_run' => { 'head_branch' => '1-2-stable' }))
       ENV.update('GITHUB_EVENT_NAME' => 'workflow_run', 'GITHUB_EVENT_PATH' => event_file, 'INPUT_VERSION' => 'next')
-      allow(git).to receive_messages(tag_commit: nil, tag_commits: {}, tags_from: [], tags_with: [], highest_stable_release: nil)
+      allow(git).to receive_messages(tag_commit: nil, tag_commits: {}, tags_from: [], tags_with: [], highest_stable_release: nil, released_from: 'released-source')
     end
 
     it 'releases from the branch CI ran on, not the default branch of GITHUB_REF', :aggregate_failures do
       build.capture!
-      expect(RubyGemRelease::SourceControl::Git).to have_received(:new).with(branch: '1-2-stable', directory: directory)
+      expect(RubyGemRelease::SourceControl::Git).to have_received(:new).with(hash_including(branch: '1-2-stable', directory: directory))
     end
 
     it 'refuses a branch CI ran on that is not listed' do
@@ -227,7 +240,7 @@ RSpec.describe RubyGemRelease::Workflow::Environment do
     it 'keeps GITHUB_REF for a version that names no channel' do
       ENV['INPUT_VERSION'] = ''
       build.capture!
-      expect(RubyGemRelease::SourceControl::Git).to have_received(:new).with(branch: nil, directory: directory)
+      expect(RubyGemRelease::SourceControl::Git).to have_received(:new).with(hash_including(branch: nil, directory: directory))
     end
   end
 
@@ -319,7 +332,7 @@ RSpec.describe RubyGemRelease::Workflow::Environment do
 
     before do
       ENV['INPUT_VERSION'] = 'next'
-      allow(git).to receive_messages(tag_commit: nil, contains?: false, tags_from: [], tags_with: [], highest_stable_release: nil)
+      allow(git).to receive_messages(tag_commit: nil, contains?: false, tags_from: [], tags_with: [], highest_stable_release: nil, released_from: 'released-source')
     end
 
     it 'starts at 1 without tags of the channel for the version', :aggregate_failures do

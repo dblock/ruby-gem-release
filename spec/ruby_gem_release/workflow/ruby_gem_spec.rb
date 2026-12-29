@@ -111,6 +111,26 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
     end
   end
 
+  context 'with tag_updates: :none' do
+    let(:git) { objects.fetch(:git) }
+
+    before { allow(git).to receive_messages(branch_updates: :none, tag_updates: :none, stage_release!: nil) }
+
+    it 'makes Git follow the setting', :aggregate_failures do
+      workflow = described_class.new(version: version, changelog: nil, branch_updates: :none, tag_updates: :none)
+      expect(RubyGemRelease::SourceControl::Git).to have_received(:new).with(hash_including(branch_updates: :none, tag_updates: :none))
+      expect(workflow.tag_updates).to eq(:none)
+    end
+
+    it 'refuses unknown settings, a branch that changes, and a Git object with another setting', :aggregate_failures do
+      expect { install(tag_updates: 'none') }.to raise_error(ArgumentError, 'tag_updates must be :commit or :none')
+      expect { install(tag_updates: :none) }.to raise_error(ArgumentError, 'tag_updates: :none releases the source commit as it is, so branch_updates must be :none')
+      allow(git).to receive(:tag_updates).and_return(:commit)
+      expect { install(branch_updates: :none, tag_updates: :none, git: git) }
+        .to raise_error(ArgumentError, 'tag_updates: :none needs a git: object with the same tag_updates, but it has :commit')
+    end
+  end
+
   it 'restores the release files when a task fails, and keeps its error if restoring fails too', :aggregate_failures do
     allow(objects.fetch(:git)).to receive(:restore_release!).and_raise('no index')
     install(validate: ->(_context) { raise 'invalid' })

@@ -1,6 +1,6 @@
 # `RubyGemRelease::Workflow::Environment`
 
-`Environment` checks the release context and exports values for later steps. [Tasks](../tasks.md) call it for you. `Environment.new` takes optional `provider:` (an [execution provider](../execution.md)), `branches:`, `channels:`, and `sbom:`, the SBOM that the workflow publishes.
+`Environment` checks the release context and exports values for later steps. [Tasks](../tasks.md) call it for you. `Environment.new` takes optional `provider:` (an [execution provider](../execution.md)), `branches:`, `channels:`, `sbom:`, the SBOM that the workflow publishes, and the `branch_updates:` and `tag_updates:` settings.
 
 ## Configure
 
@@ -33,7 +33,7 @@ It also sets the local Git identity and reads the package version. It exports:
 
 ## Resolve
 
-`resolve!(package:, publisher:)` runs after preparation and before tests. It fails if the prepared version differs from `INPUT_VERSION`, `RELEASE_CHANNEL_VERSION`, `RELEASE_FINISH_VERSION`, or the semantic decision. It stages the prepared files and exports `RELEASE_VERSION` and `RELEASE_AUTH_MODE`. Any later change to the files fails the release. An already published version does not fail here.
+`resolve!(package:, publisher:)` runs after preparation and before tests. It fails if the prepared version differs from `INPUT_VERSION`, `RELEASE_CHANNEL_VERSION`, `RELEASE_FINISH_VERSION`, or the semantic decision. It stages the prepared files, or with `tag_updates: :none` fails if any file changed, and exports `RELEASE_VERSION` and `RELEASE_AUTH_MODE`. Any later change to the files fails the release. An already published version does not fail here.
 
 ## Environment
 

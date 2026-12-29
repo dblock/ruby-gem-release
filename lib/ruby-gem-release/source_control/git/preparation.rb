@@ -62,6 +62,11 @@ module RubyGemRelease
           restore(File.read(@edits).split("\0")) if File.file?(@edits)
         end
 
+        # Lines with the paths that differ from HEAD, staged or not, without those that Git ignores.
+        def changed_files
+          listed(folded(changes))
+        end
+
         def verify!
           entries = changes
           return if entries.empty? && !File.file?(@path)
@@ -168,11 +173,15 @@ module RubyGemRelease
           end
         end
 
-        def unexpected_changes(message, entries)
-          entries = folded(entries)
+        def listed(entries)
           details = entries.first(20).map { |status, path, source| "  #{status} #{path.inspect}#{" (from #{source.inspect})" if source}" }
           details << "  ... #{entries.size - 20} more paths" if entries.size > 20
-          "#{message} (#{entries.size} paths):\n#{details.join("\n")}\n" \
+          details
+        end
+
+        def unexpected_changes(message, entries)
+          entries = folded(entries)
+          "#{message} (#{entries.size} paths):\n#{listed(entries).join("\n")}\n" \
             'Remove generated files, restore unexpected tracked/index changes, or intentionally ignore dependency artifacts such as .bundle/config and vendor/bundle. ' \
             'Stage intended release edits with stage_changes! during preparation, not publication.'
         end

@@ -6,6 +6,7 @@ require 'fileutils'
 require_relative 'git/floating_tags'
 require_relative 'git/preparation'
 require_relative 'git/pull_request'
+require_relative 'git/source_commit'
 require_relative 'git/tag_only'
 require_relative 'release_history'
 require_relative '../version/components'
@@ -17,12 +18,13 @@ module RubyGemRelease
       include FloatingTags
       include TagOnly
       include PullRequest
+      include SourceCommit
 
       # What a release does to its branch: push its commits, open a pull request with them, or nothing.
       BRANCH_UPDATES = %i[push pull_request none].freeze
       BRANCH_UPDATES_MESSAGE = 'branch_updates must be :push, :pull_request, or :none'
 
-      attr_reader :branch_updates
+      attr_reader :branch_updates, :tag_updates
 
       # Release notes as a tag keeps them: without surrounding blank space and with Unix line endings.
       def self.normalized_notes(notes)
@@ -36,8 +38,11 @@ module RubyGemRelease
         output
       end
 
-      def initialize(branch: nil, remote: 'origin', directory: nil, branch_updates: :push)
+      def initialize(branch: nil, remote: 'origin', directory: nil, branch_updates: :push, tag_updates: :commit)
         raise ArgumentError, BRANCH_UPDATES_MESSAGE unless BRANCH_UPDATES.include?(branch_updates)
+
+        SourceCommit.check!(tag_updates, branch_updates)
+        @tag_updates = tag_updates
 
         @branch_updates = branch_updates
         @remote = remote
@@ -90,6 +95,8 @@ module RubyGemRelease
         @source_commit = ENV['SOURCE_COMMIT'] || head
         # A release commit that is never pushed to a branch must not move the checked-out one.
         run('switch', '--quiet', '--detach') if pushes_only_tag?
+        return commit_nothing! if source_commit?
+
         existing = tag_commit(release.version)
         return reuse_release!(existing) if existing
 
@@ -163,10 +170,10 @@ module RubyGemRelease
         end
       end
 
-      # The tags matching a pattern that were released from a commit.
+      # The tags matching a pattern that were released from a commit, with the current `tag_updates` setting.
       def tags_from(commit, pattern)
         near = run('log', '--no-walk', "--tags=#{pattern}", '--format=%H %P', '--').lines.map(&:split).select { |found, parent| [found, parent].include?(commit) }.to_set(&:first)
-        tag_commits(pattern).select { |tag, tagged| near.include?(tagged) && released_from(tag) == commit }.keys
+        tag_commits(pattern).select { |tag, tagged| near.include?(tagged) && released_as_set?(tag, tagged, commit) }.keys
       end
 
       # The tags matching a pattern whose history has a commit.
@@ -175,10 +182,12 @@ module RubyGemRelease
       end
 
       # The commit that a tag was released from: the parent of its release commit, or the tagged commit itself.
+      # A person can give a source commit the title of a stable release commit, but not the trailer.
       def released_from(tag)
-        commit, parents, subject = run('log', '-1', '--format=%H%x09%P%x09%s', "refs/tags/#{tag}", '--').b.chomp.split("\t", 3)
+        commit, parents, updates, subject = run('log', '-1', ReleaseHistory::FORMAT, "refs/tags/#{tag}", '--').b.chomp.split("\t", 4)
         version = subject.to_s[/\APrepare release (\S+)\z/, 1]
-        version && tag_name(version) == tag ? parents.split.first : commit
+        made = version && tag_name(version) == tag && (Version::Components.prerelease?(version) || !updates.empty?)
+        made ? parents.split.first : commit
       end
 
       # The highest stable release that belongs to the remote branch, or nil.
@@ -315,12 +324,14 @@ module RubyGemRelease
 
       def rerun?(version)
         existing = tag_commit(version)
+        return existing == head if source_commit?
+
         !existing.nil? && run('rev-list', '--parents', '--max-count=1', existing).split.include?(head)
       end
 
       def reuse_release!(existing)
         preparation.verify!
-        raise 'Existing release tag differs from the intended tree' unless run('write-tree').strip == run('rev-parse', "#{existing}^{tree}").strip
+        raise 'Existing release tag differs from the intended tree; tag_updates may have changed since the first run' unless run('write-tree').strip == run('rev-parse', "#{existing}^{tree}").strip
 
         run('update-ref', 'HEAD', existing, head)
         preparation.clear!

@@ -13,11 +13,12 @@ Common rules are in [Git and Tags](https://github.com/dblock/releases-as-code/bl
 
 ## Options
 
-`Git.new(branch: nil, remote: 'origin', directory: nil, branch_updates: :push)`:
+`Git.new(branch: nil, remote: 'origin', directory: nil, branch_updates: :push, tag_updates: :commit)`:
 
 - `branch:` defaults to `DEFAULT_BRANCH`, or the remote's default branch. The standard workflow passes a [listed branch](../workflow/ruby_gem.md#branches).
 - `directory:` holds the Git bundle and the staged-tree snapshot. It defaults to a nonempty `RELEASE_DATA_DIR` or a new temporary directory. Separate Ruby processes must share it.
 - `branch_updates:` is `:push`, `:pull_request` for a [release through a pull request](#releases-through-pull-requests), or `:none` for a [tag-only release](#tag-only-releases).
+- `tag_updates:` is `:commit`, or `:none` to [tag the source commit](../workflow/ruby_gem.md#tag-the-source-commit), which needs `branch_updates: :none`.
 
 `configure!(name:, email:)` sets the commit identity for this checkout only. It defaults to `ruby-gem-release` and `ruby-gem-release@localhost`; blank values or line breaks raise. The workflows use the GitHub bot on Actions.
 
@@ -48,11 +49,13 @@ Reruns are safe. Matching commits, tags, and remote refs are reused, and a branc
 
 ## Prerelease Channels
 
-In a [channel](../workflow/ruby_gem.md#prerelease-channels) run, when `INPUT_VERSION` names the channel, version `0.2.0.pre.next.14` gets the tag `v0.2.0-next.14`. `commit!` detaches the checkout first, so no local branch moves. `tag!` and `push!` only require the source commit to still be on the branch. `push!` pushes only the tag, and fails when another run pushed it first. Later fetches skip tags. Capture numbers builds with `tag_commits(pattern)`, `tags_from(commit, pattern)`, `tags_with(commit, pattern)`, and `released_from(tag)`. `tags_from` lists the tags released from a commit, `tags_with` those whose history has it, and `released_from` returns the commit that a tag was released from.
+In a [channel](../workflow/ruby_gem.md#prerelease-channels) run, when `INPUT_VERSION` names the channel, version `0.2.0.pre.next.14` gets the tag `v0.2.0-next.14`. `commit!` detaches the checkout first, so no local branch moves. `tag!` and `push!` only require the source commit to still be on the branch. `push!` pushes only the tag, and fails when another run pushed it first. Later fetches skip tags. Capture numbers builds with `tag_commits(pattern)`, `tags_from(commit, pattern)`, `tags_with(commit, pattern)`, and `released_from(tag)`. `tags_from` lists the tags released from a commit with the current `tag_updates`, `tags_with` those whose history has it, and `released_from` returns the commit that a tag was released from.
 
 ## Tag-Only Releases
 
 With `branch_updates: :none`, `commit!` detaches the checkout first, so no local branch moves, and adds a `Branch-Updates: none` trailer to the release commit. `push!` pushes only the tag. The source commit must be on the remote branch, which can have moved on. `tag!` and `push!` raise when another run pushed the tag first. `release_from(commit, version: nil)` returns the stable release made from a commit, the highest one without a version, or `nil`. It has `version` and `commit`.
+
+With `tag_updates: :none` as well, `commit!` makes no commit, and `tag!` tags the source commit. `check_unchanged!` raises and names the files when anything changed, except files that Git ignores. `commit!` calls it too. `release_from` and `tags_from` then find only tags on the commit itself.
 
 ## Releases Through Pull Requests
 

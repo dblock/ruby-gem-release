@@ -126,7 +126,9 @@ RSpec.describe RubyGemRelease::SourceControl::Git do
     command('tag', 'v0.2.0')
     command('commit', '--quiet', '--allow-empty', '-m', 'Later')
     command('tag', 'v0.2.0-next.2')
-    expect(git.tags_from(source, 'v*-next.*')).to eq(%w[v0.1.0-next.1 v0.2.0-next.1])
+    expect(git.tags_from(source, 'v*-next.*')).to eq(%w[v0.2.0-next.1])
+    tagging_source = described_class.new(branch: 'master', directory: directory, branch_updates: :none, tag_updates: :none)
+    expect(tagging_source.tags_from(source, 'v*-next.*')).to eq(%w[v0.1.0-next.1])
     expect(git.tags_with(source, 'v0.2.0*')).to eq(%w[v0.2.0 v0.2.0-next.1 v0.2.0-next.2])
   end
 
@@ -482,6 +484,48 @@ RSpec.describe RubyGemRelease::SourceControl::Git do
 
     it 'accepts only known settings' do
       expect { described_class.new(branch: 'master', branch_updates: true) }.to raise_error(ArgumentError, 'branch_updates must be :push, :pull_request, or :none')
+    end
+  end
+
+  context 'with tag_updates: :none' do
+    let(:git) { described_class.new(branch: 'master', directory: directory, branch_updates: :none, tag_updates: :none) }
+
+    before { ENV['SOURCE_COMMIT'] = initial }
+
+    it 'tags and pushes the source commit without a commit of its own', :aggregate_failures do
+      expect(git.commit!(release)).to eq(initial)
+      git.tag!(release)
+      2.times { git.push!(release) }
+      expect(command('--git-dir', remote, 'rev-parse', 'v1.2.3', 'master')).to eq("#{initial}\n#{initial}")
+    end
+
+    it 'names every changed or new file, except ignored ones, and commits none', :aggregate_failures do
+      File.write('.git/info/exclude', "ignored\n")
+      File.write('ignored', 'Local.')
+      expect { git.check_unchanged! }.not_to raise_error
+      File.write('version', 'changed')
+      File.write('added', 'new')
+      message = /\Atag_updates: :none releases the source commit as it is, but these files changed:\n   M "version"\n  \?\? "added"\nCommit the changes before the release, or ignore generated files\.\z/
+      expect { git.check_unchanged! }.to raise_error(ArgumentError, message)
+      expect { git.commit!(release) }.to raise_error(ArgumentError, message)
+      expect(git.head).to eq(initial)
+    end
+
+    it 'finds only releases that tag the commit itself', :aggregate_failures do
+      command('commit', '--quiet', '--allow-empty', '-m', "Prepare release 1.3.0\n\nBranch-Updates: none")
+      command('tag', 'v1.3.0')
+      command('switch', '--quiet', '--detach', initial)
+      expect(git.release_from(initial)).to be_nil
+      command('tag', 'v1.2.3')
+      expect(git.release_from(initial).version).to eq('1.2.3')
+    end
+
+    it 'accepts only known settings, and needs a branch that does not change', :aggregate_failures do
+      expect { described_class.new(branch: 'master', tag_updates: 'none') }.to raise_error(ArgumentError, 'tag_updates must be :commit or :none')
+      %i[push pull_request].each do |setting|
+        expect { described_class.new(branch: 'master', branch_updates: setting, tag_updates: :none) }
+          .to raise_error(ArgumentError, 'tag_updates: :none releases the source commit as it is, so branch_updates must be :none')
+      end
     end
   end
 

@@ -25,6 +25,8 @@ Pass it as the workflow's `package:`.
 | `built?(release)`   | Checks existing output without building.                                                                                                                     |
 | `artifact(release)` | Checks the archive against the manifest and returns `NAME-VERSION.gem`, or `NAME-VERSION-PLATFORM.gem` for other platforms. These exact bytes are published. |
 
+During the build, the gemspec can read the released version from `RGR_RELEASE_VERSION`. A release that [tags the source commit](workflow/ruby_gem.md#tag-the-source-commit) needs that. `version` never sets the variable.
+
 In your own callbacks, call `build!` after the release commit and before tagging. `Git#tag!` raises if the build changed the checkout. Older manifests without a platform work only for ruby-platform gems.
 
 Builds are reproducible. `SOURCE_DATE_EPOCH` sets the gemspec date and archive timestamps. Workflow capture always sets it to the committer time of the source commit. Outside a workflow and without a value, RubyGems uses `1980-01-02T00:00:00Z`. To rebuild a release, use the same source commit, toolchains, generated files, gemspec, and signing inputs.

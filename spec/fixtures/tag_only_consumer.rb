@@ -19,10 +19,16 @@ options = {
   publisher: RubyGemRelease::RSpec::SimulatedRegistry.new,
   host: RubyGemRelease::RSpec::SimulatedReleaseHost.new
 }
+options[:tag_updates] = ENV['CONSUMER_TAG_UPDATES'].to_sym if ENV['CONSUMER_TAG_UPDATES']
+options[:release_references] = { 'README.md' => [/version (?<version>[\d.]+)/] } if ENV['CONSUMER_REFERENCES']
+options[:changelog] = nil if ENV['CONSUMER_CHANGELOG'] == 'none'
+options[:destinations] = [:github] if ENV['CONSUMER_GITHUB_ONLY']
+options = { changelog: RubyGemRelease::Changelog::KeepAChangelog.new, channels: { next: RubyGemRelease::Channel.new } }.merge(options) unless ENV['CONSUMER_SEMANTIC']
 workflow = if ENV['CONSUMER_SEMANTIC']
              RubyGemRelease::Workflow::SemanticRubyGem.new(**options)
            else
-             RubyGemRelease::Workflow::RubyGem.new(changelog: RubyGemRelease::Changelog::KeepAChangelog.new, channels: { next: RubyGemRelease::Channel.new }, **options)
+             RubyGemRelease::Workflow::RubyGem.new(**options)
            end
 workflow.before(ENV.fetch('CONSUMER_FAILURE').to_sym) { raise 'The service is unavailable.' } if ENV['CONSUMER_FAILURE']
+workflow.after(:prepare) { File.write('generated.txt', 'Generated.') } if ENV['CONSUMER_HOOK']
 workflow.install_tasks

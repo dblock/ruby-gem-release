@@ -26,9 +26,10 @@ module RubyGemRelease
 
       # channels lists the declared prerelease channel names, or is nil when the workflow, named by unsupported, has none.
       # The sbom keyword is the SBOM that the workflow publishes, or nil when it has none.
-      # branch_updates: is the setting of the workflow. A tag-only release, with :none, needs the version input unless semantic: says commits choose the version.
+      # branch_updates: and tag_updates: are the settings of the workflow. With branch_updates: :none, a release needs the version input unless
+      # semantic: says commits choose the version. With tag_updates: :none, the version file keeps its own version.
       def initialize(provider: ExecutionProvider.current, source: nil, branches: nil, channels: nil, unsupported: 'this workflow', sbom: nil,
-                     branch_updates: :push, semantic: false)
+                     branch_updates: :push, tag_updates: :commit, semantic: false)
         @provider = provider
         @source = source
         @branch = ReleaseBranch.new(provider: provider, branches: branches)
@@ -36,6 +37,7 @@ module RubyGemRelease
         @unsupported = unsupported
         @sbom = sbom
         @branch_updates = branch_updates
+        @tag_updates = tag_updates
         @semantic = semantic
       end
 
@@ -67,8 +69,7 @@ module RubyGemRelease
         package ||= Package::RubyGem.new(gemspec: @provider.fetch('GEMSPEC_PATH', @provider.fetch('INPUT_GEMSPEC_PATH', '')) || '', directory: @provider.directory)
         authentication = authentication_for(publisher)
         version = prepared_version(package, analysis)
-        git = @source || SourceControl::Git.new(directory: @provider.directory)
-        @source ? git.check_clean! : git.stage_changes!
+        check_prepared_files!
         @provider.export('RELEASE_VERSION' => version, 'RELEASE_AUTH_MODE' => authentication)
       end
 
@@ -78,6 +79,18 @@ module RubyGemRelease
       end
 
       private
+
+      # A release that edits nothing has nothing to stage, and whatever changed is an error.
+      def check_prepared_files!
+        return @source.check_clean! if @source
+
+        git = SourceControl::Git.new(directory: @provider.directory)
+        source_commit? ? git.check_unchanged! : git.stage_changes!
+      end
+
+      def source_commit?
+        @tag_updates == :none
+      end
 
       def check_inputs!(channel)
         check_version_input! if channel.nil?
@@ -153,13 +166,18 @@ module RubyGemRelease
       end
 
       def prepared_version(package, analysis)
-        version = package.version
+        version = source_commit? ? tagged_version(analysis) : package.version
         validate_version(version)
         analysis&.check!(head: @provider.fetch('SOURCE_COMMIT'), explicit_version: self.class.selected_version(@provider), version: version)
         selected = analysis ? analysis.version : self.class.selected_version(@provider)
         raise "Prepared version #{version} does not match selected version #{selected}" unless selected.empty? || version == selected
 
         version
+      end
+
+      # The version of a release that does not write it anywhere.
+      def tagged_version(analysis)
+        analysis ? analysis.version : self.class.selected_version(@provider)
       end
 
       def initial_release(package)
@@ -185,7 +203,7 @@ module RubyGemRelease
       end
 
       def configured_git
-        (@source || SourceControl::Git.new(branch: @branch.name, directory: @provider.directory, **(@branch_updates == :push ? {} : { branch_updates: @branch_updates }))).tap { |git| git.configure!(**@provider.git_identity) }
+        (@source || SourceControl::Git.new(branch: @branch.name, directory: @provider.directory, branch_updates: @branch_updates, tag_updates: @tag_updates)).tap { |git| git.configure!(**@provider.git_identity) }
       end
 
       def check_branch

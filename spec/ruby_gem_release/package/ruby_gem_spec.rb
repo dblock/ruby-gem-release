@@ -55,6 +55,24 @@ RSpec.describe RubyGemRelease::Package::RubyGem do
     expect(File.binread(path)).to eq(File.binread(File.join(artifacts, 'release.gem')))
   end
 
+  it 'signs the gem when the gemspec signs only for the gem command' do
+    key = Gem::Security.create_key('rsa')
+    File.write('key.pem', key.to_pem)
+    File.write('cert.pem', Gem::Security.create_cert_email('fixture@example.com', key).to_pem)
+    guard = "spec.signing_key = 'key.pem' if $0 =~ /gem\\z/\n  spec.cert_chain = ['cert.pem']"
+    File.write('fixture.gemspec', File.read('fixture.gemspec').sub('spec.version = VERSION') { |line| "#{line}\n  #{guard}" })
+    entries = File.open(package.build!(release), 'rb') { |io| Gem::Package::TarReader.new(io).map(&:full_name) }
+    expect(entries).to include('metadata.gz.sig', 'data.tar.gz.sig', 'checksums.yaml.gz.sig')
+  end
+
+  it 'shows the gemspec the program and arguments of the gem command', :aggregate_failures do
+    File.write('fixture.gemspec', "require 'json'\nFile.write('seen.json', JSON.generate([$0, *ARGV]))\n#{File.read('fixture.gemspec')}")
+    package.build!(release)
+    program, *arguments = JSON.parse(File.read('seen.json'))
+    expect(File.basename(program)).to eq('gem')
+    expect(arguments).to eq(['build', package.gemspec, '--output', File.join(artifacts, 'release.gem')])
+  end
+
   it 'uses the built archive identity after custom preparation' do
     File.write('fixture.gemspec', File.read('fixture.gemspec').sub('release-fixture', 'renamed-fixture'))
     path = package.build!(release)
@@ -83,7 +101,7 @@ RSpec.describe RubyGemRelease::Package::RubyGem do
     reopened = described_class.new(gemspec: 'fixture.gemspec', directory: artifacts)
     expect(reopened.build!(release)).to eq(path)
     expect(Digest::SHA256.file(path).hexdigest).to eq(digest)
-    expect(Open3).to have_received(:capture3).with(hash_including('SOURCE_DATE_EPOCH' => '315619200'), Gem.ruby, '-S', 'gem', 'build', anything, '--output', anything).twice
+    expect(Open3).to have_received(:capture3).with(hash_including('SOURCE_DATE_EPOCH' => '315619200'), Gem.ruby, '-rrubygems', '-e', anything, '1.2.3', 'build', anything, '--output', anything).twice
   end
 
   it 'refuses a manifest naming another gem even when its checksum matches' do
@@ -97,6 +115,30 @@ RSpec.describe RubyGemRelease::Package::RubyGem do
 
   it 'rejects an archive whose version differs from the release' do
     expect { package.build!(release.with_version('2.0.0')) }.to raise_error(/Built version 1.2.3 does not match 2.0.0/)
+  end
+
+  context 'when the gemspec reads the released version' do
+    before { File.write('fixture.gemspec', File.read('fixture.gemspec').sub('spec.version = VERSION', "spec.version = ENV.fetch('RGR_RELEASE_VERSION', VERSION)")) }
+
+    it 'builds the released version, while the version file keeps its own', :aggregate_failures do
+      ENV['RGR_RELEASE_VERSION'] = '9.9.9'
+      expect(package.version).to eq('1.2.3')
+      path = package.build!(release.with_version('2.0.0'))
+      expect(Gem::Package.new(path).spec.version.to_s).to eq('2.0.0')
+      expect(File.basename(path)).to eq('release-fixture-2.0.0.gem')
+      expect(File.read('version.rb')).to include('1.2.3')
+      expect(ENV.fetch('RGR_RELEASE_VERSION')).to eq('9.9.9')
+    end
+
+    it 'leaves the lockfile alone when Bundler loads at startup', :aggregate_failures do
+      File.write('Gemfile', "source 'https://rubygems.org'\ngemspec\n")
+      lockfile = "PATH\n  remote: .\n  specs:\n    release-fixture (1.2.3)\n\nGEM\n  remote: https://rubygems.org/\n  specs:\n\nPLATFORMS\n  ruby\n\nDEPENDENCIES\n  release-fixture!\n"
+      File.write('Gemfile.lock', lockfile)
+      ENV.update('BUNDLE_GEMFILE' => File.expand_path('Gemfile'), 'BUNDLE_LOCKFILE' => File.expand_path('Gemfile.lock'), 'RUBYOPT' => '-rbundler/setup')
+      expect(Gem::Package.new(package.build!(release.with_version('2.0.0'))).spec.version.to_s).to eq('2.0.0')
+      expect(File.read('Gemfile.lock')).to include('release-fixture (1.2.3)')
+      expect(File.read('Gemfile.lock')).not_to include('2.0.0')
+    end
   end
 
   it 'rejects changed artifacts when reopening them', :aggregate_failures do

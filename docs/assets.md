@@ -54,6 +54,8 @@ These placeholders are replaced in `artifact_check_command` arguments, and the s
 
 Placeholders are replaced in `package_command` arguments as well. Command output streams to the job log.
 
+If your gemspec reads `RGR_RELEASE_VERSION` to [tag the source commit](workflow/ruby_gem.md#tag-the-source-commit), unset the variable for each Ruby command, for example with `env -u RGR_RELEASE_VERSION ruby script/package.rb {release-version}`. The release runs with Bundler, so any Ruby command loads it, and it would write the version to `Gemfile.lock`.
+
 ## Retries and Preservation
 
 Publication runs the stage again in a new process. When the retained inventory matches the release version, gem name, and current commit, the files are reused without running `package_command`, and `artifact_check_command` checks them again. Retained files from another commit, a changed file, or a nonempty `release-assets/` directory without an inventory fail; remove the directory to rebuild. A failed copy leaves no partial directory. A new Actions attempt runs on a new runner and builds again, so make `package_command` reproducible: a rebuilt asset that differs from one already hosted stops the release.

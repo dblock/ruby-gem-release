@@ -13,7 +13,6 @@ module RubyGemRelease
       # The values of the trailer that say the release commit was made off the branch.
       OFF_BRANCH = [PULL_REQUEST, 'none'].freeze
       FORMAT = "--format=%H%x09%P%x09%(trailers:key=#{TRAILER},valueonly,separator=%x2C)%x09%s".freeze
-      private_constant :FORMAT
 
       # A release commit and the commit it was made from, which are the same when the release changed no file.
       # The placed commit is the one that is on the branch, and updates is the value of the trailer.

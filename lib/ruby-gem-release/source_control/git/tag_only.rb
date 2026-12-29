@@ -12,6 +12,7 @@ module RubyGemRelease
         # The release of a version already made from a commit, or nil. Without a version, it is the highest stable one.
         def release_from(commit, version: nil)
           released = release_history.from(commit)
+          released = released.select { |release| release.commit == commit } if source_commit?
           version ? released.find { |release| release.version == version } : released.select(&:stable?).max_by(&:number)
         end
 

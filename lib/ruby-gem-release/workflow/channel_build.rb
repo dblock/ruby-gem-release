@@ -71,9 +71,14 @@ module RubyGemRelease
       # A build ranks above that release, so it must have everything that was released. A commit of a side branch can be on
       # the branch without it.
       def check_includes_release!(source)
-        return if released.nil? || @git.contains?(source, released.source)
+        return if released.nil? || @git.contains?(source, release_source)
 
-        raise ArgumentError, "source commit #{source} does not include #{released.source}, which #{released.tag} was released from; start a new run from a newer commit"
+        raise ArgumentError, "source commit #{source} does not include #{release_source}, which #{released.tag} was released from; start a new run from a newer commit"
+      end
+
+      # Without branch updates, a source commit can have the title of a release commit, but not its trailer.
+      def release_source
+        @branch_updates == :none ? @git.released_from(released.tag) : released.source
       end
 
       # A new number for a commit that a build already includes would rank a stale build above newer ones.
