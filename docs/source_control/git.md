@@ -48,7 +48,7 @@ Reruns are safe. Matching commits, tags, and remote refs are reused, and a branc
 
 ## Prerelease Channels
 
-In a [channel](../workflow/ruby_gem.md#prerelease-channels) run, when `INPUT_VERSION` names the channel, version `0.2.0.pre.next.14` gets the tag `v0.2.0-next.14`. `commit!` detaches the checkout first, so no local branch moves. `tag!` and `push!` only require the source commit to still be on the branch. `push!` pushes only the tag, and fails when another run pushed it first. Later fetches skip tags. `tag_commits(pattern)` and `parents(commit)` are what capture uses to number builds.
+In a [channel](../workflow/ruby_gem.md#prerelease-channels) run, when `INPUT_VERSION` names the channel, version `0.2.0.pre.next.14` gets the tag `v0.2.0-next.14`. `commit!` detaches the checkout first, so no local branch moves. `tag!` and `push!` only require the source commit to still be on the branch. `push!` pushes only the tag, and fails when another run pushed it first. Later fetches skip tags. Capture numbers builds with `tag_commits(pattern)`, `tags_from(commit, pattern)`, `tags_with(commit, pattern)`, and `released_from(tag)`. `tags_from` lists the tags released from a commit, `tags_with` those whose history has it, and `released_from` returns the commit that a tag was released from.
 
 ## Tag-Only Releases
 

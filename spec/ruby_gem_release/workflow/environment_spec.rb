@@ -45,7 +45,7 @@ RSpec.describe RubyGemRelease::Workflow::Environment do
   end
 
   it 'needs a version for a tag-only release, unless commits or a channel choose it', :aggregate_failures do
-    allow(git).to receive_messages(tag_commit: nil, tag_commits: {}, release_from: nil)
+    allow(git).to receive_messages(tag_commit: nil, tag_commits: {}, tags_from: [], tags_with: [], highest_stable_release: nil, release_from: nil)
     message = 'a tag-only release needs an explicit version, because the branch does not keep the released version; give the version to release'
     expect { described_class.new(branch_updates: :none).capture! }.to raise_error(ArgumentError, message)
     expect(File.read(environment_file)).to eq('')
@@ -211,7 +211,7 @@ RSpec.describe RubyGemRelease::Workflow::Environment do
     before do
       File.write(event_file, JSON.generate('workflow_run' => { 'head_branch' => '1-2-stable' }))
       ENV.update('GITHUB_EVENT_NAME' => 'workflow_run', 'GITHUB_EVENT_PATH' => event_file, 'INPUT_VERSION' => 'next')
-      allow(git).to receive_messages(tag_commit: nil, tag_commits: {})
+      allow(git).to receive_messages(tag_commit: nil, tag_commits: {}, tags_from: [], tags_with: [], highest_stable_release: nil)
     end
 
     it 'releases from the branch CI ran on, not the default branch of GITHUB_REF', :aggregate_failures do
@@ -313,10 +313,13 @@ RSpec.describe RubyGemRelease::Workflow::Environment do
       allow(git).to receive(:tag_commits).with('v1.2.3-next.*').and_return(commits)
     end
 
+    def stable_release(version)
+      RubyGemRelease::SourceControl::ReleaseHistory::Release.new(version: version, commit: 'release-commit', source: 'released-source', placed: 'release-commit', updates: '')
+    end
+
     before do
       ENV['INPUT_VERSION'] = 'next'
-      allow(git).to receive(:parents) { |commit| ["parent-of-#{commit}"] }
-      allow(git).to receive_messages(tag_commit: nil, contains?: false)
+      allow(git).to receive_messages(tag_commit: nil, contains?: false, tags_from: [], tags_with: [], highest_stable_release: nil)
     end
 
     it 'starts at 1 without tags of the channel for the version', :aggregate_failures do
@@ -330,21 +333,50 @@ RSpec.describe RubyGemRelease::Workflow::Environment do
       expect(capture).to eq('1.2.3.pre.next.11')
     end
 
-    it 'reuses the number of a tag made from the source commit, so a rerun completes the same prerelease', :aggregate_failures do
-      tags('v1.2.3-next.4' => 'release-commit', 'v1.2.3-next.5' => 'later-commit')
-      allow(git).to receive(:parents).with('release-commit').and_return(['initial-commit'])
-      expect(capture).to eq('1.2.3.pre.next.4')
-      tags('v1.2.3-next.2' => 'initial-commit')
-      expect(capture).to eq('1.2.3.pre.next.2')
+    it 'finishes the highest build of the source commit, whatever was released since', :aggregate_failures do
+      allow(git).to receive(:tag_commit).with('1.2.3').and_return('released-commit')
+      allow(git).to receive(:tags_from).with('initial-commit', 'v*-next.*').and_return(%w[v1.2.2-next.12 v1.2.3-next.9 v1.2.3-next.10 v1.2.4-other-next.1])
+      %i[push pull_request none].each { |setting| expect(capture(branch_updates: setting)).to eq('1.2.3.pre.next.10') }
+      File.write('version.rb', "VERSION = '1.3.0.rc1'\n")
+      expect(capture).to eq('1.2.3.pre.next.10')
     end
 
-    it 'refuses a new number for a source commit that the newest build already includes', :aggregate_failures do
-      tags('v1.2.3-next.1' => 'old-release', 'v1.2.3-next.2' => 'new-release')
-      allow(git).to receive(:parents).with('new-release').and_return(['newer-commit'])
-      allow(git).to receive(:contains?).with('newer-commit', git.head).and_return(true)
-      expect { capture }.to raise_error(ArgumentError, "build v1.2.3-next.2 already includes source commit #{git.head}; start a new run from a newer commit")
-      allow(git).to receive(:contains?).with('newer-commit', git.head).and_return(false)
-      expect(capture).to eq('1.2.3.pre.next.3')
+    it 'refuses a new number for a source commit that a build already includes', :aggregate_failures do
+      tags('v1.2.3-next.1' => 'release')
+      allow(git).to receive(:tags_with).with('initial-commit', 'v*-next.*').and_return(%w[v1.2.2-other-next.1 v1.2.2-next.4])
+      allow(git).to receive(:released_from).with('v1.2.2-next.4').and_return('newer-commit')
+      expect { capture }.to raise_error(ArgumentError, 'v1.2.2-next.4 already includes source commit initial-commit; start a new run from a newer commit')
+    end
+
+    it 'refuses a new number for a source commit without the source of the highest stable release, with every setting', :aggregate_failures do
+      tags({})
+      allow(git).to receive_messages(highest_stable_release: stable_release('1.2.2'))
+      message = 'source commit initial-commit does not include released-source, which v1.2.2 was released from; start a new run from a newer commit'
+      %i[push pull_request none].each { |setting| expect { capture(branch_updates: setting) }.to raise_error(ArgumentError, message) }
+      allow(git).to receive(:contains?).with('initial-commit', 'released-source').and_return(true)
+      %i[push pull_request none].each { |setting| expect(capture(branch_updates: setting)).to eq('1.2.3.pre.next.1') }
+    end
+
+    context 'without branch updates' do
+      def capture_after(released, file: '1.2.3')
+        File.write('version.rb', "VERSION = '#{file}'\n")
+        allow(git).to receive_messages(highest_stable_release: (stable_release(released) if released), contains?: true, tag_commits: {})
+        capture(branch_updates: :none)
+      end
+
+      it 'uses the version file while it is higher than the last release, and the next patch after that', :aggregate_failures do
+        expect(capture_after(nil, file: '0.0.0')).to eq('0.0.0.pre.next.1')
+        expect(capture_after('1.2.2')).to eq('1.2.3.pre.next.1')
+        expect(capture_after('1.2.3')).to eq('1.2.4.pre.next.1')
+        expect(capture_after('1.10.9', file: '1.9.0')).to eq('1.10.10.pre.next.1')
+        expect(capture_after('1.2.3', file: '1.2.3.rc1')).to eq('1.2.4.pre.next.1')
+        expect { capture_after('1.2.3', file: '1.3.0.rc1') }.to raise_error(ArgumentError, /the version is the prerelease 1.3.0.rc1/)
+      end
+
+      it 'stops when another branch released the version' do
+        allow(git).to receive(:tag_commit).with('1.2.4').and_return('other-branch')
+        expect { capture_after('1.2.3') }.to raise_error(ArgumentError, 'version 1.2.4 is already released as v1.2.4; a channel builds the next version, so raise the version in the version file, because another branch released this one')
+      end
     end
 
     it 'exports no channel version for a version or an empty version input', :aggregate_failures do

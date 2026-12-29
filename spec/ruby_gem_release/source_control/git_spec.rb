@@ -102,6 +102,34 @@ RSpec.describe RubyGemRelease::SourceControl::Git do
     expect { git.check_newer_version!('1.3.0', build: '1.3.0.pre.next.1') }.not_to raise_error
   end
 
+  it 'compares no channel build of a tag-only workflow, and finds the highest stable release of the branch', :aggregate_failures do
+    tag_only = described_class.new(branch: 'master', branch_updates: :none)
+    expect(tag_only.highest_stable_release).to be_nil
+    %w[v1.9.0 v1.10.0 v2.0.0.rc1 v2.0.0-next.1].each { |tag| command('tag', tag) }
+    command('switch', '--quiet', '-c', 'other')
+    command('commit', '--quiet', '--allow-empty', '-m', 'Other')
+    command('tag', 'v3.0.0')
+    command('switch', '--quiet', 'master')
+    expect(tag_only.highest_stable_release).to have_attributes(version: '1.10.0')
+    ENV['RELEASE_CHANNEL'] = 'next'
+    expect { tag_only.check_newer_version!('1.10.0', build: '1.10.0.pre.next.1') }.not_to raise_error
+  end
+
+  it 'finds the tags that were released from a commit, and those whose history has it', :aggregate_failures do
+    ENV['INPUT_VERSION'] = 'next'
+    source = git.head
+    expect(git.tags_from(source, 'v*-next.*')).to eq([])
+    command('tag', 'v0.1.0-next.1')
+    command('commit', '--quiet', '--allow-empty', '-m', 'Prepare release 0.2.0.pre.next.1')
+    command('tag', '--annotate', '-m', 'Release', 'v0.2.0-next.1')
+    command('tag', 'v0.3.0-next.1')
+    command('tag', 'v0.2.0')
+    command('commit', '--quiet', '--allow-empty', '-m', 'Later')
+    command('tag', 'v0.2.0-next.2')
+    expect(git.tags_from(source, 'v*-next.*')).to eq(%w[v0.1.0-next.1 v0.2.0-next.1])
+    expect(git.tags_with(source, 'v0.2.0*')).to eq(%w[v0.2.0 v0.2.0-next.1 v0.2.0-next.2])
+  end
+
   context 'with release edits' do
     before do
       File.write('notes', 'pending')
@@ -337,6 +365,16 @@ RSpec.describe RubyGemRelease::SourceControl::Git do
       command('push', '--quiet', 'origin', "#{initial}:refs/tags/v1.2.3")
       expect { git.push!(channel_release) }.to raise_error('Version 1.2.3 was released meanwhile as v1.2.3, so the v1.2.3-next.1 prerelease is stale and was not published')
       expect(command('ls-remote', '--tags', 'origin', 'v1.2.3-next.1')).to eq('')
+    end
+
+    it 'pushes the prerelease tag of a tag-only workflow after such a release' do
+      tag_only = described_class.new(branch: 'master', directory: directory, branch_updates: :none)
+      tag_only.stage_changes! { File.write('version', 'release files') }
+      tag_only.commit!(channel_release)
+      tag_only.tag!(channel_release)
+      command('push', '--quiet', 'origin', "#{initial}:refs/tags/v1.2.3")
+      tag_only.push!(channel_release)
+      expect(command('ls-remote', '--tags', 'origin', 'v1.2.3-next.1')).to include(tag_only.head)
     end
 
     it 'fails clearly when another run pushed the same tag first, leaving it unchanged', :aggregate_failures do

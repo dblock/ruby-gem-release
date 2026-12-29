@@ -7,6 +7,7 @@ require_relative '../release'
 require_relative '../version/ruby_constant'
 require_relative '../version/channel'
 require_relative 'state'
+require_relative 'channel_build'
 require_relative 'release_branch'
 require_relative 'attestation'
 require_relative '../execution_provider'
@@ -109,30 +110,8 @@ module RubyGemRelease
         Version::Channel.requested(@provider, channels: @channels, unsupported: @unsupported)
       end
 
-      # Reuses the number of a tag made from this source commit, so a rerun completes the same prerelease.
       def channel_version(git, base, channel)
-        return '' unless channel
-        raise ArgumentError, "prerelease channels build on the next stable version, but the version is the prerelease #{base}; set a stable version such as #{base[/\A\d+\.\d+\.\d+/]}" if Version::Components.prerelease?(base)
-        raise ArgumentError, "version #{base} is already released as v#{base}; a channel builds the next version, so #{next_iteration_advice}" if git.tag_commit(base)
-
-        source = git.head
-        tags = git.tag_commits("v#{base}-#{channel}.*")
-        number = Version::Channel.next_number(tags, base: base, name: channel) { |commit| commit == source || git.parents(commit).first == source }
-        check_newer_build!(git, tags, base, channel, number, source)
-        Version::Channel.gem_version(base, channel, number)
-      end
-
-      def next_iteration_advice
-        @branch_updates == :pull_request ? 'merge the pull request of that release first' : 'start the next development iteration first'
-      end
-
-      # A new number for a commit that an existing build already includes would rank a stale build above newer ones.
-      def check_newer_build!(git, tags, base, channel, number, source)
-        pattern = Version::Channel.tag_pattern(channel, base: base)
-        numbered = tags.filter_map { |tag, commit| [Integer(pattern.match(tag)[2], 10), tag, commit] if pattern.match?(tag) }
-        latest_number, latest_tag, latest = numbered.max
-        return if latest.nil? || latest_number >= number
-        raise ArgumentError, "build #{latest_tag} already includes source commit #{source}; start a new run from a newer commit" if git.contains?(git.parents(latest).first, source)
+        channel ? ChannelBuild.new(git: git, name: channel, branch_updates: @branch_updates).version(base) : ''
       end
 
       def captured_values(package, git, release, channel)
