@@ -65,6 +65,21 @@ RSpec.describe RubyGemRelease::GitHubAPI do
     expect { described_class.new.download('releases/assets/1') }.to raise_error(RuntimeError, 'GitHub download failed: gh: Not Found (HTTP 404)')
   end
 
+  it 'looks up the status and the body of any answer, but not of a failed connection', :aggregate_failures do
+    failed = instance_double(Process::Status, success?: false)
+    api = described_class.new(repository: 'owner/example')
+    allow(Open3).to receive(:capture3).and_return(["HTTP/2.0 404 Not Found\r\n\r\n{\"message\":\"Branch not protected\"}", 'gh: Branch not protected (HTTP 404)', failed])
+    expect(api.lookup('branches/main/protection')).to eq(['404', { 'message' => 'Branch not protected' }])
+    allow(Open3).to receive(:capture3).and_return(['', 'error connecting to api.github.com', failed])
+    expect { api.lookup('branches/main/protection') }.to raise_error(RuntimeError, /error connecting/)
+  end
+
+  it 'reads the repository itself with an empty path' do
+    allow(Open3).to receive(:capture3).and_return(["HTTP/2.0 200 OK\r\n\r\n{\"default_branch\":\"main\"}", '', instance_double(Process::Status, success?: true)])
+    described_class.new(repository: 'owner/example').get('')
+    expect(Open3).to have_received(:capture3).with('gh', 'api', '--include', 'repos/owner/example')
+  end
+
   it 'accepts the status of a created resource' do
     allow(Open3).to receive(:capture3).and_return(["HTTP/2.0 201 Created\n\n{\"number\":7}", '', instance_double(Process::Status, success?: true)])
     expect(described_class.new.post('pulls', {})).to eq('number' => 7)

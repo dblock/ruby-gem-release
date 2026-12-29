@@ -13,6 +13,12 @@ bundle exec rake release:trust:list
 
 `release:trust:add` trusts your release workflow and environment to publish the gem, unless the gem already does. `release:trust:list` prints the gem's trusted publishers. Neither task releases anything.
 
+## Branch Rules
+
+After it trusts the workflow, `release:trust:add` reads the rules of your release branches on GitHub with your `gh` login. If [`branch_updates:`](workflow/ruby_gem.md#releases-through-pull-requests) does not fit them, it prints whether `:pull_request` helps, and offers `:none`. With the login of an administrator, it also reads classic branch protection. If it cannot read the rules, for example without `gh`, it says so. There is no advice for a new gem, or without a [standard workflow](workflow/ruby_gem.md).
+
+This is only advice. It never changes the setting or fails the task, and a dry run skips it. The task runs as you and not as the workflow, so it cannot tell whether the release token bypasses a rule. The first [dry run](actions/release.md#dry-run) of the workflow confirms it for rulesets, but not for classic branch protection.
+
 ## Settings
 
 Set these as environment variables, or after the task name, as in `rake release:trust:add GEM_NAME=widget`.

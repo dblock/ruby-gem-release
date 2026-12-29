@@ -2,6 +2,7 @@
 
 require_relative '../github_api'
 require_relative '../source_control/git'
+require_relative 'branch_updates_advice'
 require_relative 'rulesets'
 
 module RubyGemRelease
@@ -14,14 +15,14 @@ module RubyGemRelease
       # The remote rejected a push because the branch has commits that the checkout lacks.
       class MovedBranch < RuntimeError; end
 
-      BRANCH_BLOCKERS = %w[pull_request required_status_checks required_signatures update required_deployments merge_queue].freeze
       TAG_BLOCKERS = %w[creation required_signatures].freeze
       # A floating tag is also updated in place.
       FLOATING_TAG_BLOCKERS = %w[creation update non_fast_forward required_signatures].freeze
       PUSHES = %i[branch tag].freeze
 
       # push: :branch checks the branch and any tag; push: :tag, as for a prerelease channel run or a tag-only release, checks only the tag.
-      def initialize(branch:, tag: nil, api: GitHubAPI.new, remote: 'origin', push: :branch, floating_tags: [])
+      # advise: says that the workflow has a branch_updates: setting to recommend.
+      def initialize(branch:, tag: nil, api: GitHubAPI.new, remote: 'origin', push: :branch, floating_tags: [], advise: false)
         raise ArgumentError, 'a default branch is required to check GitHub permissions' if branch.to_s.empty?
         raise ArgumentError, 'push must be :branch or :tag' unless PUSHES.include?(push)
         raise ArgumentError, 'a tag is required to check tag-only permissions' if push == :tag && tag.to_s.empty?
@@ -32,14 +33,16 @@ module RubyGemRelease
         @api = api
         @remote = remote
         @floating_tags = floating_tags
+        @advise = advise
       end
 
       def check!
         return ["Tag #{@tag} is already pushed; a rerun reuses it"] if @tag_only && pushed_tag?
 
         check_push!
-        failures = (@tag_only ? [] : blocked_branch_rules) + blocked_tag_rules
-        raise "GitHub rules would reject the release push: #{failures.join('; ')}" unless failures.empty?
+        branch_rules = @tag_only ? {} : blocked_branch(@branch, push_blockers(@branch))
+        failures = branch_rules.keys + blocked_tag_rules
+        raise "GitHub rules would reject the release push: #{failures.join('; ')}#{advice(branch_rules.values.flatten.uniq)}" unless failures.empty?
         return ["Verified GitHub push access to tag #{@tag}"] if @tag_only
 
         ["Verified GitHub push access to #{@branch}#{" and tag #{@tag}" if @tag}", *warnings]
@@ -92,8 +95,27 @@ module RubyGemRelease
           "otherwise start a new run from the latest commit. #{error.message}"
       end
 
-      def blocked_branch_rules
-        blocked_branch(@branch) { |rule| BRANCH_BLOCKERS.include?(rule['type']) }
+      # The settings that get past the rule types that refuse a push to the branch.
+      def advice(types)
+        ". #{pull_request_advice(types)}. #{BranchUpdatesAdvice::TAG_ONLY}." if @advise && types.any?
+      end
+
+      def pull_request_advice(types)
+        refused = BranchUpdatesAdvice.refused(types)
+        return "A release with branch-updates set to pull-request does not satisfy #{refused.join(', ')} either" unless refused.empty?
+
+        head = blocked_pull_request_branch
+        return "A pull request satisfies the rules of #{@branch}: #{BranchUpdatesAdvice::PULL_REQUEST_SETUP}" if head.empty?
+
+        "A release with branch-updates set to pull-request would not help, because GitHub rules would also reject the branch of its pull request: #{head.join('; ')}"
+      end
+
+      # This only words the advice, so a failed lookup must not hide the refusal.
+      def blocked_pull_request_branch
+        branch = @tag ? "release/#{@tag}" : BranchUpdatesAdvice::NEW_BRANCH
+        blocked_branch(branch, new_branch_blockers(branch)).keys
+      rescue RuntimeError
+        []
       end
 
       def blocked_tag_rules
@@ -132,10 +154,13 @@ module RubyGemRelease
       end
 
       def warnings
-        branch = @api.get("branches/#{@branch}")
-        return [] unless branch.is_a?(Hash) && branch['protected']
+        branch = @api.get("branches/#{escape(@branch)}")
+        return [] unless branch.is_a?(Hash) && classic_protection?(branch)
 
-        ["Warning: #{@branch} has branch protection; its push restrictions are not readable without admin access, so confirm the release token may push to it"]
+        warning = "Warning: #{@branch} has branch protection, which needs admin access to read; confirm the release token may push to it, " \
+                  'since a dry run cannot and a refused push fails after publication.'
+        advice = "If it requires pull requests or status checks, #{BranchUpdatesAdvice::PULL_REQUEST_SETUP}. #{BranchUpdatesAdvice::TAG_ONLY}." if @advise
+        [[warning, advice].compact.join(' ')]
       end
     end
   end

@@ -19,6 +19,16 @@ module RubyGemRelease
       JSON.parse(body)
     end
 
+    # Returns the status code and the parsed body of any answer from GitHub, for errors that mean something to the caller.
+    def lookup(path)
+      output, error, = Open3.capture3('gh', 'api', '--include', endpoint(path))
+      headers, body = output.split(/\r?\n\r?\n/, 2)
+      code = headers.to_s[%r{\AHTTP/[\d.]+ (\d{3})}, 1]
+      raise "GitHub API request failed (HTTP unknown): #{error.strip}" unless code
+
+      [code, JSON.parse(body)]
+    end
+
     # Sends parameters as a JSON body and returns the parsed response; any status but 200 and 201 raises.
     def post(path, parameters)
       output, error, status = Open3.capture3('gh', 'api', '--include', '--method', 'POST', '--input', '-', endpoint(path), stdin_data: JSON.generate(parameters))
@@ -62,8 +72,9 @@ module RubyGemRelease
 
     private
 
+    # An empty path is the repository itself.
     def endpoint(path)
-      "repos/#{@repository}/#{path}"
+      "repos/#{@repository}/#{path}".delete_suffix('/')
     end
   end
 end

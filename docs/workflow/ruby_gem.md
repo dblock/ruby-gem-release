@@ -38,6 +38,7 @@ On GitHub, first [allow the job to open the pull request](../actions/release.md#
 - Merge it before the next release, with any merge method. Until then, a new release stops and names the pull request. A [channel](#prerelease-channels) build stops while it is open.
 - If the pull request was closed, or its branch is gone, merge the tag into the branch instead.
 - The branch can move during the release. If its changelog changed after the source commit, the log and the pull request warn you, because a new entry can merge into the released section.
+- [Preflight](../actions/release.md#release-prerequisites) and [`release:trust:add`](../trusted_publishing.md#branch-rules) say when your branch rules need this setting, but never change it. It does not help with rules that refuse the pull request too, such as signed commits. A [tag-only release](#tag-only-releases) does.
 - Fix conflicts in the pull request. Never move the tag.
 - The release commit has a `Branch-Updates: pull-request` trailer. It tells later releases that this version belongs to the branch.
 - Cut a [maintenance branch](#branches) from the tag of its release. A branch cut from `master` after a squash or rebase merge does not have the tagged commit, so its first release would stop and wait for a pull request.
