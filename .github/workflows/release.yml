@@ -95,8 +95,9 @@ on:
 
 concurrency:
   # A version that starts with a letter names a channel; string comparison ignores case, and digits sort before letters.
-  # Channel prereleases queue apart, so a waiting real release is never replaced by one.
-  group: ruby-gem-release-${{ github.repository }}${{ inputs.version >= 'a' && format('-{0}', inputs.version) || '' }}
+  # Channel prereleases queue apart, so a waiting real release is never replaced by one. An exact version with .pre.
+  # after CI can be a build of a channel, and those share one queue. Any other exact version waits with the releases.
+  group: ruby-gem-release-${{ github.repository }}${{ inputs.version >= 'a' && format('-{0}', inputs.version) || github.event_name == 'workflow_run' && contains(inputs.version, '.pre.') && '-channel-build' || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -141,7 +142,7 @@ jobs:
           exec sh -euc "$RELEASE_SYSTEM_SETUP"
       - name: Check Channel Source
         # A channel build from workflow_run runs only for a push to this repository, never for fork or pull request code.
-        if: ${{ inputs.version >= 'a' && github.event_name == 'workflow_run' && (github.event.workflow_run.event != 'push' || github.event.workflow_run.head_repository.full_name != github.repository) }}
+        if: ${{ (inputs.version >= 'a' || contains(inputs.version, '.pre.')) && github.event_name == 'workflow_run' && (github.event.workflow_run.event != 'push' || github.event.workflow_run.head_repository.full_name != github.repository) }}
         shell: sh
         run: |
           echo '::error::A prerelease channel builds only a push to this repository; this workflow_run came from another event or repository.'
@@ -151,7 +152,7 @@ jobs:
         with:
           fetch-depth: 0
           # A channel prerelease started by workflow_run builds the commit that CI tested.
-          ref: ${{ inputs.version >= 'a' && github.event.workflow_run.head_sha || '' }}
+          ref: ${{ (inputs.version >= 'a' || contains(inputs.version, '.pre.')) && github.event.workflow_run.head_sha || '' }}
       - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         id: setup_ruby
         with:

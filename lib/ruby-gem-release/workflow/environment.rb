@@ -53,7 +53,7 @@ module RubyGemRelease
       end
 
       def capture!(package: nil)
-        channel = requested_channel
+        channel = captured_channel
         check_inputs!(channel)
         check_branch
         validate_timezone(@provider.fetch('TZ', 'UTC'))
@@ -123,8 +123,22 @@ module RubyGemRelease
         Version::Channel.requested(@provider, channels: @channels, unsupported: @unsupported)
       end
 
+      # The requested channel. Tag names depend on it, and an exact version gives it only together with the exported value.
+      def captured_channel
+        channel = requested_channel
+        version = exact_build(channel)
+        @provider.export('RELEASE_CHANNEL_VERSION' => version) if version
+        channel
+      end
+
+      # The version input when it is the exact version of a build of the channel, or nil.
+      def exact_build(channel)
+        version = @provider.fetch('INPUT_VERSION', '')
+        version if channel && !Version::Channel.name?(version)
+      end
+
       def channel_version(git, base, channel)
-        channel ? ChannelBuild.new(git: git, name: channel, branch_updates: @branch_updates).version(base) : ''
+        channel ? ChannelBuild.new(git: git, name: channel, branch_updates: @branch_updates).version(base, exact: exact_build(channel)) : ''
       end
 
       def captured_values(package, git, release, channel)

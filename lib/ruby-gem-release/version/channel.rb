@@ -9,6 +9,7 @@ module RubyGemRelease
     # syntax, such as `0.2.0.pre.next.14`, with each hyphen of the channel name as a dot.
     module Channel
       NAME = /\A[a-z][a-z0-9-]*\z/
+      BUILD = /\A\d+\.\d+\.\d+\.pre\.([a-z][a-z0-9.]*)\.\d+\z/
       RESERVED = %w[major minor patch].freeze
       MESSAGE = 'use lowercase letters, digits, and hyphens, starting with a letter, such as next; ' \
                 'each part between hyphens must be nonempty and a number must not have leading zeros'
@@ -29,23 +30,40 @@ module RubyGemRelease
         version.to_s.match?(/\A[A-Za-z]/)
       end
 
-      # The channel this run releases to, named by the version input, or nil for any other release.
+      # Whether a version input names a channel or can be a build of one. The workflow files use the same test, because
+      # they do not know the declared channels.
+      def build?(version)
+        name?(version) || version.include?('.pre.')
+      end
+
+      # The channel this run releases to, or nil for any other release. The version input names it, or is the exact
+      # version of a build, which capture has then exported as `RELEASE_CHANNEL_VERSION`.
       # It reads the environment directly, as Git and hosting read `SOURCE_COMMIT` and `DEFAULT_BRANCH`.
       def current(environment = ENV)
         version = environment.fetch('INPUT_VERSION', '').to_s
-        name?(version) ? check!(version) : nil
+        return check!(version) if name?(version)
+
+        version[BUILD, 1]&.tr('.', '-') if version == environment.fetch('RELEASE_CHANNEL_VERSION', '')
       end
 
-      # The run's channel, which must be one of the declared channels; unsupported names workflows without channels.
+      # The run's channel. A name must be one of the declared channels, and an exact version that is no build of one is
+      # an ordinary prerelease. unsupported names workflows without channels.
       def requested(environment, channels:, unsupported: nil)
-        name = current(environment)
-        return if name.nil?
+        name = environment.fetch('INPUT_VERSION', '').to_s
+        return of_build(name, channels) unless name?(name)
+
+        check!(name)
         raise ArgumentError, "#{unsupported} does not support prerelease channels, such as version #{name}" if channels.nil?
         return name if channels.include?(name)
 
         key = name.include?('-') ? "'#{name}'" : name
         declared = channels.empty? ? "none; declare it with channels: { #{key}: RubyGemRelease::Channel.new }" : channels.join(', ')
         raise ArgumentError, "version #{name} names no declared prerelease channel; declared channels: #{declared}"
+      end
+
+      # The one of the channels that version is a build of, or nil.
+      def of_build(version, channels)
+        channels&.find { |name| parse(version, name) }
       end
 
       def gem_version(base, name, number)

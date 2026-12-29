@@ -18,7 +18,7 @@ module RubyGemRelease
       # The GITHUB_REF of a workflow_run is the default branch; only its event payload names the branch CI ran on,
       # which a channel build releases from.
       def ref
-        branch = workflow_run_branch if Version::Channel.name?(fetch('INPUT_VERSION', ''))
+        branch = workflow_run_branch if Version::Channel.build?(fetch('INPUT_VERSION', ''))
         branch ? "refs/heads/#{branch}" : fetch('GITHUB_REF')
       end
 

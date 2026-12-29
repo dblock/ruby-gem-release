@@ -2,6 +2,7 @@
 
 require 'spec_helper'
 require 'ruby-gem-release/execution_provider/github'
+require 'tempfile'
 require 'tmpdir'
 
 RSpec.describe RubyGemRelease::ExecutionProvider::GitHub do
@@ -39,6 +40,15 @@ RSpec.describe RubyGemRelease::ExecutionProvider::GitHub do
   it 'keeps GITHUB_REF for a workflow run without an event payload' do
     environment.update('GITHUB_EVENT_NAME' => 'workflow_run', 'INPUT_VERSION' => 'next', 'GITHUB_REF' => 'refs/heads/master')
     expect(provider.ref).to eq('refs/heads/master')
+  end
+
+  it 'reads the branch of a workflow run for an exact build version, and not for another version', :aggregate_failures do
+    Tempfile.create('event') do |file|
+      File.write(file, JSON.generate('workflow_run' => { 'head_branch' => '1-2-stable' }))
+      environment.update('GITHUB_EVENT_NAME' => 'workflow_run', 'GITHUB_EVENT_PATH' => file.path, 'GITHUB_REF' => 'refs/heads/master')
+      refs = %w[1.2.0.pre.next.3 1.2.0.rc1 1.2.0].map { |version| provider.tap { environment['INPUT_VERSION'] = version }.ref }
+      expect(refs).to eq(%w[refs/heads/1-2-stable refs/heads/master refs/heads/master])
+    end
   end
 
   it 'leaves an invalid channel name for capture to reject' do

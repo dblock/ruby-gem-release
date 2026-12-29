@@ -196,12 +196,12 @@ RSpec.describe 'Release interface contracts' do
     it 'releases a channel named by the version in its own concurrency group, from the commit CI tested', :aggregate_failures do
       expect(workflow.dig(true, 'workflow_call', 'inputs', 'version', 'description')).to include('declared prerelease channel such as next')
       expect(workflow.dig(true, 'workflow_call', 'inputs').keys).not_to include('prerelease-channel')
-      expect(workflow.dig('concurrency', 'group')).to eq("ruby-gem-release-${{ github.repository }}${{ inputs.version >= 'a' && format('-{0}', inputs.version) || '' }}")
+      expect(workflow.dig('concurrency', 'group')).to eq("ruby-gem-release-${{ github.repository }}${{ inputs.version >= 'a' && format('-{0}', inputs.version) || github.event_name == 'workflow_run' && contains(inputs.version, '.pre.') && '-channel-build' || '' }}")
       source = steps[steps.index { |step| step['id'] == 'checkout' } - 1]
       expect(source).to include('name' => 'Check Channel Source')
-      expect(source.fetch('if')).to include("inputs.version >= 'a' && github.event_name == 'workflow_run'", "github.event.workflow_run.event != 'push' || github.event.workflow_run.head_repository.full_name != github.repository")
+      expect(source.fetch('if')).to include("(inputs.version >= 'a' || contains(inputs.version, '.pre.')) && github.event_name == 'workflow_run'", "github.event.workflow_run.event != 'push' || github.event.workflow_run.head_repository.full_name != github.repository")
       checkout = steps.find { |step| step['id'] == 'checkout' }
-      expect(checkout.fetch('with')).to include('fetch-depth' => 0, 'ref' => "${{ inputs.version >= 'a' && github.event.workflow_run.head_sha || '' }}")
+      expect(checkout.fetch('with')).to include('fetch-depth' => 0, 'ref' => "${{ (inputs.version >= 'a' || contains(inputs.version, '.pre.')) && github.event.workflow_run.head_sha || '' }}")
     end
 
     it 'returns the URL of the release pull request' do
@@ -303,7 +303,7 @@ RSpec.describe 'Release interface contracts' do
 
     it 'checks out the commit CI tested for a channel named by the version', :aggregate_failures do
       expect(workflow.fetch('inputs').keys).not_to include('prerelease-channel')
-      expect(steps.find { |step| step['id'] == 'checkout' }.dig('with', 'ref')).to eq("${{ inputs.version >= 'a' && github.event.workflow_run.head_sha || '' }}")
+      expect(steps.find { |step| step['id'] == 'checkout' }.dig('with', 'ref')).to eq("${{ (inputs.version >= 'a' || contains(inputs.version, '.pre.')) && github.event.workflow_run.head_sha || '' }}")
       expect(steps[1]).to include('name' => 'Check Channel Source')
       expect(steps[1].fetch('if')).to include("github.event.workflow_run.event != 'push' || github.event.workflow_run.head_repository.full_name != github.repository")
       expect(steps[2]['id']).to eq('checkout')

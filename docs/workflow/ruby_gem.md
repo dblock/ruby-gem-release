@@ -173,7 +173,7 @@ RubyGemRelease::Workflow::RubyGem.new(
 ).install_tasks
 ```
 
-The `version` input selects the release: empty releases the version file, `1.2.0` releases that version, and `next` builds the `next` channel. `Channel.new` takes:
+The `version` input selects the release: empty releases the version file, `1.2.0` releases that version, and `next` builds the `next` channel. The [exact version](#exact-build-version) of a build, such as `1.2.0.pre.next.3`, makes that build. `Channel.new` takes:
 
 | Argument        | Default     | Meaning                                                                                               |
 | ---             | ---         | ---                                                                                                   |
@@ -191,7 +191,16 @@ The build is `<version>-<channel>.<n>`, where `<version>` is the one in the vers
 | `v0.2.0-next.14`           | `0.2.0.pre.next.14`    |
 | `v0.2.0-next-gen.3`        | `0.2.0.pre.next.gen.3` |
 
-The real `0.2.0` sorts above every channel build. During a run, `INPUT_VERSION` is the channel name, and `RELEASE_CHANNEL_VERSION` and `RELEASE_VERSION` hold the gem version. A custom `prepare-command` should use `RELEASE_CHANNEL_VERSION`.
+The real `0.2.0` sorts above every channel build. During a run, `INPUT_VERSION` is the channel name or the exact version, and `RELEASE_CHANNEL_VERSION` and `RELEASE_VERSION` hold the gem version. A custom `prepare-command` should use `RELEASE_CHANNEL_VERSION`.
+
+### Exact Build Version
+
+An earlier job may choose the version of a build and pass it on, in the RubyGems form, such as `1.2.0.pre.next.3`. It is a build of the `next` channel, with the destinations and settings of that channel.
+
+- It must be the next build of the channel, or the build that the commit already has. Any other build version fails, and the error names the right one.
+- In a [tag-only workflow](#tag-only-releases), a version that was the next build before a newer stable release of the same branch is still accepted. It fails for a commit that lacks the code of a lower release.
+- Pass that version to the later jobs, and not `next`. A stable release between two jobs changes the version that `next` selects.
+- A prerelease of no declared channel, such as `1.2.0.rc1` or `1.2.0.pre.beta.1`, is an ordinary [prerelease](#prereleases).
 
 ### What a Channel Release Does
 
@@ -276,7 +285,11 @@ jobs:
 
 - The run builds the commit that was tested, from the branch `Test` ran on. To also build from a maintenance branch, list it under the trigger's `branches:` and in the workflow's `branches:`. A `workflow_run` channel run fails unless it was a push to this repository, so fork and pull request code never gets release credentials.
 - `contents: write` pushes tags and releases, and `actions: read` verifies the [recovery artifact](../actions/release.md#recovery-artifacts). Add `id-token: write` to publish to RubyGems, and both `id-token: write` and `attestations: write` to attest.
-- The concurrency group runs one build at a time, and keeps only the newest waiting one, even when that one builds another branch. Channel runs queue apart from releases.
+- With `workflow_run`, a version with `.pre.` that is no build of a declared channel, such as `1.2.0.pre.beta.1`, also builds the tested commit, and needs a push to this repository.
+- The reusable workflow runs one build at a time in each queue, and keeps only the newest waiting one, even when that one builds another branch. Builds of different queues can run at the same time:
+  - A build by name, such as `next`, waits in the queue of its channel.
+  - An [exact version](#exact-build-version) after CI waits in one queue for all channels, so a build of another channel can replace it.
+  - An exact version started in any other way, such as by hand, waits with the releases.
 - Builds run in the `release` environment. Allow the default branch there. Required reviewers would have to approve every build.
 
 ### Workflows with Channels

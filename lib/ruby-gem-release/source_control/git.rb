@@ -191,9 +191,11 @@ module RubyGemRelease
         made ? parents.split.first : commit
       end
 
-      # The highest stable release that belongs to the remote branch, or nil.
-      def highest_stable_release
-        release_history.of(fetched_head).select(&:stable?).max_by(&:number)
+      # The highest stable release that belongs to the remote branch, or nil. below: leaves out that version and higher ones.
+      def highest_stable_release(below: nil)
+        releases = release_history.of(fetched_head).select(&:stable?)
+        releases = releases.select { |release| release.number < Gem::Version.new(below) } if below
+        releases.max_by(&:number)
       end
 
       # Raises unless version is higher than every release that belongs to the history of the checkout, so a
