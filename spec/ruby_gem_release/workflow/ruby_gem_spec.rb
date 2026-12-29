@@ -70,6 +70,39 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
     described_class.new(version: version, changelog: objects.fetch(:changelog), **overrides).install_tasks
   end
 
+  context 'with branch_updates: :none' do
+    let(:git) { objects.fetch(:git) }
+
+    before { allow(git).to receive_messages(branch_updates: :none, stage_release!: nil) }
+
+    it 'makes Git and the GitHub Release follow the setting, and prepares no next version', :aggregate_failures do
+      allow(objects.fetch(:changelog)).to receive(:released?).with('2.0.0').and_return(true)
+      install(branch_updates: :none)
+      expect(RubyGemRelease::SourceControl::Git).to have_received(:new).with(hash_including(branch_updates: :none))
+      expect(RubyGemRelease::ReleaseHost::GitHub).to have_received(:new).with(latest: :highest)
+      expect { Rake::Task['release:bump'].invoke }.to output(/The release pushes only its tag, so there is no next development iteration\./).to_stdout
+      expect(events).not_to include(:increment, :commit_next!)
+    end
+
+    it 'stops before any edit without the dated changelog section' do
+      install(branch_updates: :none)
+      expect { Rake::Task['release:prepare'].invoke }.to raise_error(ArgumentError, /has no dated section for 1\.2\.3/)
+      expect(git).not_to have_received(:stage_release!)
+    end
+
+    it 'needs no dated section without a changelog' do
+      expect(described_class.new(version: version, branch_updates: :none, changelog: nil).dated_changelog).to be_nil
+    end
+
+    it 'refuses unknown settings, a next version, and a Git object with another setting', :aggregate_failures do
+      expect { install(branch_updates: 'none') }.to raise_error(ArgumentError, 'branch_updates must be :push or :none')
+      expect { install(branch_updates: :none, next_version: :patch) }.to raise_error(ArgumentError, 'next_version must be nil with branch_updates: :none, because the branch does not change')
+      expect { install(branch_updates: :none, next_version: nil) }.not_to raise_error
+      allow(git).to receive(:branch_updates).and_return(:push)
+      expect { install(branch_updates: :none, git: git) }.to raise_error(ArgumentError, 'branch_updates: :none needs a git: object with the same branch_updates, but it has :push')
+    end
+  end
+
   it 'restores the release files when a task fails, and keeps its error if restoring fails too', :aggregate_failures do
     allow(objects.fetch(:git)).to receive(:restore_release!).and_raise('no index')
     install(validate: ->(_context) { raise 'invalid' })

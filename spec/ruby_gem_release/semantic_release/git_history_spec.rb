@@ -68,4 +68,25 @@ RSpec.describe RubyGemRelease::SemanticRelease::GitHistory do
     git('config', '--local', 'core.repositoryformatversion', '999')
     expect { described_class.new.read(head: 'a' * 40) }.to raise_error(/Semantic history Git command failed/)
   end
+
+  it 'starts after the source commit of a release that pushed only its tag, and leaves out a release made from the same commit', :aggregate_failures do
+    source = commit('feat: Released')
+    git('checkout', '--quiet', '--detach')
+    commit("Prepare release 1.0.0\n\nBranch-Updates: none")
+    git('tag', 'v1.0.0')
+    git('checkout', '--quiet', 'master')
+    expect(described_class.new.read(head: source)).to include(last_release: nil, commits: [include('sha' => source)])
+
+    head = commit('fix: Repair')
+    history = described_class.new.read(head: head)
+    expect(history[:last_release]).to include('version' => '1.0.0')
+    expect(history[:commits].map { |entry| entry.fetch('sha') }).to eq([head])
+  end
+
+  it 'leaves out a release tag on the commit itself only when a release pushes only its tag', :aggregate_failures do
+    head = commit('feat: Released')
+    git('tag', 'v1.0.0')
+    expect(described_class.new.read(head: head)[:last_release]).to include('version' => '1.0.0')
+    expect(described_class.new.read(head: head, tag_only: true)[:last_release]).to be_nil
+  end
 end

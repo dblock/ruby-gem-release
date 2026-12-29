@@ -19,6 +19,30 @@ A new version must be higher than every release tagged on the current branch's h
 - raise the version file, if you use [channels](#prerelease-channels), which read it;
 - use `release_references:` instead of [`Version::References`](../versions.md), which updates files only during the bump.
 
+## Tag-Only Releases
+
+By default, a release pushes its commits to the branch. With `branch_updates: :none`, it pushes only the tag, and the branch stays as it is. Use this when branch rules refuse the push, or when you prefer to edit the version and the changelog yourself. The [design](https://github.com/dblock/releases-as-code/blob/master/DESIGN.md#tag-only-releases) has every rule.
+
+```ruby
+RubyGemRelease::Workflow::RubyGem.new(
+  version: RubyGemRelease::Version::RubyConstant.new(path: 'lib/example/version.rb', constant: 'VERSION'),
+  changelog: RubyGemRelease::Changelog::KeepAChangelog.new,
+  branch_updates: :none
+).install_tasks
+```
+
+Before you release `1.2.3`, merge a changelog section for it that has its date. Then dispatch the release with the version, such as `gh workflow run release.yml -f version=1.2.3`.
+
+- The `version` input is required, except for [channels](#prerelease-channels) and [semantic releases](semantic_ruby_gem.md#tag-only-releases). The version file can stay at any lower version, or at a placeholder such as `0.0.0`.
+- A release without a dated changelog section for the version stops before any edit. With `changelog: nil` or [generated notes](../changelogs.md#github-release-notes), no section is needed.
+- The version and reference edits go into a release commit that only the tag points at. When nothing changes, the tag is on the source commit.
+- `next_version:` must stay unset or `nil`.
+- The branch can move during the release. Several versions can be released from the same commit.
+- The release commit has a `Branch-Updates: none` trailer. It tells later releases that this version belongs to the branch.
+- A release takes GitHub's "latest" label only when its version is higher than the current latest release.
+
+To finish a failed release, run it again from the same commit with the same version. A custom `git:` object must have the same `branch_updates`.
+
 ## References
 
 Update other files that name the version. Each option maps file paths or `Dir.glob` patterns to regular expressions with a `version` capture:

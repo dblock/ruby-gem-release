@@ -16,7 +16,7 @@ Install `gh` and log in with `GH_TOKEN` or existing credentials. The token needs
 ## Options
 
 - `repository:` is `'OWNER/REPO'`. It defaults to `GITHUB_REPOSITORY`; outside Actions, `gh` uses the checkout.
-- `latest:` is `true`, `false`, or `nil` (default), which lets GitHub decide and leaves existing releases alone. Use `latest: false` on maintenance branches; the standard workflow does this on a [listed branch](../workflow/ruby_gem.md#branches).
+- `latest:` is `true`, `false`, `:highest`, or `nil` (default), which lets GitHub decide and leaves existing releases alone. `:highest` keeps a new release from replacing a latest release with a higher version. The standard workflow uses it for [tag-only releases](../workflow/ruby_gem.md#tag-only-releases). Use `latest: false` on maintenance branches; the standard workflow does this on a [listed branch](../workflow/ruby_gem.md#branches).
 
 A [prerelease](../workflow/ruby_gem.md#prereleases) or [channel](../workflow/ruby_gem.md#prerelease-channels) version is marked as a prerelease and not latest, whatever `latest:` says. When `INPUT_VERSION` names the channel, the tag and title use `v0.2.0-next.14`.
 

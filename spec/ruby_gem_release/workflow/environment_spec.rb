@@ -44,6 +44,38 @@ RSpec.describe RubyGemRelease::Workflow::Environment do
     expect(File.read(environment_file)).to include("GEMSPEC_VERSION=1.2.3\n", "RELEASE_VERSION=2.0.0\n", "SOURCE_COMMIT=initial-commit\n")
   end
 
+  it 'needs a version for a tag-only release, unless commits or a channel choose it', :aggregate_failures do
+    allow(git).to receive_messages(tag_commit: nil, tag_commits: {}, release_from: nil)
+    message = 'a tag-only release needs an explicit version, because the branch does not keep the released version; give the version to release'
+    expect { described_class.new(branch_updates: :none).capture! }.to raise_error(ArgumentError, message)
+    expect(File.read(environment_file)).to eq('')
+    ENV['INPUT_VERSION'] = 'next'
+    expect { described_class.new(branch_updates: :none, channels: ['next']).capture! }.not_to raise_error
+    ENV['INPUT_VERSION'] = '1.4.0'
+    expect { described_class.new(branch_updates: :none).capture! }.not_to raise_error
+    expect(RubyGemRelease::SourceControl::Git).to have_received(:new).with(hash_including(branch_updates: :none)).at_least(:once)
+  end
+
+  it 'finishes the release that a tag-only semantic release already made from the commit, unless a version is given', :aggregate_failures do
+    release = instance_double(RubyGemRelease::SourceControl::ReleaseHistory::Release, version: '1.1.0', commit: 'tagged')
+    allow(git).to receive(:release_from).with('initial-commit', version: nil).and_return(release)
+    allow(git).to receive(:release_from).with('initial-commit', version: '1.4.0').and_return(nil)
+    allow(git).to receive(:timestamp).with('tagged').and_return('1767225600')
+    environment = described_class.new(branch_updates: :none, semantic: true)
+    environment.capture!
+    expect(File.read(environment_file)).to include("RELEASE_FINISH_VERSION=1.1.0\n", "RELEASE_DATE=2026-01-01\n")
+    ENV['INPUT_VERSION'] = '1.4.0'
+    environment.capture!
+    expect(File.readlines(environment_file).grep(/RELEASE_FINISH_VERSION/).last).to eq("RELEASE_FINISH_VERSION=\n")
+  end
+
+  it 'selects the version to finish only without the version input' do
+    versions = [{}, { 'RELEASE_FINISH_VERSION' => '1.1.0' }, { 'INPUT_VERSION' => '1.4.0', 'RELEASE_FINISH_VERSION' => '1.1.0' }].map do |values|
+      described_class.selected_version(RubyGemRelease::ExecutionProvider.new(environment: values))
+    end
+    expect(versions).to eq(['', '1.1.0', '1.4.0'])
+  end
+
   it 'rejects unknown attestation kinds at capture, as the reusable workflow passes them', :aggregate_failures do
     ENV['INPUT_ATTESTATIONS'] = 'build-provenance'
     expect { described_class.new.capture! }.not_to raise_error

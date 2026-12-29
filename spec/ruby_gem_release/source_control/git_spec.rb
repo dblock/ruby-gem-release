@@ -372,6 +372,81 @@ RSpec.describe RubyGemRelease::SourceControl::Git do
     end
   end
 
+  context 'with branch_updates: :none' do
+    let(:git) { described_class.new(branch: 'master', directory: directory, branch_updates: :none) }
+
+    before { ENV['SOURCE_COMMIT'] = initial }
+
+    def commit_release(selected = release)
+      git.stage_changes! { File.write('version', "released #{selected.version}") }
+      git.commit!(selected)
+    end
+
+    def prepare(version = '1.2.3')
+      selected = release.with_version(version)
+      commit_release(selected)
+      git.tag!(selected)
+      selected
+    end
+
+    def advance
+      command('switch', '--quiet', 'master')
+      command('commit', '--quiet', '--allow-empty', '-m', 'Later')
+      command('push', '--quiet', 'origin', 'master')
+      command('switch', '--quiet', '--detach', 'v1.2.3')
+    end
+
+    it 'pushes only the tag, also after the branch moved, and leaves the checked-out branch alone', :aggregate_failures do
+      selected = prepare
+      advance
+      moved = command('rev-parse', 'origin/master')
+      2.times { git.push!(selected) }
+      expect(command('--git-dir', remote, 'rev-parse', 'master')).to eq(moved)
+      expect(command('--git-dir', remote, 'rev-parse', 'v1.2.3^')).to eq(initial)
+      expect(command('log', '-1', '--format=%B', 'v1.2.3')).to end_with('Branch-Updates: none')
+    end
+
+    it 'stops before publication when another run took the tag', :aggregate_failures do
+      commit_release
+      command('push', '--quiet', 'origin', "#{initial}:refs/tags/v1.2.3")
+      expect { git.tag!(release) }.to raise_error(/v1\.2\.3 already exists for another build; another run created it meanwhile/)
+    end
+
+    it 'never moves a tag that another run pushed after the checks', :aggregate_failures do
+      selected = prepare
+      command('push', '--quiet', 'origin', "#{initial}:refs/tags/v1.2.3")
+      expect { git.push!(selected) }.to raise_error(/already exists for another build/)
+      expect(command('--git-dir', remote, 'rev-parse', 'v1.2.3')).to eq(initial)
+    end
+
+    it 'stops when the source commit is no longer on the branch' do
+      commit_release
+      other = command('commit-tree', '-m', 'Rewritten', "#{initial}^{tree}")
+      command('push', '--quiet', '--force', 'origin', "#{other}:refs/heads/master")
+      expect { git.tag!(release) }.to raise_error(/must be on the remote branch master/)
+    end
+
+    it 'tells how to remove a tag that only the checkout has' do
+      2.times { |number| command('commit', '--quiet', '--allow-empty', '-m', "Other #{number}") }
+      command('tag', 'v1.2.3')
+      command('reset', '--quiet', '--hard', initial)
+      expect { git.check_newer_version!('1.2.3') }.to raise_error(ArgumentError, /only in this checkout.*`git tag --delete v1\.2\.3`/)
+    end
+
+    it 'names the highest stable version released from a commit', :aggregate_failures do
+      expect(git.release_from(initial)).to be_nil
+      %w[1.2.3 1.3.0 1.4.0.rc1].each do |version|
+        command('switch', '--quiet', '--detach', initial)
+        prepare(version)
+      end
+      expect(git.release_from(initial).version).to eq('1.3.0')
+    end
+
+    it 'accepts only known settings' do
+      expect { described_class.new(branch: 'master', branch_updates: true) }.to raise_error(ArgumentError, 'branch_updates must be :push or :none')
+    end
+  end
+
   context 'with release notes for the tag' do
     def notes
       "## What's Changed\r\n\n* Add a feature by @dev\n\n# Not a comment\n"

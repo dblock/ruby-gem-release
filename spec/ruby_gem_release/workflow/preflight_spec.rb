@@ -4,6 +4,7 @@ require 'spec_helper'
 require 'stringio'
 require 'ruby-gem-release/workflow/preflight'
 require 'ruby-gem-release/publisher/ruby_gems'
+require 'ruby-gem-release/changelog'
 
 RSpec.describe RubyGemRelease::Workflow::Preflight do
   let(:output) { StringIO.new }
@@ -65,6 +66,26 @@ RSpec.describe RubyGemRelease::Workflow::Preflight do
       described_class.new(publisher: instance_double(RubyGemRelease::Publisher::RubyGems, authentication: 'none'), provider: provider,
                           output: output, floating_tags: %i[major minor]).check!
       expect(RubyGemRelease::Workflow::GitHubPermissions).to have_received(:new).with(hash_including(floating_tags: %w[v1 v1.2]))
+    end
+
+    it 'checks only the push of the tag for a tag-only release, whose version file is a placeholder', :aggregate_failures do
+      environment['INPUT_VERSION'] = '1.4.0'
+      changelog = instance_double(RubyGemRelease::Changelog::KeepAChangelog, released?: true)
+      described_class.new(publisher: RubyGemRelease::Publisher.new, provider: provider, output: output, tag_only: true, dated_changelog: changelog, floating_tags: %i[major]).check!
+      expect(RubyGemRelease::Workflow::GitHubPermissions).to have_received(:new).with(hash_including(tag: 'v1.4.0', push: :tag, floating_tags: %w[v1]))
+      expect(output.string).to start_with("Skipped branch push checks: a tag-only release pushes only its tag\nVerified the dated changelog section for 1.4.0\n")
+    end
+
+    it 'checks the push of a placeholder tag when commits choose the version of a tag-only release' do
+      described_class.new(publisher: RubyGemRelease::Publisher.new, provider: provider, output: output, tag_only: true, floating_tags: %i[major]).check!
+      expect(RubyGemRelease::Workflow::GitHubPermissions).to have_received(:new).with(hash_including(tag: 'v0.0.0-preflight', push: :tag, floating_tags: %w[v0]))
+    end
+
+    it 'fails a tag-only release without the dated changelog section' do
+      environment['INPUT_VERSION'] = '1.4.0'
+      changelog = instance_double(RubyGemRelease::Changelog::KeepAChangelog, released?: false)
+      preflight = described_class.new(publisher: RubyGemRelease::Publisher.new, provider: provider, output: output, tag_only: true, dated_changelog: changelog)
+      expect { preflight.check! }.to raise_error(ArgumentError, /the changelog has no dated section for 1\.4\.0/)
     end
 
     it 'checks only the push of the computed channel tag for a prerelease channel run' do

@@ -65,6 +65,12 @@ RSpec.describe RubyGemRelease::Configuration do
     expect(configure({ 'changelog-format' => 'github-release-notes', 'changelog' => 'CHANGES.md' })[:changelog]).to be_a(RubyGemRelease::Changelog::GitHubReleaseNotes)
   end
 
+  it 'maps branch-updates to its keyword and refuses other values', :aggregate_failures do
+    expect(configure({ 'branch-updates' => 'none' })).to include(branch_updates: :none)
+    expect(configure({ 'branch-updates' => 'push' })).to include(branch_updates: :push)
+    expect { configure({ 'branch-updates' => false }) }.to raise_error(/branch-updates must be "push" or "none"/)
+  end
+
   it 'maps the settings to workflow keywords', :aggregate_failures do
     options = configure({ 'version-file' => 'lib/example/version.rb', 'next-version' => 'disabled', 'destinations' => ['github'],
                           'channels' => { 'next' => {}, 'beta' => { 'destinations' => %w[rubygems github], 'keep' => 2 } },

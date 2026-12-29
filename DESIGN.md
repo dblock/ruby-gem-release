@@ -6,30 +6,31 @@ The [Releases as Code design](https://github.com/dblock/releases-as-code/blob/ma
 
 ## Component Boundaries
 
-| Component                   | Responsibility                                                                 |
-| ---                         | ---                                                                            |
-| `Workflow::RubyGem`         | Install the manual release tasks.                                              |
-| `Workflow::ReviewedRubyGem` | Publish an existing signed tag without editing or pushing Git changes.         |
-| `Workflow::SemanticRubyGem` | Pick the version from commits, then publish in the same order.                 |
-| `Tasks`                     | Register callbacks, build contexts, and report failures.                       |
-| `ExecutionProvider`         | Pass inputs and exports between steps; supply run metadata and authentication. |
-| `Workflow::Environment`     | Check the checkout and read package metadata before and after preparation.     |
-| `Workflow::State`           | Store callback data in a private JSON file.                                    |
-| `Package::RubyGem`          | Read metadata, build reproducibly, and verify the exact gem file.              |
-| `Publisher::RubyGems`       | Authenticate, check whether the version exists, upload, and wait to see it.    |
-| `SourceControl::Git`        | Stage edits, detect concurrent changes, commit, tag, and push.                 |
-| `ReleaseHost::GitHub`       | Create the GitHub Release after the remote tag exists.                         |
-| `Assets`                    | Build, retain, inventory, and check project files attached to the release.     |
-| `Sbom`                      | Check the project's SBOM and retain the copy that is published and signed.     |
-| `GeneratedSbom`             | Generate the SBOM of the built gems from their lockfile, and retain it.        |
-| `Downloads`                 | Download listed files into ignored directories before anything is built.       |
-| `ContainerPublisher`        | Push image archives among the release assets to container registries.          |
+| Component                       | Responsibility                                                                  |
+| ---                             | ---                                                                             |
+| `Workflow::RubyGem`             | Install the manual release tasks.                                               |
+| `Workflow::ReviewedRubyGem`     | Publish an existing signed tag without editing or pushing Git changes.          |
+| `Workflow::SemanticRubyGem`     | Pick the version from commits, then publish in the same order.                  |
+| `Tasks`                         | Register callbacks, build contexts, and report failures.                        |
+| `ExecutionProvider`             | Pass inputs and exports between steps; supply run metadata and authentication.  |
+| `Workflow::Environment`         | Check the checkout and read package metadata before and after preparation.      |
+| `Workflow::State`               | Store callback data in a private JSON file.                                     |
+| `Package::RubyGem`              | Read metadata, build reproducibly, and verify the exact gem file.               |
+| `Publisher::RubyGems`           | Authenticate, check whether the version exists, upload, and wait to see it.     |
+| `SourceControl::Git`            | Stage edits, detect concurrent changes, commit, tag, and push.                  |
+| `SourceControl::ReleaseHistory` | Read which releases belong to a branch, including those that pushed only a tag. |
+| `ReleaseHost::GitHub`           | Create the GitHub Release after the remote tag exists.                          |
+| `Assets`                        | Build, retain, inventory, and check project files attached to the release.      |
+| `Sbom`                          | Check the project's SBOM and retain the copy that is published and signed.      |
+| `GeneratedSbom`                 | Generate the SBOM of the built gems from their lockfile, and retain it.         |
+| `Downloads`                     | Download listed files into ignored directories before anything is built.        |
+| `ContainerPublisher`            | Push image archives among the release assets to container registries.           |
 
 Execution platform, registry, and release host are independent choices. Built-in support covers GitHub Actions, RubyGems, GitHub Releases, and [container images](docs/containers.md). A release host needs only an idempotent `publish!(release, package:)`, which also takes `assets:` when release assets are configured; there is no base class. Class, documentation, and spec paths mirror namespaces.
 
 ## Lifecycle and Publication
 
-Both interfaces run one fixed [step order](docs/actions/release.md#execution), exposed as Rake tasks. Components and hooks can be replaced or added, but they cannot reorder the publication guards. Publication uploads the gem, then pushes the commit and tag together, so a failed upload pushes nothing. A prerelease channel pushes its tag first, to hold the build number.
+Both interfaces run one fixed [step order](docs/actions/release.md#execution), exposed as Rake tasks. Components and hooks can be replaced or added, but they cannot reorder the publication guards. Publication uploads the gem, then pushes the commit and tag together, so a failed upload pushes nothing. A prerelease channel pushes its tag first, to hold the build number. A [tag-only release](docs/workflow/ruby_gem.md#tag-only-releases) pushes only its tag, after the gem.
 
 The `preserve` step saves the built gem and a Git bundle as a workflow artifact before anything is published. The workflow downloads that upload again by the ID the upload step returned, through the REST API, and checks its run, attempt, digest, and bytes. This reads only what the same attempt uploaded, so it is not artifact discovery. [Build provenance](docs/actions/release.md#build-provenance) is attested after that check through `actions/attest` in YAML, since signing needs the job's OIDC token. Publication rebuilds the files and checks that they are the attested ones, and that every requested kind was made. An SBOM is a second attestation over the same subjects, because `actions/attest` takes one predicate for each step. It signs a copy of the retained SBOM at a fixed path, since an empty `sbom-path` would silently sign provenance instead. A container image is attested by its index digest, which the release computes from the retained archives with the same code that writes the index to the registry. The index bytes must therefore never change for the same image.
 
@@ -40,6 +41,8 @@ Keep both YAML interfaces thin and consistent. The reusable workflow does not re
 ## Ruby Specifics
 
 Each Actions step runs in a separate process, so every process rebuilds the workflow from the Rakefile. Callbacks receive a frozen [context](docs/execution.md) that is plain data, not a platform client, and domain operations receive only the immutable `Release`. See [tasks](docs/tasks.md).
+
+A new run of a tag-only semantic release finds the release that its source commit already has when it captures the checkout. It passes that version to the later steps in `RELEASE_FINISH_VERSION`, like an explicit version.
 
 Persisted state is a private file outside the checkout. It holds only the semantic decision or generated release notes, and the next development version, with no format version or migrations. Corrupt state fails rather than being guessed at.
 
