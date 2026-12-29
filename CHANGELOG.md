@@ -20,6 +20,7 @@
 - [#156](https://github.com/dblock/ruby-gem-release/pull/156): Accept the merged pull request of the last release after the default branch is renamed, and on a maintenance branch cut after the merge. Refuse a new release from a commit before the merge, which published the same changelog entries again - [@dblock](https://github.com/dblock).
 - [#157](https://github.com/dblock/ruby-gem-release/pull/157): Keep the notes of a GitHub Release that already exists when a release runs again, even if a person edited them - [@dblock](https://github.com/dblock).
 - [#158](https://github.com/dblock/ruby-gem-release/pull/158): Stop when the GitHub Release already has a gem file with different content, instead of replacing it - [@dblock](https://github.com/dblock).
+- [#160](https://github.com/dblock/ruby-gem-release/pull/160): Do not require push access to the branch in the preflight of a reviewed release, which pushes nothing - [@dblock](https://github.com/dblock).
 - Your contribution here.
 
 ## 0.12.0 (2026/12/22)

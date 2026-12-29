@@ -20,6 +20,15 @@ module RubyGemRelease
       FLOATING_TAG_BLOCKERS = %w[creation update non_fast_forward required_signatures].freeze
       PUSHES = %i[branch tag].freeze
 
+      # Checks that the token can create a GitHub Release. That needs contents: write, as a push does, so the
+      # dry run of a push to a tag that does not exist shows it.
+      def self.check_release!(tag:, remote: 'origin')
+        SourceControl::Git.command('push', '--dry-run', '--porcelain', remote, "HEAD:refs/tags/#{tag}")
+        'Verified GitHub access to create the GitHub Release'
+      rescue RuntimeError => e
+        raise "GitHub token cannot create the GitHub Release; grant contents: write. #{e.message}"
+      end
+
       # push: :branch checks the branch and any tag; push: :tag, as for a prerelease channel run or a tag-only release, checks only the tag.
       # advise: says that the workflow has a branch_updates: setting to recommend.
       def initialize(branch:, tag: nil, api: GitHubAPI.new, remote: 'origin', push: :branch, floating_tags: [], advise: false)

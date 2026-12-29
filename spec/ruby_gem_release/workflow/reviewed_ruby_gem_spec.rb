@@ -42,6 +42,42 @@ RSpec.describe RubyGemRelease::Workflow::ReviewedRubyGem do
     expect(objects.fetch(:publisher)).to have_received(:verify_visible!).with(have_attributes(version: '1.2.3'), package: objects.fetch(:package))
   end
 
+  context 'with preflight on GitHub Actions' do
+    let(:provider) do
+      RubyGemRelease::ExecutionProvider::GitHub.new(environment: values.merge('GITHUB_ACTIONS' => 'true', 'DEFAULT_BRANCH' => 'main', 'GITHUB_REPOSITORY' => 'owner/example'))
+    end
+
+    before do
+      rules = [{ 'type' => 'pull_request', 'ruleset_source' => 'owner/example', 'ruleset_id' => 1 }]
+      api = instance_double(RubyGemRelease::GitHubAPI)
+      allow(api).to receive(:get) { |path| rules if path.start_with?('rules/branches/') }
+      allow(RubyGemRelease::GitHubAPI).to receive(:new).and_return(api)
+      allow(RubyGemRelease::SourceControl::Git).to receive(:command).and_return('')
+      allow(objects.fetch(:publisher)).to receive(:authentication).and_return('none')
+    end
+
+    def preflight(**)
+      described_class.new(branches: ['7-2-stable'], provider: provider, **objects, **).install_tasks
+      Rake::Task['release:workflow:preflight'].invoke
+    end
+
+    it 'checks access to create the GitHub Release, but no push to the branch and no rules' do
+      expect { preflight(host: RubyGemRelease::ReleaseHost::GitHub.new(repository: 'owner/example')) }.to output(/^Verified GitHub access to create the GitHub Release$/).to_stdout
+      expect(RubyGemRelease::SourceControl::Git).to have_received(:command).with('push', '--dry-run', '--porcelain', 'origin', 'HEAD:refs/tags/v0.0.0-preflight').once
+    end
+
+    it 'names the missing permission' do
+      allow(RubyGemRelease::SourceControl::Git).to receive(:command).and_raise(RuntimeError, 'Git command failed: Permission denied (403)')
+      expect { preflight(host: RubyGemRelease::ReleaseHost::GitHub.new(repository: 'owner/example')) }
+        .to raise_error(/GitHub token cannot create the GitHub Release; grant contents: write/).and output.to_stdout
+    end
+
+    it 'needs no write access without a GitHub Release' do
+      expect { preflight(host: nil) }.to output(/^Skipped GitHub permissions: this release pushes nothing and creates no GitHub Release$/).to_stdout
+      expect(RubyGemRelease::SourceControl::Git).not_to have_received(:command).with('push', any_args)
+    end
+  end
+
   it 'builds assets from the reviewed commit before preserving it and attaches them' do
     assets = instance_double(RubyGemRelease::Assets, package_command: ['make'], build!: nil, artifacts: [])
     allow(objects.fetch(:package)).to receive(:artifact).and_return('example-1.2.3.gem')
