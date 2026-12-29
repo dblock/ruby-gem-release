@@ -18,6 +18,7 @@
 - [#154](https://github.com/dblock/ruby-gem-release/pull/154): Add your own CycloneDX files to a generated SBOM with `include`, such as a list of npm packages in an image - [@dblock](https://github.com/dblock).
 - [#155](https://github.com/dblock/ruby-gem-release/pull/155): Stop the release when a hook or a command commits, or moves `HEAD` or the release tag. The tag could then name a commit that the files were not built from - [@dblock](https://github.com/dblock).
 - [#156](https://github.com/dblock/ruby-gem-release/pull/156): Accept the merged pull request of the last release after the default branch is renamed, and on a maintenance branch cut after the merge. Refuse a new release from a commit before the merge, which published the same changelog entries again - [@dblock](https://github.com/dblock).
+- [#157](https://github.com/dblock/ruby-gem-release/pull/157): Keep the notes of a GitHub Release that already exists when a release runs again, even if a person edited them - [@dblock](https://github.com/dblock).
 - Your contribution here.
 
 ## 0.12.0 (2026/12/22)

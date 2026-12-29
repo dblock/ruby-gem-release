@@ -338,26 +338,39 @@ RSpec.describe RubyGemRelease::ReleaseHost::GitHub do
       expect(Open3).not_to have_received(:capture3).with('gh', 'release', any_args)
     end
 
-    it 'replaces differing metadata, explicit notes and assets, then treats matching outputs as complete' do
-      metadata[:draft] = true
-      semantic = RubyGemRelease::Release.new(version: release.version, gemspec_version: release.gemspec_version, date: release.date, notes: 'Expected notes')
-      metadata[:body] = 'Other notes'
+    it 'replaces differing metadata and assets, then treats matching outputs as complete' do
+      metadata[:prerelease] = true
       metadata[:assets].first[:digest] = "sha256:#{'0' * 64}"
-      notes_path = nil
-      allow(Open3).to receive(:capture3).with('gh', 'release', 'edit', any_args) do |*arguments|
-        notes_path = arguments[arguments.index('--notes-file') + 1]
-        expect(File.read(notes_path)).to eq(semantic.notes)
-        metadata.merge!(draft: false, body: semantic.notes)
+      allow(Open3).to receive(:capture3).with('gh', 'release', 'edit', any_args) do
+        metadata[:prerelease] = false
         ['', '', status]
       end
       allow(Open3).to receive(:capture3).with('gh', 'release', 'upload', any_args) do
         metadata[:assets].first[:digest] = "sha256:#{Digest::SHA256.file(artifact).hexdigest}"
         ['', '', status]
       end
-      2.times { publisher.publish!(semantic, artifacts: [artifact]) }
+      2.times { publisher.publish!(release, artifacts: [artifact]) }
       expect(Open3).to have_received(:capture3).with('gh', 'release', 'edit', any_args).once
       expect(Open3).to have_received(:capture3).with('gh', 'release', 'upload', 'v1.2.3', '--clobber', '--repo', 'example/gem', artifact).once
-      expect(File).not_to exist(notes_path)
+    end
+
+    context 'with notes that a person edited' do
+      def noted
+        RubyGemRelease::Release.new(version: '1.2.3', gemspec_version: '1.2.3', date: release.date, notes: 'Changelog notes')
+      end
+
+      before { metadata[:body] = 'Edited notes' }
+
+      it 'keeps the notes' do
+        publisher.publish!(noted, artifacts: [artifact])
+        expect(Open3).not_to have_received(:capture3).with('gh', 'release', any_args)
+      end
+
+      it 'corrects a wrong flag without writing the notes' do
+        metadata[:prerelease] = true
+        publisher.publish!(noted, artifacts: [artifact])
+        expect(Open3).to have_received(:capture3).with('gh', 'release', 'edit', 'v1.2.3', '--title', 'v1.2.3', '--draft=false', '--prerelease=false', '--repo', 'example/gem')
+      end
     end
 
     it 'rejects a conflicting tag rather than editing a different release' do

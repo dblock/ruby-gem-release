@@ -32,9 +32,9 @@ module RubyGemRelease
           @attributes.fetch('html_url')
         end
 
+        # The notes are written only on creation, so notes that a person edited since then stay.
         def changed?(release)
           expected = { 'name' => Version::Channel.tag(release.version), 'draft' => false, 'prerelease' => Version::Components.prerelease?(release.version) }
-          expected['body'] = release.notes if release.notes
           expected.any? { |key, value| @attributes[key] != value } || latest_changed?(release)
         end
 

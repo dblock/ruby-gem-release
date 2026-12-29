@@ -163,7 +163,7 @@ module RubyGemRelease
         create_release(release, paths, attempt: attempt + 1)
       end
 
-      def run_with_notes(arguments, notes, paths = [])
+      def run_with_notes(arguments, notes, paths)
         return Open3.capture3(*arguments, *paths) if notes.nil?
 
         Tempfile.create(['ruby-gem-release-notes-', '.md']) do |file|
@@ -178,7 +178,7 @@ module RubyGemRelease
         arguments = ['gh', 'release', 'edit', tag, '--title', tag, '--draft=false', "--prerelease=#{prerelease?(release)}"]
         arguments.push("--latest=#{latest(release)}") unless latest(release).nil?
         arguments.push('--repo', @repository) if @repository
-        _output, error, status = run_with_notes(arguments, release.notes)
+        _output, error, status = Open3.capture3(*arguments)
         raise "GitHub Release update failed: #{error.strip}" unless status.success?
       end
 
