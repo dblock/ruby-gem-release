@@ -9,8 +9,10 @@ module RubyGemRelease
       @repository = repository || '{owner}/{repo}'
     end
 
-    def get(path)
-      output, error, status = Open3.capture3('gh', 'api', '--include', endpoint(path))
+    # The version selects the version of the GitHub API. Without it, the command-line tool or GitHub chooses one.
+    def get(path, version: nil)
+      header = version ? ['--header', "X-GitHub-Api-Version: #{version}"] : []
+      output, error, status = Open3.capture3('gh', 'api', '--include', endpoint(path), *header)
       headers, body = output.split(/\r?\n\r?\n/, 2)
       code = headers.to_s[%r{\AHTTP/[\d.]+ (\d{3})}, 1]
       return if code == '404'
@@ -40,9 +42,9 @@ module RubyGemRelease
     end
 
     # Returns every item of a list endpoint, following pages of 100. A 404 is an empty list, or with required: an error.
-    def list(path, required: false)
+    def list(path, required: false, version: nil)
       (1..).each_with_object([]) do |page, items|
-        batch = get("#{path}#{path.include?('?') ? '&' : '?'}per_page=100&page=#{page}")
+        batch = get("#{path}#{path.include?('?') ? '&' : '?'}per_page=100&page=#{page}", version: version)
         raise 'GitHub API request failed (HTTP 404)' if batch.nil? && required
 
         batch ||= []

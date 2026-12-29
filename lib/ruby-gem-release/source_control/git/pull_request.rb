@@ -27,6 +27,26 @@ module RubyGemRelease
           release if release && release.updates == ReleaseHistory::PULL_REQUEST && !ancestor?(release.commit, remote_head)
         end
 
+        # The last release of the branch whose source commit is before or after the checked-out commit, or nil. Without the merge
+        # of that release, the checked-out commit still lists its changelog entries as unreleased. Other releases, such as one of a
+        # maintenance branch that was merged back, are on another line.
+        def repeated_release
+          release_history.of(fetched_head).sort_by(&:number).reverse.find { |release| ancestor?(head, release.source) || ancestor?(release.source, head) }
+        end
+
+        # Whether the branch has a commit, which a pull request can also have merged into another branch.
+        def merged_into_branch?(commit)
+          return false if commit.nil?
+
+          _output, _error, status = Open3.capture3('git', 'cat-file', '-e', "#{commit}^{commit}")
+          status.success? && ancestor?(commit, fetched_head)
+        end
+
+        # Whether the branch has a commit that the checked-out commit does not include.
+        def behind?(commit)
+          merged_into_branch?(commit) && !ancestor?(commit, head)
+        end
+
         # Whether the checked-out commit adds anything to the branch.
         def ahead?
           !ancestor?(head, fetched_head)

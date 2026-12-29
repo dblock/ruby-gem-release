@@ -44,6 +44,12 @@ RSpec.describe RubyGemRelease::GitHubAPI do
     expect(Open3).to have_received(:capture3).with('gh', 'api', '--include', 'repos/owner/example/releases?type=x&per_page=100&page=1')
   end
 
+  it 'asks for a version of the API', :aggregate_failures do
+    allow(Open3).to receive(:capture3).and_return(["HTTP/2.0 200 OK\r\n\r\n[]", '', instance_double(Process::Status, success?: true)])
+    expect(described_class.new(repository: 'owner/example').list('pulls', version: '2022-11-28')).to eq([])
+    expect(Open3).to have_received(:capture3).with('gh', 'api', '--include', 'repos/owner/example/pulls?per_page=100&page=1', '--header', 'X-GitHub-Api-Version: 2022-11-28')
+  end
+
   it 'deletes a resource, treating one that is already gone as deleted, and raises on other failures', :aggregate_failures do
     api = described_class.new(repository: 'owner/example')
     allow(Open3).to receive(:capture3).and_return(["HTTP/2.0 204 No Content\r\n\r\n", '', instance_double(Process::Status, success?: true)])

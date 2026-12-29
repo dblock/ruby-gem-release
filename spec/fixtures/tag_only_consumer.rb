@@ -21,6 +21,7 @@ options = {
 }
 options[:tag_updates] = ENV['CONSUMER_TAG_UPDATES'].to_sym if ENV['CONSUMER_TAG_UPDATES']
 options[:release_references] = { 'README.md' => [/version (?<version>[\d.]+)/] } if ENV['CONSUMER_REFERENCES']
+options[:branches] = ENV['CONSUMER_BRANCHES'].split if ENV['CONSUMER_BRANCHES']
 options[:changelog] = nil if ENV['CONSUMER_CHANGELOG'] == 'none'
 options[:assets] = RubyGemRelease::Assets.new(files: ['dist/*.txt'], package_command: ['sh', '-c', ENV.fetch('CONSUMER_PACKAGE_COMMAND')], artifact_check_command: ['true']) if ENV['CONSUMER_PACKAGE_COMMAND']
 options[:destinations] = [:github] if ENV['CONSUMER_GITHUB_ONLY']

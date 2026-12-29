@@ -56,8 +56,11 @@ RSpec.describe 'Pull request release integration' do
   end
 
   def add_note(project, note)
-    changelog = remote(project, 'show', 'master:CHANGELOG.md').sub(/^## \[Unreleased\]\n*/, '')
-    commit(project, note, 'CHANGELOG.md', "#{changelog.sub("# Changelog\n\n", "# Changelog\n\n## [Unreleased]\n\n### Fixed\n\n- #{note}\n\n").strip}\n")
+    commit(project, note, 'CHANGELOG.md', with_note(remote(project, 'show', 'master:CHANGELOG.md'), note))
+  end
+
+  def with_note(changelog, note)
+    "#{changelog.sub(/^## \[Unreleased\]\n*/, '').sub("# Changelog\n\n", "# Changelog\n\n## [Unreleased]\n\n### Fixed\n\n- #{note}\n\n").strip}\n"
   end
 
   def pull_requests_path(project)
@@ -84,7 +87,31 @@ RSpec.describe 'Pull request release integration' do
       project.git('commit', '--quiet', '-m', "Release #{branch.delete_prefix('release/v')} (#1)")
     end
     project.git('push', '--quiet', 'origin', 'master')
-    change_pull_request(project, state: 'merged')
+    change_pull_request(project, state: 'merged', merge_commit: project.git('rev-parse', 'HEAD'))
+  end
+
+  # Brings the maintenance release 0.1.1 to its branch, and then that branch to master, whose changelog wins.
+  def merge_maintenance(project, method)
+    project.git('switch', '--quiet', '--detach', 'origin/0-1-stable')
+    project.git('fetch', '--quiet', 'origin')
+    project.git('merge', '--quiet', *(method == :squash ? %w[--squash] : %w[--no-ff --no-edit]), 'origin/release/v0.1.1')
+    project.git('commit', '--quiet', '--message', 'Release 0.1.1 (#2)') if method == :squash
+    project.git('push', '--quiet', 'origin', 'HEAD:0-1-stable')
+    change_pull_request(project, state: 'merged', merge_commit: project.git('rev-parse', 'HEAD'))
+    merged = project.git('rev-parse', 'HEAD')
+    checkout(project)
+    project.git('merge', '--quiet', '--no-ff', '--no-edit', '--strategy', 'ours', merged)
+    project.git('push', '--quiet', 'origin', 'master')
+  end
+
+  # Pushes a commit with a changelog entry to a new branch, and runs the next release from that branch.
+  def add_note_on(project, branch, from)
+    checkout(project, from)
+    changelog = File.join(project.checkout, 'CHANGELOG.md')
+    File.write(changelog, with_note(File.read(changelog), 'A repair'))
+    project.git('commit', '--quiet', '--all', '--message', 'A repair')
+    project.git('push', '--quiet', 'origin', "HEAD:refs/heads/#{branch}")
+    project.environment['SOURCE_REF'] = "refs/heads/#{branch}"
   end
 
   def block_pull_requests(project)
@@ -153,6 +180,128 @@ RSpec.describe 'Pull request release integration' do
       File.write(pull_requests_path(project), '[]')
       expect { release(project, version: '0.2.0') }.to raise_error(%r{has no pull request from release/v0\.1\.0 into master; run the release of 0\.1\.0 again from commit #{source}})
       expect(remote(project, 'tag')).to eq('v0.1.0')
+    end
+  end
+
+  %i[rebase squash].each do |method|
+    it "releases after the default branch is renamed, when the pull request was merged with #{method}", :aggregate_failures do
+      with_release_project do |project|
+        write_project(project)
+        release(project)
+        merge(project, method)
+        add_note_on(project, 'main', 'origin/master')
+        remote(project, 'symbolic-ref', 'HEAD', 'refs/heads/main')
+        project.git('push', '--quiet', 'origin', '--delete', 'master')
+        project.environment['DEFAULT_BRANCH'] = 'main'
+        release(project, version: '0.2.0', from: 'origin/main')
+        expect(remote(project, 'tag')).to eq("v0.1.0\nv0.2.0")
+        expect(pull_requests(project).map { |item| item.fetch('base') }).to eq(%w[master main])
+      end
+    end
+
+    it "releases from a branch cut after the pull request was merged with #{method}, but not from one cut before", :aggregate_failures do
+      with_release_project do |project|
+        source = write_project(project)
+        project.environment['CONSUMER_BRANCHES'] = 'master 0-1-stable old-stable'
+        release(project)
+        merge(project, method)
+        add_note_on(project, 'old-stable', source)
+        expect { release(project, version: '0.1.1', from: 'origin/old-stable') }.to raise_error(/does not go to old-stable.*merge the tag v0\.1\.0 into old-stable, before the next release/)
+        add_note_on(project, '0-1-stable', 'origin/master')
+        release(project, version: '0.1.1', from: 'origin/0-1-stable')
+        expect(remote(project, 'tag')).to eq("v0.1.0\nv0.1.1")
+        expect(pull_requests(project).last.fetch('base')).to eq('0-1-stable')
+      end
+    end
+  end
+
+  %i[rebase squash merge].each do |method|
+    it "refuses a new release from a commit before a merge with #{method}", :aggregate_failures do
+      with_release_project do |project|
+        source = write_project(project)
+        release(project)
+        merge(project, method)
+        expect { release(project, version: '0.2.0', from: source) }.to raise_error(/commit #{source} does not include the merge of the last release 0\.1\.0 into master; run the release from a newer commit of master/)
+        expect(remote(project, 'tag')).to eq('v0.1.0')
+      end
+    end
+
+    it "runs a release again from its own commit after a merge with #{method}", :aggregate_failures do
+      with_release_project do |project|
+        source = write_project(project)
+        release(project)
+        merge(project, method)
+        release(project, version: '0.1.0', from: source)
+        expect(remote(project, 'tag')).to eq('v0.1.0')
+        expect(pull_requests(project).size).to eq(1)
+      end
+    end
+  end
+
+  %i[squash merge].each do |method|
+    it "finishes a release after a maintenance release reached the branch with #{method}", :aggregate_failures do
+      with_release_project do |project|
+        write_project(project)
+        project.environment['CONSUMER_BRANCHES'] = 'master 0-1-stable'
+        release(project)
+        merge(project, method)
+        add_note_on(project, '0-1-stable', 'v0.1.0')
+        project.environment['SOURCE_REF'] = 'refs/heads/master'
+        add_note(project, 'A feature')
+        source = project.git('rev-parse', 'origin/master')
+        project.environment['CONSUMER_FAILURE'] = 'push'
+        expect { release(project, version: '0.2.0') }.to raise_error(/The service is unavailable/)
+        %w[CONSUMER_FAILURE RELEASE_TEST_FAILURES].each { |name| project.environment.delete(name) }
+        project.environment['SOURCE_REF'] = 'refs/heads/0-1-stable'
+        release(project, version: '0.1.1', from: 'origin/0-1-stable')
+        project.environment['SOURCE_REF'] = 'refs/heads/master'
+        merge_maintenance(project, method)
+        release(project, version: '0.2.0', from: source)
+        expect(remote(project, 'tag')).to eq("v0.1.0\nv0.1.1\nv0.2.0")
+      end
+    end
+
+    it "refuses a commit from before a merge with #{method}, also after a maintenance release reached the branch", :aggregate_failures do
+      with_release_project do |project|
+        write_project(project)
+        project.environment['CONSUMER_BRANCHES'] = 'master 0-1-stable'
+        release(project)
+        commit(project, 'A later change')
+        source = project.git('rev-parse', 'origin/master')
+        merge(project, method)
+        refused = /commit #{source} does not include the merge of the last release 0\.1\.0 into master/
+        expect { release(project, version: '0.2.0', from: source) }.to raise_error(refused)
+        add_note_on(project, '0-1-stable', 'v0.1.0')
+        release(project, version: '0.1.1', from: 'origin/0-1-stable')
+        project.environment['SOURCE_REF'] = 'refs/heads/master'
+        merge_maintenance(project, method)
+        expect { release(project, version: '0.2.0', from: source) }.to raise_error(refused)
+        expect(remote(project, 'tag')).to eq("v0.1.0\nv0.1.1")
+      end
+    end
+  end
+
+  it 'refuses a new release from a commit before a release that was pushed to the branch' do
+    with_release_project do |project|
+      source = write_project(project)
+      project.environment['CONSUMER_BRANCH_UPDATES'] = 'push'
+      release(project, version: '0.1.0')
+      project.environment['CONSUMER_BRANCH_UPDATES'] = 'pull_request'
+      expect { release(project, version: '0.2.0', from: source) }.to raise_error(/does not include the merge of the last release 0\.1\.0/)
+    end
+  end
+
+  it 'needs a pull request into the branch when the merge commit is not known', :aggregate_failures do
+    with_release_project do |project|
+      write_project(project)
+      project.environment['CONSUMER_BRANCHES'] = 'master 0-1-stable'
+      release(project)
+      merge(project, :squash)
+      add_note_on(project, '0-1-stable', 'origin/master')
+      [nil, 'f' * 40].each do |commit|
+        change_pull_request(project, merge_commit: commit)
+        expect { release(project, version: '0.1.1', from: 'origin/0-1-stable') }.to raise_error(/does not go to 0-1-stable/)
+      end
     end
   end
 

@@ -84,7 +84,7 @@ module RubyGemRelease
       end
 
       def pull_request(item)
-        PullRequest.new(url: item.fetch('url'), state: item.fetch('state').to_sym, base: item.fetch('base'))
+        PullRequest.new(url: item.fetch('url'), state: item.fetch('state').to_sym, base: item.fetch('base'), merge_commit: item['merge_commit'])
       end
 
       def asset_copies(release, assets)

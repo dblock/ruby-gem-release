@@ -8,7 +8,7 @@ RSpec.describe RubyGemRelease::ReleaseHost::GitHub::PullRequests do
   let(:pulls) { described_class.new(repository: 'Owner/example', api: api) }
 
   def item(number, repository: 'owner/example', ref: 'release/v1.2.3', state: 'open', merged_at: nil)
-    { 'html_url' => "https://github.com/owner/example/pull/#{number}", 'state' => state, 'merged_at' => merged_at,
+    { 'html_url' => "https://github.com/owner/example/pull/#{number}", 'state' => state, 'merged_at' => merged_at, 'merge_commit_sha' => "c#{number}",
       'head' => { 'ref' => ref, 'repo' => repository && { 'full_name' => repository } }, 'base' => { 'ref' => 'master' } }
   end
 
@@ -19,7 +19,8 @@ RSpec.describe RubyGemRelease::ReleaseHost::GitHub::PullRequests do
     found = pulls.from('release/v1.2.3')
     expect(found.map { |pull| [pull.url[/\d+\z/], pull.state, pull.base] }).to eq([['4', :open, 'master'], ['3', :merged, 'master'], ['2', :closed, 'master']])
     expect(found.map { |pull| [pull.open?, pull.merged?] }).to eq([[true, false], [false, true], [false, false]])
-    expect(api).to have_received(:list).with('pulls?state=all&head=Owner%3Arelease%2Fv1.2.3&sort=created&direction=desc', required: true)
+    expect(found.map(&:merge_commit)).to eq([nil, 'c3', nil])
+    expect(api).to have_received(:list).with('pulls?state=all&head=Owner%3Arelease%2Fv1.2.3&sort=created&direction=desc', required: true, version: '2022-11-28')
   end
 
   it 'opens a pull request', :aggregate_failures do
