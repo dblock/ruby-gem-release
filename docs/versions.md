@@ -57,7 +57,7 @@ version = RubyGemRelease::Version::References.new(
 - `references:` is required: file paths or `Dir.glob` patterns mapped to arrays of regular expressions that capture `version`. List only your project's references, not the version value itself.
 - Globs skip hidden files and may match nothing. A missing literal path raises. A file selected twice gets all its patterns, in order.
 - `increment!` passes `from:`, `part:`, and other keywords to the wrapped object. It reads all reference files before the version changes, so unreadable files and unmatched captures raise first. A later write error can leave partial changes; retry with the same `from:`.
-- A match in a file in `.github/workflows` stops the release before publication, because the token of a workflow cannot push the next development commit. With `next_version: nil`, there is no such commit and no check.
+- A match in a file in `.github/workflows` stops the release before publication, because the token of a workflow cannot push the next development commit. It stops whatever token you use. With `next_version: nil`, there is no such commit and no check.
 
 This differs from the workflow keywords: it does not check that every pattern matches.
 

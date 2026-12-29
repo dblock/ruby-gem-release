@@ -120,7 +120,7 @@ RubyGemRelease::Workflow::RubyGem.new(
 
 Every pattern must match its file, or at least one file of its glob, and a missing file fails. All files are checked before any is written. See [`Version::ReferenceSet`](../versions.md).
 
-A match in a file in `.github/workflows` stops the release before publication, because the token of a workflow cannot push a change to it. This includes a file that has the released version already, because the next development version would change it. A [tag-only release](#tag-only-releases) accepts a file that has the released version already.
+A match in a file in `.github/workflows` stops the release before publication, because the token of a workflow cannot push a change to it. It stops whatever token you use, even one that may change workflow files. This includes a file that has the released version already, because the next development version would change it. A [tag-only release](#tag-only-releases) accepts a file that has the released version already.
 
 ## Branches
 
@@ -200,7 +200,7 @@ An earlier job may choose the version of a build and pass it on, in the RubyGems
 - It must be the next build of the channel, or the build that the commit already has. Any other build version fails, and the error names the right one.
 - In a [tag-only workflow](#tag-only-releases), a version that was the next build before a newer stable release of the same branch is still accepted. It fails for a commit that lacks the code of a lower release.
 - Pass that version to the later jobs, and not `next`. A stable release between two jobs changes the version that `next` selects.
-- A prerelease of no declared channel, such as `1.2.0.rc1` or `1.2.0.pre.beta.1`, is an ordinary [prerelease](#prereleases).
+- A prerelease of no declared channel, such as `1.2.0.rc1` or `1.2.0.pre.beta.1`, is an ordinary [prerelease](#prereleases), and cannot start from `workflow_run`.
 
 ### What a Channel Release Does
 
@@ -285,7 +285,7 @@ jobs:
 
 - The run builds the commit that was tested, from the branch `Test` ran on. To also build from a maintenance branch, list it under the trigger's `branches:` and in the workflow's `branches:`. A `workflow_run` channel run fails unless it was a push to this repository, so fork and pull request code never gets release credentials.
 - `contents: write` pushes tags and releases, and `actions: read` verifies the [recovery artifact](../actions/release.md#recovery-artifacts). Add `id-token: write` to publish to RubyGems, and both `id-token: write` and `attestations: write` to attest.
-- With `workflow_run`, a version with `.pre.` that is no build of a declared channel, such as `1.2.0.pre.beta.1`, also builds the tested commit, and needs a push to this repository.
+- With `workflow_run`, only a build of a declared channel is accepted. Any other release fails before it changes anything, also in a dry run: an empty version, a stable version, and a prerelease of no declared channel, such as `1.2.0.rc1` or `1.2.0.pre.beta.1`. An earlier job that passes on an empty output therefore releases nothing. Start other releases with `workflow_dispatch`, `push`, or `schedule`.
 - The reusable workflow runs one build at a time in each queue, and keeps only the newest waiting one, even when that one builds another branch. Builds of different queues can run at the same time:
   - A build by name, such as `next`, waits in the queue of its channel.
   - An [exact version](#exact-build-version) after CI waits in one queue for all channels, so a build of another channel can replace it.

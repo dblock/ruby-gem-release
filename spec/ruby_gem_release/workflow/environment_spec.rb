@@ -243,10 +243,30 @@ RSpec.describe RubyGemRelease::Workflow::Environment do
       expect { build.capture! }.to raise_error(/explicitly allowed branch/)
     end
 
-    it 'keeps GITHUB_REF for a version that names no channel' do
+    it 'refuses a release that is no channel build, before it touches the checkout', :aggregate_failures do
+      { '' => 'the version is empty', '1.2.4' => 'version 1.2.4 is not one', '1.2.4.rc1' => 'version 1.2.4.rc1 is not one',
+        '1.2.3.pre.beta.1' => 'version 1.2.3.pre.beta.1 is not one' }.each do |version, reason|
+        ENV['INPUT_VERSION'] = version
+        expect { build.capture! }.to raise_error(ArgumentError, "Only a build of a declared prerelease channel can start from workflow_run, and #{reason}. " \
+                                                                'For a channel build, pass the channel or the exact version of the build. Start any other release with workflow_dispatch.')
+      end
+      expect(RubyGemRelease::SourceControl::Git).not_to have_received(:new)
+      expect(File.read(environment_file)).to be_empty
+    end
+
+    it 'refuses every release of a workflow without channels', :aggregate_failures do
+      ['', '1.2.4', '1.2.3.pre.next.1'].each do |version|
+        ENV['INPUT_VERSION'] = version
+        expect { described_class.new(semantic: true).capture! }.to raise_error(ArgumentError, /Start any other release with workflow_dispatch/)
+      end
+    end
+
+    it 'accepts a release that another event starts', :aggregate_failures do
       ENV['INPUT_VERSION'] = ''
-      build.capture!
-      expect(RubyGemRelease::SourceControl::Git).to have_received(:new).with(hash_including(branch: nil, directory: directory))
+      %w[push schedule workflow_dispatch].each do |event|
+        ENV['GITHUB_EVENT_NAME'] = event
+        expect { build.capture! }.not_to raise_error
+      end
     end
   end
 

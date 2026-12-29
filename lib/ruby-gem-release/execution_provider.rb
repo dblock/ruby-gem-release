@@ -28,6 +28,11 @@ module RubyGemRelease
       fetch('SOURCE_REF')
     end
 
+    # Whether another workflow run, such as the one that tested a commit, started this one.
+    def workflow_run?
+      false
+    end
+
     def git_identity
       { name: fetch('GIT_USER_NAME', 'ruby-gem-release'), email: fetch('GIT_USER_EMAIL', 'ruby-gem-release@localhost') }
     end
