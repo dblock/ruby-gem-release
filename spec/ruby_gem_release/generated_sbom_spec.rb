@@ -223,8 +223,9 @@ RSpec.describe RubyGemRelease::GeneratedSbom do
 
   it 'accepts only a known format and no other key', :aggregate_failures do
     ['cyclonedx', :cyclonedx].each { |format| expect(described_class.new({ generate: format }).name).to eq('sbom.cdx.json') }
-    [{}, { generate: nil }, { generate: true }, { generate: :spdx }, { generate: :cyclonedx, all: true }, { 'generate' => 'cyclonedx' }].each do |settings|
-      expect { described_class.new(settings) }.to raise_error(ArgumentError, "sbom must be a path, such as 'pkg/example.spdx.json', or { generate: :cyclonedx }, not #{settings.inspect}.")
+    [{}, { generate: nil }, { generate: true }, { generate: :spdx }, { generate: :cyclonedx, all: true }, { 'generate' => 'cyclonedx' }, { generate: :cyclonedx, include: 'a' }].each do |settings|
+      expect { described_class.new(settings) }
+        .to raise_error(ArgumentError, "sbom must be a path, such as 'pkg/example.spdx.json', or { generate: :cyclonedx }, which can have an include: list of paths.")
     end
   end
 
@@ -251,6 +252,40 @@ RSpec.describe RubyGemRelease::GeneratedSbom do
       expect(Dir.glob('**/*', base: root)).to eq(files)
       File.delete(File.join(root, 'Gemfile.lock'))
       expect(build(path)).to eq(retained)
+    end
+
+    # A CycloneDX file of the project as a tool writes it at one time.
+    def write_included(path, time)
+      package = { type: 'library', 'bom-ref': 'left@1', name: 'left', purl: 'pkg:npm/left@1', evidence: { occurrences: [{ location: time }] } }
+      File.write(File.join(root, path), JSON.generate(
+                                          bomFormat: 'CycloneDX', specVersion: '1.6', serialNumber: "urn:uuid:#{time}", annotations: [{ timestamp: time }],
+                                          metadata: { timestamp: time, component: { type: 'application', 'bom-ref': 'portal', name: 'portal' } }, components: [package],
+                                          dependencies: [{ ref: 'portal', dependsOn: ['left@1'] }]
+                                        ))
+    end
+
+    def include_files(*entries)
+      FileUtils.rm_rf(data)
+      sbom = described_class.new({ generate: :cyclonedx, include: entries }, root: root, directory: data)
+      File.read(sbom.describe([gem('widget', 'leaf')]).build!(release, name: 'widget').first)
+    end
+
+    it 'includes files of the project, with the same bytes when a tool writes them again', :aggregate_failures do
+      write_included('portal.cdx.json', 'monday')
+      first = include_files('*.cdx.json')
+      write_included('portal.cdx.json', 'tuesday')
+      expect(include_files('*.cdx.json', 'portal.cdx.json')).to eq(first)
+      document = JSON.parse(first)
+      expect(document['components'].map { |component| component['bom-ref'] }).to eq(%w[pkg:gem/leaf@1.4.0 portal.cdx.json#portal portal.cdx.json#left@1])
+      expect(document['dependencies'].to_h(&:values)).to include('pkg:gem/widget@1.2.3' => %w[pkg:gem/leaf@1.4.0 portal.cdx.json#portal], 'portal.cdx.json#portal' => ['portal.cdx.json#left@1'])
+      expect(first).not_to include('monday')
+    end
+
+    it 'checks the included paths before the release starts, and the files when it generates the document', :aggregate_failures do
+      expect { described_class.new({ generate: :cyclonedx, include: ['../a.json'] }) }.to raise_error(ArgumentError, %r{\Asbom includes "\.\./a\.json", which is not a path or glob})
+      expect(described_class.new({ generate: :cyclonedx, include: [] }).name).to eq('sbom.cdx.json')
+      expect { include_files('*.cdx.json') }.to raise_error('sbom includes "*.cdx.json", which matches no file.')
+      expect(Dir.exist?(data)).to be(false)
     end
 
     it 'explains a generated document that cannot be signed and a retained copy that is gone', :aggregate_failures do

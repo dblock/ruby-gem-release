@@ -5,8 +5,8 @@ require_relative 'sbom'
 
 module RubyGemRelease
   # An SBOM that the release generates from the built gems, the lockfile, and the container images, set with
-  # `sbom: { generate: :cyclonedx }`. Nothing is written into the repository. The bytes depend only on the release
-  # commit, the lockfile, the image files, and the generator.
+  # `sbom: { generate: :cyclonedx }`. `include:` adds CycloneDX files of the project. Nothing is written into the
+  # repository. The bytes depend only on the release commit, the lockfile, the images, the included files, and the generator.
   class GeneratedSbom < Sbom
     FORMATS = %w[cyclonedx].freeze
     # A release has one generated SBOM, so its name needs no gem name.
@@ -14,11 +14,20 @@ module RubyGemRelease
     ALTERNATIVE = 'set sbom to the path of an SBOM that your project builds.'
     private_constant :ALTERNATIVE
 
+    # Whether these are settings of a generated SBOM: the format, and optionally the files to include.
+    def self.settings?(settings)
+      return false unless settings.is_a?(Hash) && (settings.keys - [:include]) == [:generate] && FORMATS.include?(settings[:generate].to_s)
+
+      files = settings.fetch(:include, [])
+      files.is_a?(Array) && files.all?(String)
+    end
+
     # The containers are those that the release publishes, or nil.
     def initialize(settings, containers: nil, **)
-      raise ArgumentError, "sbom must be a path, such as 'pkg/example.spdx.json', or { generate: :cyclonedx }, not #{settings.inspect}." unless settings.is_a?(Hash) && settings.keys == [:generate] && FORMATS.include?(settings[:generate].to_s)
+      raise ArgumentError, "sbom must be a path, such as 'pkg/example.spdx.json', or { generate: :cyclonedx }, which can have an include: list of paths." unless self.class.settings?(settings)
 
       @containers = containers
+      @included = IncludedFiles.new(settings[:include]) unless settings.fetch(:include, []).empty?
       super(NAME, **)
     end
 
@@ -40,7 +49,7 @@ module RubyGemRelease
 
       path = File.join(directory, name)
       images = @containers ? @containers.images(files) : []
-      File.binwrite(path, CycloneDX.new(@packages, root: @root, images: images, registry: @registry).generate)
+      File.binwrite(path, CycloneDX.new(@packages, root: @root, images: images, included: @included&.read(@root), registry: @registry).generate)
       check_document!(path, name)
       path
     end
@@ -71,4 +80,5 @@ end
 
 require_relative 'generated_sbom/container_images'
 require_relative 'generated_sbom/dependencies'
+require_relative 'generated_sbom/included_files'
 require_relative 'generated_sbom/cyclone_dx'

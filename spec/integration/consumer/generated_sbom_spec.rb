@@ -150,4 +150,35 @@ RSpec.describe 'Generated SBOM integration' do
       expect(JSON.parse(hosted(project))['metadata']['component']).to include('version' => '0.2.0.pre.next.1')
     end
   end
+
+  # A hook writes the file, as `npm sbom` or another tool of the project does.
+  def include_file(project, content)
+    project.write('rgr.json', JSON.generate('sbom' => { 'generate' => 'cyclonedx', 'include' => ['build/*.cdx.json'] }, 'changelog-format' => 'disabled'))
+    project.write('tasks/sbom.rb', "require 'fileutils'\nFileUtils.mkdir_p('build')\nFile.write('build/portal.cdx.json', #{JSON.generate(content).dump})\n")
+    project.commit!('Include a file')
+    project.environment.delete('CONSUMER_WITHOUT_BUILD')
+  end
+
+  it 'includes a CycloneDX file that a hook writes', :aggregate_failures do
+    with_release_project do |project|
+      write_project(project, ignored: "/build/\n/Gemfile.lock\n")
+      include_file(project, bomFormat: 'CycloneDX', specVersion: '1.6', components: [{ type: 'library', name: 'left', version: '1.0.0', purl: 'pkg:npm/left@1.0.0?vcs_url=https%3A%2F%2Fuser%3Ase%252Fcret%40host%2Fleft' }])
+      project.release!(version: '0.3.0')
+      included = JSON.parse(hosted(project))['components'].last
+      expect(included).to eq('bom-ref' => 'portal.cdx.json#/components/0', 'type' => 'library', 'name' => 'left', 'version' => '1.0.0', 'purl' => 'pkg:npm/left@1.0.0?vcs_url=https://host/left')
+      expect(project.git('status', '--porcelain')).to eq('')
+    end
+  end
+
+  it 'stops before the tag when an included file cannot be included or is missing', :aggregate_failures do
+    [[{ bomFormat: 'SPDX' }, %r{Cannot include build/portal\.cdx\.json in the generated SBOM}], [nil, %r{sbom includes "build/\*\.cdx\.json", which matches no file\.}]].each do |content, message|
+      with_release_project do |project|
+        write_project(project, ignored: "/build/\n")
+        include_file(project, content)
+        project.environment['CONSUMER_WITHOUT_BUILD'] = 'true' unless content
+        expect { project.release!(version: '0.3.0') }.to raise_error(message)
+        expect([project.git('tag'), project.git('ls-remote', '--tags', 'origin')]).to eq(['', ''])
+      end
+    end
+  end
 end

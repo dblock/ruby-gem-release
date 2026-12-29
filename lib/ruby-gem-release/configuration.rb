@@ -210,10 +210,10 @@ module RubyGemRelease
       sbom = @settings.fetch('sbom')
       return sbom if sbom.is_a?(String) && !sbom.empty?
 
-      valid = sbom.is_a?(Hash) && sbom.keys == ['generate'] && GeneratedSbom::FORMATS.include?(sbom['generate'])
-      invalid!('sbom must be a path, such as "pkg/example.spdx.json", or { "generate": "cyclonedx" }') unless valid
+      settings = sbom.transform_keys(&:to_sym) if sbom.is_a?(Hash)
+      invalid!('sbom must be a path, such as "pkg/example.spdx.json", or { "generate": "cyclonedx" }, which can have an "include" list of paths') unless GeneratedSbom.settings?(settings)
 
-      { generate: sbom['generate'].to_sym }
+      settings.merge(generate: settings[:generate].to_sym)
     end
 
     # A list of {"file": path or glob, "pattern": expression with a (?<version>) capture}.
