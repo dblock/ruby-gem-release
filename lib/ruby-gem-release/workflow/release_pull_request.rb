@@ -27,12 +27,10 @@ module RubyGemRelease
         return if finishing?(version)
 
         last = @git.unmerged_release
-        return unless last
+        found = last ? pull_requests(last) : []
+        raise ArgumentError, unmerged(last, found) if last && found.none? { |item| merged_here?(item) }
 
-        found = pull_requests(last)
-        return if found.any? { |item| item.merged? && item.base == @git.branch }
-
-        raise ArgumentError, unmerged(last, found)
+        check_includes!(version)
       end
 
       # Raises when a channel would build on the version of a branch that still waits for its last release.
@@ -80,6 +78,28 @@ module RubyGemRelease
       end
 
       private
+
+      # A commit from before the merge still has the changelog entries of the last release.
+      def check_includes!(version)
+        return if version.nil? && @git.release_from(@git.head)
+
+        last = @git.repeated_release
+        merges = last ? merges_of(last) : []
+        return unless merges.any? && merges.all? { |commit| @git.behind?(commit) }
+
+        raise ArgumentError, "commit #{@git.head} does not include the merge of the last release #{last.version} into #{@git.branch}; run the release from a newer commit of #{@git.branch}"
+      end
+
+      # The commits that brought a release to the branch. A maintenance branch can bring the tagged commit after a squash merge.
+      def merges_of(release)
+        merges = pull_requests(release).select { |item| merged_here?(item) }.map(&:merge_commit)
+        @git.merged_into_branch?(release.commit) ? [release.commit, *merges] : merges
+      end
+
+      # The branch can have a new name since the merge, or be cut from the branch that the pull request went to.
+      def merged_here?(item)
+        item.merged? && (item.base == @git.branch || @git.merged_into_branch?(item.merge_commit))
+      end
 
       def pull_requests(release)
         @host.pull_requests(SourceControl::Git::PullRequest.branch(release.version))

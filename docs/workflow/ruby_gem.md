@@ -41,11 +41,12 @@ On GitHub, first [allow the job to open the pull request](../actions/release.md#
 - [Preflight](../actions/release.md#release-prerequisites) and [`release:trust:add`](../trusted_publishing.md#branch-rules) say when your branch rules need this setting, but never change it. It does not help with rules that refuse the pull request too, such as signed commits. A [tag-only release](#tag-only-releases) does.
 - Fix conflicts in the pull request. Never move the tag.
 - The release commit has a `Branch-Updates: pull-request` trailer. It tells later releases that this version belongs to the branch.
-- Cut a [maintenance branch](#branches) from the tag of its release. A branch cut from `master` after a squash or rebase merge does not have the tagged commit, so its first release would stop and wait for a pull request.
+- Cut a [maintenance branch](#branches) from the tag of its release, or from `master` after the merge and before the next release. A merge into another branch counts when your branch has the merge commit. So you can also rename the default branch.
+- Start the next release from the merge or a later commit. An older commit still has the changelog entries of the last release, so its release stops when the host names the merge commit, as GitHub does.
 
 If the pull request cannot be opened, the release fails after publication and says why. Run it again from the same commit to open it. An existing pull request from that branch, in any state, is left alone.
 
-The `host:` object finds and opens pull requests. A custom one implements `pull_requests(branch)`, which returns `RubyGemRelease::PullRequest` objects, newest first, and `open_pull_request!(branch:, base:, title:, body:)`, which returns one. A custom `git:` object must have the same `branch_updates`.
+The `host:` object finds and opens pull requests. A custom one implements `pull_requests(branch)`, which returns `RubyGemRelease::PullRequest` objects, newest first. The `merge_commit` of a merged one is optional, and says which commit merged it. The host also implements `open_pull_request!(branch:, base:, title:, body:)`, which returns one. A custom `git:` object must have the same `branch_updates`.
 
 ## Tag-Only Releases
 
