@@ -163,33 +163,53 @@ module RubyGemRelease
         end
       end
 
+      # The tags matching a pattern that were released from a commit.
+      def tags_from(commit, pattern)
+        near = run('log', '--no-walk', "--tags=#{pattern}", '--format=%H %P', '--').lines.map(&:split).select { |found, parent| [found, parent].include?(commit) }.to_set(&:first)
+        tag_commits(pattern).select { |tag, tagged| near.include?(tagged) && released_from(tag) == commit }.keys
+      end
+
+      # The tags matching a pattern whose history has a commit.
+      def tags_with(commit, pattern)
+        run('tag', '--contains', commit, '--list', pattern).lines(chomp: true)
+      end
+
+      # The commit that a tag was released from: the parent of its release commit, or the tagged commit itself.
+      def released_from(tag)
+        commit, parents, subject = run('log', '-1', '--format=%H%x09%P%x09%s', "refs/tags/#{tag}", '--').b.chomp.split("\t", 3)
+        version = subject.to_s[/\APrepare release (\S+)\z/, 1]
+        version && tag_name(version) == tag ? parents.split.first : commit
+      end
+
+      # The highest stable release that belongs to the remote branch, or nil.
+      def highest_stable_release
+        release_history.of(fetched_head).select(&:stable?).max_by(&:number)
+      end
+
       # Raises unless version is higher than every release that belongs to the history of the checkout, so a
       # maintenance branch can release an older line. A tag at the checked-out commit, or on its release
       # commit, is a rerun. The branch may move on during a release that pushes only a tag, so such a release is
       # compared with the releases of the remote branch. A channel build passes its own version as build:, and the
-      # stable version it previews is compared with the stable releases.
+      # stable version it previews is compared with the stable releases. In a tag-only workflow, that version already
+      # follows the releases, so a release made since then does not stop the build.
       def check_newer_version!(version, build: nil)
         return if rerun?(build || version)
+        return check_newer_build!(version) if build
 
-        check_free_version!(version) unless build
-        history = build || off_branch? ? fetched_head : 'HEAD'
-        highest = highest_release(above: version, history: history, prereleases: !build)
-        return if highest.nil?
-
-        raise ArgumentError, "version #{version} is not higher than #{highest}, which this branch already released as v#{highest}"
+        check_free_version!(version)
+        history = off_branch? ? fetched_head : 'HEAD'
+        check_higher!(version, highest_release(history))
       end
 
       # Checks a channel release before anything is published: its tag is free or already at this build,
-      # and its stable version is not released. Returns :pushed when the tag is already at this build.
+      # and its stable version is not released, unless the workflow is tag-only. Returns :pushed when the tag is already at this build.
       def check_prerelease_tag!(release)
-        base, = Version::Channel.parse(release.version, channel)
-        raise ArgumentError, "version #{release.version} is not a #{channel} prerelease version" if base.nil?
-
+        base = previewed_version(release)
         tag = tag_name(release.version)
         existing = remote_tag(release.version)
         return :pushed if existing == head
         raise "Prerelease tag #{tag} already exists at another commit; another run took this number, so start a new run" if existing
-        raise "Version #{base} was released meanwhile as v#{base}, so the #{tag} prerelease is stale and was not published" if remote_tag(base)
+        raise "Version #{base} was released meanwhile as v#{base}, so the #{tag} prerelease is stale and was not published" if !tag_only? && remote_tag(base)
 
         :new
       end
@@ -268,12 +288,25 @@ module RubyGemRelease
         check_release_tag!(release) if off_branch? && channel.nil?
       end
 
-      # The highest release of the history when it is not below a version, or nil.
-      def highest_release(above:, history:, prereleases:)
-        released = release_history.of(history)
-        released.select!(&:stable?) unless prereleases
-        highest = released.max_by(&:number)
-        highest.version if highest && highest.number >= Gem::Version.new(above)
+      # The version of a tag-only build follows the releases already.
+      def check_newer_build!(version)
+        check_higher!(version, highest_stable_release&.version) unless tag_only?
+      end
+
+      def check_higher!(version, highest)
+        return if highest.nil? || Gem::Version.new(version) > Gem::Version.new(highest)
+
+        raise ArgumentError, "version #{version} is not higher than #{highest}, which this branch already released as v#{highest}"
+      end
+
+      def highest_release(history)
+        release_history.of(history).max_by(&:number)&.version
+      end
+
+      # The stable version that a channel build comes before.
+      def previewed_version(release)
+        base, = Version::Channel.parse(release.version, channel)
+        base || raise(ArgumentError, "version #{release.version} is not a #{channel} prerelease version")
       end
 
       def release_history

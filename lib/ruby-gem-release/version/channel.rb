@@ -74,13 +74,10 @@ module RubyGemRelease
         /\Av(#{core})-#{Regexp.escape(name)}\.(0|[1-9]\d*)\z/
       end
 
-      # The build number for base, from tags that map names to commits: the highest number of a tag whose
-      # commit the block accepts, so a rerun completes the same prerelease, or else one more than the highest.
+      # The number of a new build of base, from tags that map names to commits: one more than the highest.
       def next_number(tags, base:, name:)
         pattern = tag_pattern(name, base: base)
-        numbers = tags.filter_map { |tag, commit| [Integer(pattern.match(tag)[2], 10), commit] if pattern.match?(tag) }
-        reused = numbers.filter_map { |number, commit| number if yield commit }.max
-        reused || (numbers.map(&:first).max.to_i + 1)
+        tags.each_key.filter_map { |tag| pattern.match(tag)&.captures&.last }.map { |number| Integer(number, 10) }.max.to_i + 1
       end
     end
   end

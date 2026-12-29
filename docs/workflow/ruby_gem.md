@@ -6,7 +6,7 @@ The standard workflow releases the version in your repository. Start with [Usage
 
 `version:` is a [version object](../usage.md#version-objects) with `read`, `set!(value)`, and `increment!(from:)`.
 
-A new version must be higher than every release tagged on the current branch's history, so a [listed branch](#branches) can still release an older line. A rerun of the same release is allowed. A [channel](#prerelease-channels) build compares the stable version it previews with the stable releases on the branch's latest commit, so prereleases do not block it.
+A new version must be higher than every release tagged on the current branch's history, so a [listed branch](#branches) can still release an older line. A rerun of the same release is allowed. A new [channel](#prerelease-channels) build compares the stable version it previews with the stable releases on the branch's latest commit, so prereleases do not block it.
 
 ## Next Version
 
@@ -62,6 +62,7 @@ RubyGemRelease::Workflow::RubyGem.new(
 Before you release `1.2.3`, merge a changelog section for it that has its date. Then dispatch the release with the version, such as `gh workflow run release.yml -f version=1.2.3`.
 
 - The `version` input is required, except for [channels](#prerelease-channels) and [semantic releases](semantic_ruby_gem.md#tag-only-releases). The version file can stay at any lower version, or at a placeholder such as `0.0.0`.
+- A [channel](#channel-version-and-tag) builds on the next patch after the highest stable release of the branch when the version file has no higher version.
 - A release without a dated changelog section for the version stops before any edit. With `changelog: nil` or [generated notes](../changelogs.md#github-release-notes), no section is needed.
 - The version and reference edits go into a release commit that only the tag points at. When nothing changes, the tag is on the source commit.
 - `next_version:` must stay unset or `nil`.
@@ -151,7 +152,7 @@ Channel names use lowercase letters, digits, and hyphens, and start with a lette
 
 ### Channel Version and Tag
 
-The build is `<version>-<channel>.<n>`, where `<version>` is the one in the version file. It must be stable and not released yet. `n` is one more than the highest tag of that channel and version, starting at 1. Tags use Semantic Versioning, and the gem uses RubyGems syntax:
+The build is `<version>-<channel>.<n>`, where `<version>` is the one in the version file. It must be stable and not released yet. In a [tag-only workflow](#tag-only-releases), the version file is used only when it is higher than the highest stable release of the branch, or when there is no such release. Otherwise the build uses the next patch after that release. If another branch released that patch, raise the version file. `n` is one more than the highest tag of that channel and version, starting at 1. Tags use Semantic Versioning, and the gem uses RubyGems syntax:
 
 | Git Tag and GitHub Release | Gem Version            |
 | ---                        | ---                    |
@@ -168,8 +169,8 @@ It runs the same steps as a release, except:
 - The change is committed outside any branch, and only the tag is pushed. Nothing is committed back.
 - The tag is pushed before the gem is published, because it reserves the number. If publication then fails, the tag stays and a rerun finishes the build.
 - The branch may move on during the run, as long as it still holds the built commit. It follows `branches:`, so it can build a maintenance branch.
-- A rerun reuses the tag of the commit and [reconciles that prerelease](../../RELEASING.md#verify-and-recover). A run for an older commit that the newest build already includes fails.
-- If another run pushed the tag first, the run fails: start a new one. If the stable version was released meanwhile, nothing is published.
+- A rerun reuses the tag of the commit, even after a newer stable release, and [reconciles that prerelease](../../RELEASING.md#verify-and-recover). A new build fails for a commit that another build already includes, or that lacks the commit that the highest stable release of the branch was made from. A commit of a side branch can lack it, even after the merge.
+- If another run pushed the tag first, the run fails: start a new one. If the stable version was released while a new build runs, nothing is published. In a tag-only workflow, the build continues with the version it has.
 - Notes come from a changelog that generates them, such as [`GitHubReleaseNotes`](../changelogs.md). Otherwise they list up to 250 commit subjects since the last stable tag. With `changelog: nil`, they are the single line `Release X.Y.Z.`.
 - The GitHub Release is a prerelease, never latest, with the same gem, [assets](../assets.md), [downloads](../download.md), and [attestation](../actions/release.md#build-provenance) as a release.
 

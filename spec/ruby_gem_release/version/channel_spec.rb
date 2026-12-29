@@ -56,12 +56,10 @@ RSpec.describe RubyGemRelease::Version::Channel do
       .to raise_error(ArgumentError, 'Workflow::ReviewedRubyGem does not support prerelease channels, such as version next')
   end
 
-  it 'numbers the next build from the channel tags of the base, or reuses the number of an accepted commit', :aggregate_failures do
+  it 'numbers the next build from the channel tags of the base', :aggregate_failures do
     tags = { 'v0.2.0-next.2' => 'a', 'v0.2.0-next.7' => 'b', 'v0.2.0-beta.9' => 'c', 'v0.3.0-next.12' => 'd', 'v0.2.0' => 'e', 'v0.2.0.pre.next.10' => 'f' }
-    expect(described_class.next_number({}, base: '0.2.0', name: 'next') { true }).to eq(1)
-    expect(described_class.next_number(tags, base: '0.2.0', name: 'next') { false }).to eq(8)
-    expect(described_class.next_number(tags, base: '0.2.0', name: 'next') { |commit| commit == 'a' }).to eq(2)
-    expect(described_class.next_number(tags, base: '0.2.0', name: 'next') { |commit| %w[c d f].include?(commit) }).to eq(8)
+    expect(described_class.next_number({}, base: '0.2.0', name: 'next')).to eq(1)
+    expect(described_class.next_number(tags, base: '0.2.0', name: 'next')).to eq(8)
   end
 
   it 'matches exactly the tags of the channel', :aggregate_failures do

@@ -74,7 +74,7 @@ On a rerun:
 - **Git** reuses matching commits, never moves tags, and never rewinds newer remote commits.
 - **Floating tags** that are behind move forward. None move back.
 - **Bump** calculates from the release version, so it never bumps twice.
-- **Channels:** a run for a source commit that already has a [channel](docs/workflow/ruby_gem.md#prerelease-channels) tag finishes that build. A rerun also finishes removing old builds of a channel with `keep:`.
+- **Channels:** a run for a source commit that already has a [channel](docs/workflow/ruby_gem.md#prerelease-channels) tag finishes that build, even after a newer stable release. A rerun also finishes removing old builds of a channel with `keep:`.
 - **Downloads** are reused within an attempt and run again in a new one. Re-running only the failed job keeps the earlier jobs' artifacts, so the bytes match. Re-running all jobs rebuilds them, so a gem, prebuilt archive, or asset built from them must be reproducible, or RubyGems, the reviewed digest, or the hosted asset check stops the release. A rerun of a published release downloads again, so its artifacts must not have expired.
 - **Release assets** are built again on a new runner. A hosted asset with the same SHA-256 is kept, and a differing one stops the run. Make the package command reproducible, for example with `SOURCE_DATE_EPOCH`; otherwise delete the differing hosted asset by hand before rerunning.
 - **Container registries** get only what they lack. A version tag that holds the same images is kept, and one that holds others fails. Once any [registry](docs/containers.md) holds the version, do not delete its asset from the GitHub Release to force a rebuild.

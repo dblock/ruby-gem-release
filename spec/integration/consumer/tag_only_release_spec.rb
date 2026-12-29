@@ -35,7 +35,7 @@ RSpec.describe 'Tag-only release integration' do
   end
 
   # A new run starts from a commit of the branch, as on a new runner, with only the tags of the remote.
-  def new_run(project, commit = 'master')
+  def new_run(project, commit = 'origin/master')
     project.git('switch', '--quiet', 'master')
     project.git('reset', '--quiet', '--hard', commit)
     tags = project.git('tag').split("\n")
@@ -43,7 +43,7 @@ RSpec.describe 'Tag-only release integration' do
     project.git('fetch', '--quiet', '--tags', 'origin')
   end
 
-  def release(project, version: '', from: 'master')
+  def release(project, version: '', from: 'origin/master')
     new_run(project, from)
     project.release!(version: version)
   end
@@ -201,6 +201,83 @@ RSpec.describe 'Tag-only release integration' do
         expect(remote(project, 'tag')).to eq("v1.0.0\nv1.4.0")
         expect(remote(project, 'rev-parse', 'v1.0.0', 'v1.4.0^')).to eq("#{tagged}\n#{source}")
       end
+    end
+  end
+
+  it 'builds a channel on the next patch while the version file is a placeholder, and finishes an old build', :aggregate_failures do
+    with_release_project do |project|
+      first = write_project(project)
+      release(project, version: 'next')
+      release(project, version: '0.1.0')
+      commit(project, 'A change')
+      release(project, version: 'next')
+      expect(remote(project, 'tag')).to eq("v0.0.0-next.1\nv0.1.0\nv0.1.1-next.1")
+      expect(project.remote_file('v0.1.1-next.1', 'lib/example/version.rb')).to include("VERSION = '0.1.1.pre.next.1'")
+      expect(remote(project, 'tag', '-l', '--format=%(contents)', 'v0.1.1-next.1')).to include('Changes since v0.1.0:', '- A change')
+
+      release(project, version: 'next', from: first)
+      expect(remote(project, 'tag')).to eq("v0.0.0-next.1\nv0.1.0\nv0.1.1-next.1")
+      expect(project.remote_file('master', 'lib/example/version.rb')).to include("VERSION = '0.0.0'")
+    end
+  end
+
+  it 'refuses a channel build of a commit that a later build or release already includes', :aggregate_failures do
+    with_release_project do |project|
+      first = write_project(project)
+      second = commit(project, 'A change')
+      commit(project, 'Another change')
+      release(project, version: '0.1.0', from: second)
+      expect { release(project, version: 'next', from: first) }.to raise_error(/source commit #{first} does not include #{second}, which v0\.1\.0 was released from/)
+      release(project, version: 'next', from: second)
+      release(project, version: 'next')
+      release(project, version: '0.2.0', from: second)
+      expect { release(project, version: 'next', from: first) }.to raise_error(/source commit #{first} does not include #{second}, which v0\.2\.0 was released from/)
+      expect(remote(project, 'tag')).to eq("v0.1.0\nv0.1.1-next.1\nv0.1.1-next.2\nv0.2.0")
+    end
+  end
+
+  # A change that a side branch started before a release, and that a merge brings to the branch after it.
+  def merge_side_branch(project, from:, version: nil)
+    project.git('switch', '--quiet', '--force-create', 'side', from)
+    project.write('lib/side.rb', "# Side\n")
+    project.write('lib/example/version.rb', "module Example\n  VERSION = '#{version}'\nend\n") if version
+    project.commit!('Change it on the side')
+    side = project.git('rev-parse', 'HEAD')
+    project.git('switch', '--quiet', 'master')
+    project.git('merge', '--quiet', '--no-ff', '--message', 'Merge the side branch', 'side')
+    project.git('push', '--quiet', 'origin', 'master')
+    side
+  end
+
+  { none: nil, 'none with a higher version file': '0.5.0', push: '0.5.0' }.each do |setting, version|
+    it "refuses a new channel build of a commit without the highest stable release, with #{setting}", :aggregate_failures do
+      with_release_project do |project|
+        project.environment['CONSUMER_BRANCH_UPDATES'] = setting.to_s.split.first
+        first = write_project(project, version: version || '0.0.0')
+        released = commit(project, 'A change')
+        fail_at(project, 'host') { expect { release(project, version: 'next', from: first) }.to raise_error(/The service is unavailable/) }
+        built = remote(project, 'tag')
+        release(project, version: '0.2.0', from: released)
+        new_run(project)
+        side = merge_side_branch(project, from: first, version: version)
+
+        message = /source commit #{side} does not include #{released}, which v0\.2\.0 was released from; start a new run from a newer commit/
+        expect { release(project, version: 'next', from: side) }.to raise_error(message)
+        expect(remote(project, 'tag').split("\n")).to contain_exactly(built, 'v0.2.0')
+        release(project, version: 'next', from: first)
+        expect(remote(project, 'tag').split("\n")).to contain_exactly(built, 'v0.2.0')
+      end
+    end
+  end
+
+  it 'builds a channel from the source commit of the highest stable release', :aggregate_failures do
+    with_release_project do |project|
+      first = write_project(project)
+      release(project, version: '0.1.0')
+      merge_side_branch(project, from: first)
+      release(project, version: 'next', from: first)
+      release(project, version: 'next')
+      expect(remote(project, 'tag')).to eq("v0.1.0\nv0.1.1-next.1\nv0.1.1-next.2")
     end
   end
 
