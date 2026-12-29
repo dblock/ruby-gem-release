@@ -45,6 +45,8 @@ Each entry names a `file`, which may be a glob, and a `pattern`, a Ruby regular 
 { "version-references": [{ "file": "README.md", "pattern": "example@v(?<version>[0-9.]+)" }] }
 ```
 
+A match in a file in `.github/workflows` stops the release. See [References](workflow/ruby_gem.md#references).
+
 ## Ruby Settings
 
 A keyword given to `workflow` replaces the file's setting. Use keywords for what JSON cannot hold, such as callbacks, objects, [assets](assets.md), [downloads](download.md), and [containers](containers.md):

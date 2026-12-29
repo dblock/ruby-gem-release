@@ -120,6 +120,8 @@ RubyGemRelease::Workflow::RubyGem.new(
 
 Every pattern must match its file, or at least one file of its glob, and a missing file fails. All files are checked before any is written. See [`Version::ReferenceSet`](../versions.md).
 
+A match in a file in `.github/workflows` stops the release before publication, because the token of a workflow cannot push a change to it. This includes a file that has the released version already, because the next development version would change it. A [tag-only release](#tag-only-releases) accepts a file that has the released version already.
+
 ## Branches
 
 Releases run from the default branch. To release patches from a maintenance branch, list the branches by exact name:

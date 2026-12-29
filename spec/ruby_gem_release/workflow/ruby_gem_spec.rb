@@ -238,6 +238,41 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
       expect { Rake::Task['release:prepare'].invoke }.to raise_error(ArgumentError, /\Arelease_references pattern .* matches nothing in README.md\z/)
     end
 
+    context 'with a workflow file' do
+      before do
+        FileUtils.mkdir_p(%w[.git .github/workflows])
+        File.write('.github/workflows/release.yml', "uses: owner/example@v2.0.0\n")
+      end
+
+      let(:workflow_references) { { '.github/workflows/release.yml' => [/@v(?<version>[\d.]+)/] } }
+
+      %i[push pull_request].each do |branch_updates|
+        it "stops before publication when branch_updates is #{branch_updates}" do
+          allow(objects.fetch(:git)).to receive(:branch_updates).and_return(branch_updates)
+          pull_request = instance_double(RubyGemRelease::Workflow::ReleasePullRequest, check_merged!: nil)
+          allow(RubyGemRelease::Workflow::ReleasePullRequest).to receive(:new).and_return(pull_request)
+          install(release_references: workflow_references, branch_updates: branch_updates)
+          expect { Rake::Task['release:prepare'].invoke }.to raise_error(ArgumentError, /release_references pattern .* cannot push/)
+        end
+      end
+
+      it 'accepts a file that has the released version in a tag-only release' do
+        allow(objects.fetch(:git)).to receive(:branch_updates).and_return(:none)
+        allow(objects.fetch(:changelog)).to receive(:released?).and_return(true)
+        install(release_references: workflow_references, branch_updates: :none)
+        expect { Rake::Task['release:prepare'].invoke }.not_to raise_error
+      end
+
+      it 'stops for a version object whose next development commit would change the file', :aggregate_failures do
+        wrapped = RubyGemRelease::Version::References.new(version: version, references: workflow_references)
+        install(version: wrapped, next_version: nil)
+        expect { Rake::Task['release:prepare'].invoke }.not_to raise_error
+        Rake.application = Rake::Application.new
+        install(version: wrapped)
+        expect { Rake::Task['release:prepare'].invoke }.to raise_error(ArgumentError, /references pattern .* cannot push/)
+      end
+    end
+
     it 'accepts references in the semantic workflow and validates them there too', :aggregate_failures do
       expect { RubyGemRelease::Workflow::SemanticRubyGem.new(version: version, changelog: nil, **references) }.not_to raise_error
       expect { RubyGemRelease::Workflow::SemanticRubyGem.new(version: version, changelog: nil, release_references: { 'README.md' => [] }) }

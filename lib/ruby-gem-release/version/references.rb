@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative 'interface'
+require_relative 'workflow_files'
 
 module RubyGemRelease
   module Version
@@ -18,6 +19,14 @@ module RubyGemRelease
 
       def set!(value)
         @version.set!(value)
+      end
+
+      # Raises when a pattern matches in a workflow file, whose change a workflow cannot push after the release.
+      def check_workflow_files!
+        reference_files.each do |path, patterns|
+          content = File.read(path)
+          patterns.each { |pattern| WorkflowFiles.refuse!(path, name: 'references', pattern: pattern) if content.match?(pattern) }
+        end
       end
 
       def increment!(from: read, **)

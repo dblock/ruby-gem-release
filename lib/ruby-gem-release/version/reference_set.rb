@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative 'workflow_files'
+
 module RubyGemRelease
   module Version
     # Files whose version references a release updates: a map of file paths or `Dir.glob` patterns to
@@ -21,9 +23,11 @@ module RubyGemRelease
       end
 
       # Sets every reference to the version. Reads and checks every file before writing any.
-      def update!(version)
+      # A match in a workflow file raises, because a workflow cannot push a change to it. tag_only: accepts one
+      # that has the version already, because no later development version changes it.
+      def update!(version, tag_only: false)
         contents = {}
-        @entries.each { |entry| apply(entry, contents, version) }
+        @entries.each { |entry| apply(entry, contents, version, tag_only) }
         contents.each { |path, content| File.write(path, content) unless File.read(path) == content }
       end
 
@@ -41,12 +45,18 @@ module RubyGemRelease
         patterns.is_a?(Array) && !patterns.empty? && patterns.all? { |pattern| pattern.is_a?(Regexp) && pattern.names.include?('version') }
       end
 
-      def apply(entry, contents, version)
+      def apply(entry, contents, version, tag_only)
         matches = paths(entry).sum do |path|
-          contents[path], count = replaced(contents[path] || File.read(path), entry, version)
+          content = contents[path] || File.read(path)
+          contents[path], count = replaced(content, entry, version)
+          check_workflow_file!(entry, path, changed: contents[path] != content, tag_only: tag_only) if count.positive?
           count
         end
         raise ArgumentError, "#{entry.name} pattern #{entry.pattern.inspect} matches nothing in #{entry.selector}" if matches.zero?
+      end
+
+      def check_workflow_file!(entry, path, changed:, tag_only:)
+        WorkflowFiles.refuse!(path, name: entry.name, pattern: entry.pattern) if changed || !tag_only
       end
 
       def paths(entry)

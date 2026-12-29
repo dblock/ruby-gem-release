@@ -72,6 +72,45 @@ RSpec.describe RubyGemRelease::Version::ReferenceSet do
     expect { references.update!('1.2.3') }.to raise_error(ArgumentError, /matched without its version capture/)
   end
 
+  context 'with a reference in a workflow file' do
+    before do
+      FileUtils.mkdir_p(%w[.git .github/workflows gems/example/.github/workflows])
+      File.write('.github/workflows/release.yml', "uses: owner/example@v1.0.0\n")
+      File.write('gems/example/.github/workflows/release.yml', "uses: owner/example@v1.0.0\n")
+    end
+
+    let(:references) { described_class.new({ 'README.md' => [gem_line], '.github/workflows/*.yml' => [%r{owner/example@v(?<version>[\d.]+)}] }, name: 'release_references') }
+
+    it 'fails before writing anything, even when the file has the version already', :aggregate_failures do
+      ['1.2.3', '1.0.0'].each do |version|
+        expect { references.update!(version) }.to raise_error(ArgumentError, %r{\Arelease_references pattern .* matches in \.github/workflows/release\.yml, and the token of a workflow cannot push})
+      end
+      expect(File.read('README.md')).to include("'1.0.0'")
+    end
+
+    it 'accepts a file that has the version already in a tag-only release', :aggregate_failures do
+      expect { references.update!('1.0.0', tag_only: true) }.not_to raise_error
+      expect { references.update!('1.2.3', tag_only: true) }.to raise_error(ArgumentError, /cannot push/)
+    end
+
+    it 'accepts a workflow file that the pattern does not match' do
+      references = described_class.new({ '{README.md,.github/workflows/*.yml}' => [gem_line] }, name: 'references')
+      expect { references.update!('1.2.3') }.not_to raise_error
+    end
+
+    it 'updates a file that GitHub does not run, outside the root of the repository' do
+      described_class.new({ 'gems/example/.github/workflows/release.yml' => [/@v(?<version>[\d.]+)/] }, name: 'references').update!('1.2.3')
+      expect(File.read('gems/example/.github/workflows/release.yml')).to include('@v1.2.3')
+    end
+
+    it 'finds the root of the repository above the current directory' do
+      Dir.chdir('gems/example') do
+        references = described_class.new({ '../../.github/workflows/release.yml' => [/@v(?<version>[\d.]+)/] }, name: 'references')
+        expect { references.update!('1.2.3') }.to raise_error(ArgumentError, /cannot push/)
+      end
+    end
+  end
+
   it 'combines sets, applying patterns of the same file in order' do
     first = described_class.new({ 'README.md' => [gem_line] }, name: 'version_references')
     second = described_class.new({ 'README.md' => [%r{owner/example@v(?<version>\d+\.\d+\.\d+)}] }, name: 'release_references')
