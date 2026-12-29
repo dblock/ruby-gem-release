@@ -12,11 +12,13 @@ require_relative '../version/floating_tags'
 require_relative '../channel'
 require_relative '../changelog/github_release_notes'
 require_relative 'release_branch'
+require_relative 'tag_only'
 
 module RubyGemRelease
   module Workflow
     class RubyGem
       include Lifecycle
+      include TagOnly
 
       NEXT_VERSIONS = %i[major minor patch].freeze
       CHANNEL_NOTES_LIMIT = 250
@@ -32,9 +34,9 @@ module RubyGemRelease
                      package: Package::RubyGem.new(gemspec: provider.fetch('GEMSPEC_PATH', provider.fetch('INPUT_GEMSPEC_PATH', '')) || '', directory: provider.directory),
                      publisher: Publisher::RubyGems.new,
                      git: nil, host: DEFAULT_HOST, branches: nil, assets: nil, download: nil,
-                     validate: nil, success: nil, failure: nil, next_version: :patch, version_references: nil, release_references: nil,
-                     channels: {}, containers: nil, floating_tags: nil, destinations: Channel::DESTINATIONS, sbom: nil)
-        configure_version!(version, next_version, version_references, release_references)
+                     validate: nil, success: nil, failure: nil, next_version: DEFAULT_NEXT_VERSION, version_references: nil, release_references: nil,
+                     channels: {}, containers: nil, floating_tags: nil, destinations: Channel::DESTINATIONS, sbom: nil, branch_updates: :push)
+        configure_version!(version, configure_branch_updates!(branch_updates, next_version), version_references, release_references)
         configure_channels!(channels)
         @changelog = changelog
         @package = package
@@ -47,7 +49,7 @@ module RubyGemRelease
       end
 
       def environment
-        Environment.new(provider: @provider, branches: @branches, channels: @channels.keys, sbom: @sbom)
+        Environment.new(provider: @provider, branches: @branches, channels: @channels.keys, sbom: @sbom, branch_updates: @branch_updates)
       end
 
       # Where the run publishes: destinations:, or for a prerelease channel, what the channel lists.
@@ -136,13 +138,16 @@ module RubyGemRelease
       def configure_branch!(branches, git, host)
         @branches = branches
         @branch = ReleaseBranch.new(provider: @provider, branches: branches)
-        @git = git || SourceControl::Git.new(branch: release_branch, directory: @provider.directory)
+        @git = git || SourceControl::Git.new(branch: release_branch, directory: @provider.directory, **branch_updates_option)
+        check_git_updates!
         @host = host.equal?(DEFAULT_HOST) ? default_host : host
       end
 
       # A release from another branch must not replace the latest release of the default branch.
       def default_host
-        release_branch ? ReleaseHost::GitHub.new(latest: false) : ReleaseHost::GitHub.new
+        return ReleaseHost::GitHub.new(latest: false) if release_branch
+
+        tag_only? ? ReleaseHost::GitHub.new(latest: :highest) : ReleaseHost::GitHub.new
       end
 
       def configure_version!(version, next_version, version_references, release_references)
@@ -194,6 +199,12 @@ module RubyGemRelease
         base ? @git.check_newer_version!(base, build: version) : @git.check_newer_version!(version)
       end
 
+      # Both checks come before any edit.
+      def check_releasable!(version)
+        check_newer_version!(version)
+        dated_changelog && TagOnly.check_dated!(dated_changelog, version)
+      end
+
       # A failure before the release commit puts back the edited files.
       def stage_release!(&)
         @git.respond_to?(:stage_release!) ? @git.stage_release!(&) : @git.stage_changes!(&)
@@ -219,7 +230,7 @@ module RubyGemRelease
       end
 
       def prepare_release(ctx)
-        check_newer_version!(ctx.release.version)
+        check_releasable!(ctx.release.version)
         ctx = record_generated_notes(ctx)
         stage_release! do
           run_stage(:prepare, ctx) do
@@ -370,6 +381,7 @@ module RubyGemRelease
       # A channel release commits nothing back, so there is no next development iteration.
       def prepare_next(ctx)
         return puts("The #{channel} prerelease commits nothing back, so there is no next development iteration.") if channel
+        return puts('The release pushes only its tag, so there is no next development iteration.') if tag_only?
         return puts('The next development version is disabled.') unless @next_version
 
         next_ctx = stage_next!(ctx)

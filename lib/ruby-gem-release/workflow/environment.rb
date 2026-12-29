@@ -15,20 +15,27 @@ module RubyGemRelease
   module Workflow
     class Environment
       # The version preparation sets: the version input, or for a channel it names, the version capture computed.
+      # A tag-only semantic release without the input finishes the version that capture found on its source commit.
       def self.selected_version(provider)
         version = provider.fetch('INPUT_VERSION', '')
+        return provider.fetch('RELEASE_FINISH_VERSION', '') if version.empty?
+
         Version::Channel.name?(version) ? provider.fetch('RELEASE_CHANNEL_VERSION', '') : version
       end
 
       # channels lists the declared prerelease channel names, or is nil when the workflow, named by unsupported, has none.
-      # The last keyword is the SBOM that the workflow publishes, or nil when it has none.
-      def initialize(provider: ExecutionProvider.current, source: nil, branches: nil, channels: nil, unsupported: 'this workflow', sbom: nil)
+      # The sbom keyword is the SBOM that the workflow publishes, or nil when it has none.
+      # branch_updates: :none is a tag-only release, which needs the version input unless semantic: says commits choose the version.
+      def initialize(provider: ExecutionProvider.current, source: nil, branches: nil, channels: nil, unsupported: 'this workflow', sbom: nil,
+                     branch_updates: :push, semantic: false)
         @provider = provider
         @source = source
         @branch = ReleaseBranch.new(provider: provider, branches: branches)
         @channels = channels
         @unsupported = unsupported
         @sbom = sbom
+        @tag_only = branch_updates == :none
+        @semantic = semantic
       end
 
       def configure!
@@ -44,8 +51,8 @@ module RubyGemRelease
 
       def capture!(package: nil)
         channel = requested_channel
+        check_inputs!(channel)
         check_branch
-        check_attestations!
         validate_timezone(@provider.fetch('TZ', 'UTC'))
         git = configured_git
         git.check_clean!
@@ -70,6 +77,17 @@ module RubyGemRelease
       end
 
       private
+
+      def check_inputs!(channel)
+        check_version_input! if channel.nil?
+        check_attestations!
+      end
+
+      def check_version_input!
+        return unless @tag_only && !@semantic && @provider.fetch('INPUT_VERSION', '').empty?
+
+        raise ArgumentError, 'a tag-only release needs an explicit version, because the branch does not keep the released version; give the version to release'
+      end
 
       def check_attestations!
         kinds = Attestation.kinds(@provider.fetch('INPUT_ATTESTATIONS', ''))
@@ -115,7 +133,25 @@ module RubyGemRelease
         { 'TZ' => @provider.fetch('TZ', 'UTC'), 'GEMSPEC_PATH' => gemspec_path(package), 'GEMSPEC_VERSION' => release.version,
           'RELEASE_DATA_DIR' => @provider.directory.to_s,
           'RELEASE_DATE' => release.date.iso8601, 'SOURCE_COMMIT' => commit, 'RELEASE_STATE_FILE' => state.to_s,
-          'SOURCE_DATE_EPOCH' => git.timestamp(commit), 'RELEASE_CHANNEL_VERSION' => channel_version(git, release.version, channel) }
+          'SOURCE_DATE_EPOCH' => git.timestamp(commit), **computed_versions(git, commit, release.version, channel) }
+      end
+
+      def computed_versions(git, commit, base, channel)
+        { 'RELEASE_CHANNEL_VERSION' => channel_version(git, base, channel) }.merge(finished_release(git, commit))
+      end
+
+      # A tag-only semantic release leaves its commit off the branch, so a new run from the same source commit finds the release by its tag.
+      # That run keeps the date of the release commit, because the generated changelog section has it.
+      def finished_release(git, commit)
+        return {} unless @tag_only && @semantic
+
+        input = @provider.fetch('INPUT_VERSION', '')
+        release = git.release_from(commit, version: input.empty? ? nil : input)
+        { 'RELEASE_FINISH_VERSION' => input.empty? ? release&.version.to_s : '' }.merge(release ? { 'RELEASE_DATE' => released_on(git, release).iso8601 } : {})
+      end
+
+      def released_on(git, release)
+        local_date(Time.at(Integer(git.timestamp(release.commit), 10)))
       end
 
       def gemspec_path(package)
@@ -125,7 +161,7 @@ module RubyGemRelease
       def prepared_version(package, analysis)
         version = package.version
         validate_version(version)
-        analysis&.check!(head: @provider.fetch('SOURCE_COMMIT'), explicit_version: @provider.fetch('INPUT_VERSION', ''), version: version)
+        analysis&.check!(head: @provider.fetch('SOURCE_COMMIT'), explicit_version: self.class.selected_version(@provider), version: version)
         selected = analysis ? analysis.version : self.class.selected_version(@provider)
         raise "Prepared version #{version} does not match selected version #{selected}" unless selected.empty? || version == selected
 
@@ -141,7 +177,11 @@ module RubyGemRelease
       end
 
       def release_date
-        (@provider.fetch('TZ', nil) ? Time.now.getlocal : Time.now.utc).to_date
+        local_date(Time.now)
+      end
+
+      def local_date(time)
+        (@provider.fetch('TZ', nil) ? time.getlocal : time.getutc).to_date
       end
 
       def validate_timezone(timezone)
@@ -151,7 +191,7 @@ module RubyGemRelease
       end
 
       def configured_git
-        (@source || SourceControl::Git.new(branch: @branch.name, directory: @provider.directory)).tap { |git| git.configure!(**@provider.git_identity) }
+        (@source || SourceControl::Git.new(branch: @branch.name, directory: @provider.directory, **(@tag_only ? { branch_updates: :none } : {}))).tap { |git| git.configure!(**@provider.git_identity) }
       end
 
       def check_branch

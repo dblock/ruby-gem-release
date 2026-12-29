@@ -42,7 +42,7 @@ A workflow's edited files are restored when a release task fails before the rele
 
 `release:prepare` calls `tasks.prepare` to edit files before validation and tests:
 
-- `ctx.release.version` is `INPUT_VERSION` if set, otherwise the starting gemspec version.
+- `ctx.release.version` is `INPUT_VERSION` if set, otherwise `RELEASE_FINISH_VERSION` if set, otherwise the starting gemspec version.
 - `ctx.release.gemspec_version` is always the starting gemspec version.
 - `ctx.release.next_version` is `nil`.
 
@@ -80,6 +80,7 @@ The workflows run `release:workflow:preflight` after capture and before any edit
 
 - Trusted Publishing is checked with [`RubyGemsCredentials#check!`](workflow/ruby_gems_credentials.md#check), using optional `RUBYGEMS_OWNER_ID`. Custom publishers, [GitHub-only releases](workflow/ruby_gem.md#github-only-releases), and channels that publish only to GitHub skip it.
 - Push access and repository rules are checked on GitHub Actions only, for the release branch and the `vVERSION` tag. A [channel](workflow/ruby_gem.md#prerelease-channels) run checks only its tag, and reports it instead on a rerun that already pushed it.
+- A [tag-only release](workflow/ruby_gem.md#tag-only-releases) checks its tag and not the branch, and that the changelog has a dated section for the version. A semantic release does not know its version yet, so it checks the tag `v0.0.0-preflight` and floating tags such as `v0`.
 - With [floating tags](workflow/ruby_gem.md#floating-tags), a tag ruleset that blocks creating or updating them fails the check.
 
 `release:workflow:credentials` logs in to RubyGems for [custom publication commands](workflow/ruby_gems_credentials.md#custom-publication-commands). `release:publish` authenticates by itself.

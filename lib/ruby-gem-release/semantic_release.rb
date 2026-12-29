@@ -14,9 +14,9 @@ module RubyGemRelease
       @notes = notes
     end
 
-    def analyze(head:, explicit_version: nil)
+    def analyze(head:, explicit_version: nil, **history_options)
       explicit_version = nil if explicit_version == ''
-      history = @history.read(head: head)
+      history = @history.read(head: head, **history_options)
       type = @analyzer.analyze(history.fetch(:commits))
       last_release = history.fetch(:last_release)
       version = @selector.select(last_release: last_release&.fetch('version'), release_type: type, explicit_version: explicit_version)

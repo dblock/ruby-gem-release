@@ -8,7 +8,7 @@ These instructions do not authorize publication. Upgrade the gem and the pinned 
 2. Protect the environment as described in [Maintainer-Approved Publication](#maintainer-approved-publication).
 3. Allow the Actions token to push fast-forward commits and tags.
 
-A branch rule that requires PRs blocks the Actions token. A bypass for a separate release App keeps PR enforcement. Pushes by the Actions token do not trigger other push workflows, so the release run must run every check you need.
+A branch rule that requires PRs blocks the Actions token. A bypass for a separate release App keeps PR enforcement. A [tag-only release](docs/workflow/ruby_gem.md#tag-only-releases) needs no push to the branch. Pushes by the Actions token do not trigger other push workflows, so the release run must run every check you need.
 
 This repository lets all writers push directly but blocks force pushes and deletion. Ordinary development still uses PRs. For this project's own trusted publisher, leave the workflow repository fields blank: `publish.yml` starts the run, but the OIDC job runs in this repository's `release.yml`.
 
@@ -65,7 +65,7 @@ See [GitHub's requirements](https://docs.github.com/en/actions/how-tos/create-an
 
 Check the RubyGems version, the tag commit, the GitHub Release with its gem and any [release assets](docs/assets.md), and the next development commit if enabled. Never overwrite a published version or move a release tag. Only opt-in [floating tags](docs/workflow/ruby_gem.md#floating-tags) move.
 
-To recover, rerun with the same source commit and inputs, including the release date. A rerun finishes only what is missing. A new run never picks up an older unfinished release. See [Recovery and Reruns](https://github.com/dblock/releases-as-code/blob/master/DESIGN.md#recovery-and-reruns).
+To recover, rerun with the same source commit and inputs, including the release date. A rerun finishes only what is missing. A new run never picks up an older unfinished release. Rerun a failed release before you make a new one: when a higher version was released since and the tag of the failed one is missing, the rerun is refused. Then create the tag and the GitHub Release by hand from the [recovery artifacts](docs/actions/release.md#default-branch-advanced-during-publication). See [Recovery and Reruns](https://github.com/dblock/releases-as-code/blob/master/DESIGN.md#recovery-and-reruns).
 
 On a rerun:
 

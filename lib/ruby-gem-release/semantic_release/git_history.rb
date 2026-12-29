@@ -2,13 +2,15 @@
 
 require 'open3'
 require_relative 'decision'
+require_relative '../source_control/release_history'
 
 module RubyGemRelease
   class SemanticRelease
     class GitHistory
-      def read(head:)
+      # With tag_only:, the release pushes only its tag, so a release tag on head itself is of this run or another run from the same commit.
+      def read(head:, tag_only: false)
         check_head!(head)
-        last_release = last_release(head)
+        last_release = last_release(head, tag_only)
         range = last_release ? "#{last_release.fetch('commit')}..#{head}" : head
         entries = run('log', '--reverse', '-z', '--format=%H%x00%B', range, '--').split("\0")
         commits = entries.each_slice(2).map { |sha, message| { 'sha' => sha, 'message' => message } }
@@ -23,13 +25,12 @@ module RubyGemRelease
         raise ArgumentError, 'checkout changed before semantic analysis' unless run('rev-parse', 'HEAD').strip == head
       end
 
-      def last_release(head)
-        tags = run('tag', '--merged', head).lines.map(&:strip)
-        tags.select! { |tag| tag.start_with?('v') && Version::RubyConstant::PATTERN.match?(tag.delete_prefix('v')) }
-        tag = tags.max_by { |candidate| Gem::Version.new(candidate.delete_prefix('v')) }
-        return unless tag
-
-        { 'tag' => tag, 'version' => tag.delete_prefix('v'), 'commit' => run('rev-parse', "refs/tags/#{tag}^{commit}").strip }
+      # A release made from head has none of the commits to analyze behind it, so the one before it is the last release.
+      def last_release(head, tag_only)
+        releases = SourceControl::ReleaseHistory.new { |*arguments| run(*arguments) }.of(head).select(&:stable?)
+        releases.reject! { |release| release.placed == head && (tag_only || release.off_branch?) }
+        release = releases.max_by(&:number)
+        { 'tag' => release.tag, 'version' => release.version, 'commit' => release.commit } if release
       end
 
       def run(*)

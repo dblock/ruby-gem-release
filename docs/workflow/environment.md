@@ -18,21 +18,22 @@
 
 It also sets the local Git identity and reads the package version. It exports:
 
-| Variable                  | Value                                                                                                       |
-| ---                       | ---                                                                                                         |
-| `TZ`                      | The timezone, `UTC` by default.                                                                             |
-| `GEMSPEC_PATH`            | The package's gemspec path, or empty.                                                                       |
-| `RELEASE_DATA_DIR`        | The provider's directory for release data.                                                                  |
-| `GEMSPEC_VERSION`         | The version before the release.                                                                             |
-| `RELEASE_DATE`            | Today's date in `TZ`, computed once.                                                                        |
-| `SOURCE_COMMIT`           | The checkout commit before preparation, not the commit that is later tagged.                                |
-| `SOURCE_DATE_EPOCH`       | The committer time of `SOURCE_COMMIT`. It sets package timestamps.                                          |
-| `RELEASE_STATE_FILE`      | A private [state](../execution.md#state) file, or empty when state stays in memory.                         |
-| `RELEASE_CHANNEL_VERSION` | The gem version of a [channel](ruby_gem.md#prerelease-channels) run, such as `0.2.0.pre.next.14`, or empty. |
+| Variable                  | Value                                                                                                                                                                                                                  |
+| ---                       | ---                                                                                                                                                                                                                    |
+| `TZ`                      | The timezone, `UTC` by default.                                                                                                                                                                                        |
+| `GEMSPEC_PATH`            | The package's gemspec path, or empty.                                                                                                                                                                                  |
+| `RELEASE_DATA_DIR`        | The provider's directory for release data.                                                                                                                                                                             |
+| `GEMSPEC_VERSION`         | The version before the release.                                                                                                                                                                                        |
+| `RELEASE_DATE`            | Today's date in `TZ`, computed once.                                                                                                                                                                                   |
+| `SOURCE_COMMIT`           | The checkout commit before preparation, not the commit that is later tagged.                                                                                                                                           |
+| `SOURCE_DATE_EPOCH`       | The committer time of `SOURCE_COMMIT`. It sets package timestamps.                                                                                                                                                     |
+| `RELEASE_STATE_FILE`      | A private [state](../execution.md#state) file, or empty when state stays in memory.                                                                                                                                    |
+| `RELEASE_FINISH_VERSION`  | The version that a [tag-only semantic release](semantic_ruby_gem.md#tag-only-releases) already released from this commit, or empty. `RELEASE_DATE` is then the date of its release commit. Not set for other releases. |
+| `RELEASE_CHANNEL_VERSION` | The gem version of a [channel](ruby_gem.md#prerelease-channels) run, such as `0.2.0.pre.next.14`, or empty.                                                                                                            |
 
 ## Resolve
 
-`resolve!(package:, publisher:)` runs after preparation and before tests. It fails if the prepared version differs from `INPUT_VERSION`, `RELEASE_CHANNEL_VERSION`, or the semantic decision. It stages the prepared files and exports `RELEASE_VERSION` and `RELEASE_AUTH_MODE`. Any later change to the files fails the release. An already published version does not fail here.
+`resolve!(package:, publisher:)` runs after preparation and before tests. It fails if the prepared version differs from `INPUT_VERSION`, `RELEASE_CHANNEL_VERSION`, `RELEASE_FINISH_VERSION`, or the semantic decision. It stages the prepared files and exports `RELEASE_VERSION` and `RELEASE_AUTH_MODE`. Any later change to the files fails the release. An already published version does not fail here.
 
 ## Environment
 

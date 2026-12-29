@@ -152,6 +152,17 @@ RSpec.describe RubyGemRelease::ReleaseHost::GitHub do
     expect(Open3).not_to have_received(:capture3)
   end
 
+  { nil => [], 'v1.2.2' => [], 'nightly' => [], 'v1.10.0' => ['--latest=false'] }.each do |current, options|
+    it "#{options.empty? ? 'may take' : 'does not take'} the latest release from #{current || 'nothing'} with latest: :highest" do
+      if current
+        allow(Open3).to receive(:capture3).with('gh', 'api', '--include', 'repos/example/gem/releases/latest')
+                                          .and_return(["HTTP/2.0 200 OK\n\n#{JSON.generate(tag_name: current)}", '', status])
+      end
+      described_class.new(repository: 'example/gem', latest: :highest).publish!(release)
+      expect(Open3).to have_received(:capture3).with('gh', 'release', 'create', 'v1.2.3', '--repo', 'example/gem', '--verify-tag', '--title', 'v1.2.3', *options, '--generate-notes')
+    end
+  end
+
   it 'marks a prerelease as one and never as the latest release, whatever the latest policy' do
     prerelease = release.with_version('1.3.0.rc1')
     [nil, true, false].each { |latest| described_class.new(repository: 'example/gem', latest: latest).publish!(prerelease) }

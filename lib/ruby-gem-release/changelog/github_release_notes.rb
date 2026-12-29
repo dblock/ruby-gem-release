@@ -3,8 +3,8 @@
 require_relative '../github_api'
 require 'open3'
 require 'rubygems/version'
-require_relative '../version/ruby_constant'
 require_relative '../version/channel'
+require_relative '../source_control/release_history'
 
 module RubyGemRelease
   module Changelog
@@ -42,23 +42,22 @@ module RubyGemRelease
 
       def next!(_release); end
 
-      # Finds the highest stable release tag reachable from the source commit and below the release version.
-      # The release's own tag is skipped, so a rerun after the tag was pushed asks for the same range.
+      # Finds the highest stable release that belongs to the history of the source commit, below the release version.
+      # The release's own tag is skipped, so a rerun after the tag was pushed asks for the same range. So is another
+      # release that was made from the same commit and pushed only its tag, because no commit is between the two.
       class PreviousRelease
         def tag(head:, below:)
           raise ArgumentError, 'GitHub release notes require full Git history; fetch all commits and tags' if git('rev-parse', '--is-shallow-repository') == 'true'
 
           limit = Gem::Version.new(below)
-          versions(head).select { |version| version < limit }.max&.then { |version| "v#{version}" }
+          previous_releases(head).select { |release| release.number < limit }.max_by(&:number)&.tag
         end
 
         private
 
-        def versions(head)
-          git('tag', '--merged', head).lines.filter_map do |tag|
-            version = tag.strip.delete_prefix('v')
-            Gem::Version.new(version) if tag.start_with?('v') && Version::RubyConstant::PATTERN.match?(version)
-          end
+        def previous_releases(head)
+          releases = SourceControl::ReleaseHistory.new { |*arguments| git(*arguments) }.of(head).select(&:stable?)
+          releases.reject { |release| release.off_branch? && release.placed == head }
         end
 
         def git(*)

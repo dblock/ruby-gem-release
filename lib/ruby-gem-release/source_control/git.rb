@@ -5,6 +5,8 @@ require 'tmpdir'
 require 'fileutils'
 require_relative 'git/floating_tags'
 require_relative 'git/preparation'
+require_relative 'git/tag_only'
+require_relative 'release_history'
 require_relative '../version/components'
 require_relative '../version/channel'
 
@@ -12,6 +14,12 @@ module RubyGemRelease
   module SourceControl
     class Git
       include FloatingTags
+      include TagOnly
+
+      # What a release pushes to its branch: its commits, or nothing.
+      BRANCH_UPDATES = %i[push none].freeze
+
+      attr_reader :branch_updates
 
       # Release notes as a tag keeps them: without surrounding blank space and with Unix line endings.
       def self.normalized_notes(notes)
@@ -25,7 +33,10 @@ module RubyGemRelease
         output
       end
 
-      def initialize(branch: nil, remote: 'origin', directory: nil)
+      def initialize(branch: nil, remote: 'origin', directory: nil, branch_updates: :push)
+        raise ArgumentError, 'branch_updates must be :push or :none' unless BRANCH_UPDATES.include?(branch_updates)
+
+        @branch_updates = branch_updates
         @remote = remote
         @branch = branch || ENV.fetch('DEFAULT_BRANCH', nil)
         directory ||= ENV.fetch('RELEASE_DATA_DIR', nil)
@@ -74,12 +85,12 @@ module RubyGemRelease
         @release = release
         @next_commit_parent = nil
         @source_commit = ENV['SOURCE_COMMIT'] || head
-        # A channel release commit is never pushed to a branch, so it must not move the checked-out one.
-        run('switch', '--quiet', '--detach') if channel
+        # A release commit that is never pushed to a branch must not move the checked-out one.
+        run('switch', '--quiet', '--detach') if pushes_only_tag?
         existing = tag_commit(release.version)
         return reuse_release!(existing) if existing
 
-        commit_changes("Prepare release #{release.version}", required: false)
+        commit_changes(ReleaseHistory.message("Prepare release #{release.version}", channel ? :push : branch_updates), required: false)
       end
 
       def commit_next!(release)
@@ -101,8 +112,7 @@ module RubyGemRelease
         existing = tag_commit(release.version)
         raise "Release tag already exists at another commit: #{tag_name(release.version)}" if existing && existing != head
 
-        raise advanced unless release_current?(existing)
-
+        check_publishable!(release, existing)
         existing ? check_tag_notes!(release.version, notes) : create_tag(release.version, notes)
         write_bundle(release)
       end
@@ -122,14 +132,15 @@ module RubyGemRelease
 
         fetch!
         return push_prerelease_tag!(release) if channel
+        return push_release_tag!(release) if tag_only?
 
         @next_commit_parent ? push_iteration! : push_release!(release)
       end
 
-      # A channel run fetched the tags at capture; later, a tag another run pushed must not clobber the local one,
-      # so the push can report it.
+      # A run that pushes only a tag fetched the tags at capture; later, a tag another run pushed must not clobber
+      # the local one, so the push can report it.
       def fetch!
-        channel ? run('fetch', @remote, branch) : fetch_tags
+        pushes_only_tag? ? run('fetch', @remote, branch) : fetch_tags
       end
 
       def tag_commit(version)
@@ -149,15 +160,18 @@ module RubyGemRelease
         end
       end
 
-      # Raises unless version is higher than every release tagged in the history of the checkout, so a
+      # Raises unless version is higher than every release that belongs to the history of the checkout, so a
       # maintenance branch can release an older line. A tag at the checked-out commit, or on its release
-      # commit, is a rerun. A channel build passes its own version as build:, and the stable version it
-      # previews is compared with the stable releases on its branch, which may have moved on since the checkout.
+      # commit, is a rerun. The branch may move on during a release that pushes only a tag, so such a release is
+      # compared with the releases of the remote branch. A channel build passes its own version as build:, and the
+      # stable version it previews is compared with the stable releases.
       def check_newer_version!(version, build: nil)
         return if rerun?(build || version)
 
-        highest = highest_release(history: build ? fetched_head : 'HEAD', prereleases: !build)
-        return if highest.nil? || Gem::Version.new(version) > Gem::Version.new(highest)
+        check_free_tag!(version) unless build
+        history = build || tag_only? ? fetched_head : 'HEAD'
+        highest = highest_release(above: version, history: history, prereleases: !build)
+        return if highest.nil?
 
         raise ArgumentError, "version #{version} is not higher than #{highest}, which this branch already released as v#{highest}"
       end
@@ -237,11 +251,23 @@ module RubyGemRelease
         remote_head
       end
 
-      def highest_release(history:, prereleases:)
-        tags = run('tag', '--merged', history, '--list', 'v*').lines(chomp: true)
-        released = tags.map { |tag| tag.delete_prefix('v') }.grep(Version::Components::WITH_PRERELEASE)
-        released.reject! { |version| Version::Components.prerelease?(version) } unless prereleases
-        released.max_by { |version| Gem::Version.new(version) }
+      # Before anything is published, a tag-only release also checks that no other run took its tag.
+      def check_publishable!(release, existing)
+        raise advanced unless release_current?(existing)
+
+        check_release_tag!(release) if tag_only? && channel.nil?
+      end
+
+      # The highest release of the history when it is not below a version, or nil.
+      def highest_release(above:, history:, prereleases:)
+        released = release_history.of(history)
+        released.select!(&:stable?) unless prereleases
+        highest = released.max_by(&:number)
+        highest.version if highest && highest.number >= Gem::Version.new(above)
+      end
+
+      def release_history
+        ReleaseHistory.new(&method(:run))
       end
 
       def rerun?(version)
@@ -267,10 +293,10 @@ module RubyGemRelease
         head
       end
 
-      # A channel release builds on a commit of the branch, which may have moved on since, and never pushes the branch.
+      # A release that pushes only a tag builds on a commit of the branch, which may have moved on since.
       def release_current?(existing)
         expected = @source_commit || ENV.fetch('SOURCE_COMMIT')
-        return ancestor?(expected, remote_head) if channel
+        return ancestor?(expected, remote_head) if pushes_only_tag?
 
         remote_head == expected || (existing && ancestor?(head, remote_head))
       end
@@ -344,6 +370,7 @@ module RubyGemRelease
 
       def advanced
         return "The source commit is no longer on #{branch}; start a new prerelease" if channel
+        return "The source commit of a release that pushes only its tag must be on the remote branch #{branch}" if tag_only?
 
         default = ENV.fetch('DEFAULT_BRANCH', nil)
         "#{default.nil? || branch == default ? 'Default branch' : "Branch #{branch}"} advanced; start a new release"

@@ -20,7 +20,7 @@ module RubyGemRelease
         raise ArgumentError, 'repository must be OWNER/REPO' unless repository.nil? || (repository.is_a?(String) && %r{\A[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\z}.match?(repository))
 
         @repository = repository
-        raise ArgumentError, 'latest must be true, false, or nil' unless [true, false, nil].include?(latest)
+        raise ArgumentError, 'latest must be true, false, :highest, or nil' unless [true, false, :highest, nil].include?(latest)
 
         @latest = latest
       end
@@ -129,7 +129,18 @@ module RubyGemRelease
       end
 
       def latest(release)
-        prerelease?(release) ? false : @latest
+        return false if prerelease?(release)
+
+        @latest == :highest ? nil : @latest
+      end
+
+      # With latest: :highest, a new release of a lower version leaves the latest release alone; a rerun never changes the flag.
+      def latest_when_created(release)
+        return latest(release) unless @latest == :highest && !prerelease?(release)
+
+        current = GitHubAPI.new(repository: @repository).get('releases/latest')
+        version = current.is_a?(Hash) ? current['tag_name'].to_s.delete_prefix('v') : ''
+        false if Version::Components::WITH_PRERELEASE.match?(version) && Gem::Version.new(version) > Gem::Version.new(release.version)
       end
 
       def create_release(release, paths, attempt: 1)
@@ -167,7 +178,8 @@ module RubyGemRelease
         arguments.push('--repo', @repository) if @repository
         arguments.push('--verify-tag', '--title', tag)
         arguments << '--prerelease' if prerelease?(release)
-        arguments.push("--latest=#{latest(release)}") unless latest(release).nil?
+        latest = latest_when_created(release)
+        arguments.push("--latest=#{latest}") unless latest.nil?
         arguments
       end
 

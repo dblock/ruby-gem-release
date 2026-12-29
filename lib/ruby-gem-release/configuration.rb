@@ -22,7 +22,7 @@ module RubyGemRelease
       version: %w[version-file version-constant], changelog: %w[changelog changelog-format placeholder], next_version: %w[next-version],
       destinations: %w[destinations], channels: %w[channels], branches: %w[branches], floating_tags: %w[floating-tags],
       version_references: %w[version-references], release_references: %w[release-references],
-      sbom: %w[sbom]
+      sbom: %w[sbom], branch_updates: %w[branch-updates]
     }.freeze
     SETTINGS = ['workflow', *KEYWORDS.values.flatten].freeze
     STRINGS = %w[workflow version-file version-constant changelog changelog-format placeholder].freeze
@@ -180,6 +180,13 @@ module RubyGemRelease
 
     def build_floating_tags
       @settings.fetch('floating-tags')
+    end
+
+    def build_branch_updates
+      value = @settings.fetch('branch-updates')
+      invalid!("branch-updates must be #{choices(%w[push none])}") unless %w[push none].include?(value)
+
+      value.to_sym
     end
 
     def build_version_references

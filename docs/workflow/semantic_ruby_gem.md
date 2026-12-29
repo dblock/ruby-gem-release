@@ -14,7 +14,7 @@ Install only one workflow. The provider, package, publisher, Git, release host, 
 
 ## History and Versions
 
-- The last release is the highest stable `vMAJOR.MINOR.PATCH` tag reachable from the current commit. Prerelease, build-metadata, other-format, and unreachable tags do not count.
+- The last release is the highest stable `vMAJOR.MINOR.PATCH` tag reachable from the current commit. A [tag-only release](#tag-only-releases) counts when the commit it was made from is reachable. Prerelease, build-metadata, other-format, and unreachable tags do not count.
 - Check out full history. Shallow checkouts fail.
 - Commits after that tag are analyzed, or all commits without one. The first release is `1.0.0`.
 - An explicit `version` input releases even without releasable commits. It must be higher than the last release. Any version must also be higher than every release tagged on the branch's history, so a prerelease such as `v2.0.0.rc1` blocks a lower analyzed version.
@@ -85,6 +85,12 @@ RubyGemRelease::Workflow::SemanticRubyGem.new(
 ).install_tasks
 ```
 
+## Tag-Only Releases
+
+With `branch_updates: :none`, a release [pushes only its tag](ruby_gem.md#tag-only-releases). The generated notes go into the changelog of the tagged commit, not into the one on the branch. No version input or changelog section is needed.
+
+A new run on a commit that already has a stable release finishes that release. If the commit has several, it finishes the highest. It keeps the date of the release commit. To release another version from the same commit, pass it as the `version` input.
+
 ## State and Callbacks
 
 `release:prepare` records the decision once, with `ctx.record_analysis!`, before it edits anything. Later steps read it as `ctx.analysis` and never analyze again:
@@ -110,10 +116,12 @@ If `SOURCE_COMMIT`, the explicit input, or the prepared version changes, the rel
 | `selector:` | `select(last_release:, release_type:, explicit_version:)` receives the last version string or `nil`, and returns a stable version string or `nil`. |
 | `notes:`    | `generate(commits:, version:, last_release:)` returns nonempty Markdown for a selected release.                                                    |
 
+With `branch_updates: :none`, `read` also gets `tag_only: true`. It must then count releases that pushed only their tag, which are not ancestors of `head`. A custom `semantic_release:` object passes the same keyword from `analyze` to `read`.
+
 Results are validated, copied, and frozen. A custom history provider must check default-branch ancestry and return complete history. No provider may publish, change Git refs, or weaken selection checks. See the [GitLab example](../../examples/gitlab_semantic_release/README.md), whose platform adapters are unfinished.
 
 ## Compatibility and Scope
 
 The stable-release behavior follows [semantic-release v25.0.9](https://github.com/semantic-release/semantic-release/tree/v25.0.9), [commit-analyzer v13.0.1](https://github.com/semantic-release/commit-analyzer/tree/v13.0.1), and [release-notes-generator v14.1.1](https://github.com/semantic-release/release-notes-generator/tree/v14.1.1), without their JavaScript plugins, presets, or templates. It needs no Node.
 
-Not supported: maintenance branches (`branches:`), [prerelease channels](ruby_gem.md#workflows-with-channels) (`channels:`), prereleases, other tag formats, and other CI platforms. A prerelease `version`, in the input or the repository, fails validation. Use the [standard workflow](ruby_gem.md#prereleases) for prereleases.
+Not supported: maintenance branches (`branches:`), [prerelease channels](ruby_gem.md#workflows-with-channels) (`channels:`), prereleases, other tag formats, and other CI platforms. A prerelease `version`, in the input or the repository, fails validation, except that a [tag-only release](#tag-only-releases) ignores the one in the repository. Use the [standard workflow](ruby_gem.md#prereleases) for prereleases.

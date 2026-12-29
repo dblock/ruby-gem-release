@@ -84,6 +84,27 @@ RSpec.describe RubyGemRelease::Changelog::GitHubReleaseNotes do
     end
   end
 
+  it 'starts after a release that pushed only its tag, but not after one that was made from the same commit', :aggregate_failures do
+    Dir.mktmpdir do |directory|
+      run_git(directory, 'init', '--quiet', '-b', 'master')
+      commit = lambda do |message|
+        run_git(directory, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', 'commit', '--quiet', '--allow-empty', '-m', message)
+        run_git(directory, 'rev-parse', 'HEAD')
+      end
+      source = commit.call('First')
+      run_git(directory, 'checkout', '--quiet', '--detach')
+      commit.call("Prepare release 1.0.0\n\nBranch-Updates: none")
+      run_git(directory, 'tag', 'v1.0.0')
+      run_git(directory, 'checkout', '--quiet', 'master')
+      head = commit.call('Second')
+      Dir.chdir(directory) do
+        previous = described_class::PreviousRelease.new
+        expect(previous.tag(head: source, below: '1.1.0')).to be_nil
+        expect(previous.tag(head: head, below: '1.1.0')).to eq('v1.0.0')
+      end
+    end
+  end
+
   it 'rejects empty notes, including a body with only the Full Changelog link' do
     [
       '',

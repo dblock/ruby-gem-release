@@ -7,7 +7,7 @@ branding:
 
 inputs:
   version:
-    description: Optional release version overriding the checked-in version in the standard workflow, or a declared prerelease channel such as next.
+    description: Optional release version overriding the checked-in version in the standard workflow, or a declared prerelease channel such as next. A tag-only release needs one, unless it is semantic.
     default: ''
   gemspec:
     description: Optional gemspec path; defaults to the only root gemspec.

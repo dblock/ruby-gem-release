@@ -127,6 +127,7 @@ module RubyGemRelease
           branch = @workflow.release_branch if @workflow.respond_to?(:release_branch)
           options = { containers: (@workflow.containers if @workflow.respond_to?(:containers)),
                       floating_tags: (@workflow.floating_tags if @workflow.respond_to?(:floating_tags)) }.compact
+          options.update(tag_only: true, dated_changelog: @workflow.dated_changelog) if @workflow.respond_to?(:tag_only?) && @workflow.tag_only?
           Workflow::Preflight.new(publisher: @publisher, provider: @provider, branch: branch, destinations: publication, **options).check!
         end
       end
@@ -295,7 +296,7 @@ module RubyGemRelease
       gemspec_version = @provider.fetch('GEMSPEC_VERSION')
       version = preparing ? preparation_version(gemspec_version, analysis: analysis, validating: validating) : @provider.fetch('RELEASE_VERSION')
       date = @provider.fetch('RELEASE_DATE')
-      analysis&.check!(head: @provider.fetch('SOURCE_COMMIT'), explicit_version: @provider.fetch('INPUT_VERSION', ''), version: validating ? nil : version)
+      analysis&.check!(head: @provider.fetch('SOURCE_COMMIT'), explicit_version: Workflow::Environment.selected_version(@provider), version: validating ? nil : version)
       validate_context_versions(version, gemspec_version)
       raise ArgumentError, 'release date is required in YYYY-MM-DD format' unless date.match?(/\A\d{4}-\d{2}-\d{2}\z/)
 
