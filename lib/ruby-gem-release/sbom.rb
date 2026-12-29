@@ -32,6 +32,11 @@ module RubyGemRelease
       check_name!
     end
 
+    # Whether the release writes the SBOM itself, instead of the project's build.
+    def generated?
+      false
+    end
+
     # The name of the release asset.
     def name
       File.basename(@path)

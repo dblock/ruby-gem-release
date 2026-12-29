@@ -102,7 +102,7 @@ RSpec.describe RubyGemRelease::Workflow::ReviewedRubyGem do
     Dir.mktmpdir do |data|
       gems = %w[example-1.2.3.gem example-1.2.3-java.gem].map { |name| File.join(data, name).tap { |path| File.write(path, name) } }
       collection = instance_double(RubyGemRelease::Package::Collection, artifacts: gems, build!: gems, built?: false)
-      sbom = instance_double(RubyGemRelease::Sbom, build!: nil, name: 'example.spdx.json')
+      sbom = instance_double(RubyGemRelease::Sbom, build!: nil, generated?: false, name: 'example.spdx.json')
       path = File.join(data, 'example.spdx.json').tap { |file| File.write(file, '{}') }
       allow(sbom).to receive_messages(artifacts: [path], retained: path)
       allow(RubyGemRelease::Sbom).to receive(:new).with('pkg/example.spdx.json', directory: data).and_return(sbom)

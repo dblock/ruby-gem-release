@@ -8,15 +8,21 @@ module RubyGemRelease
   class GeneratedSbom < Sbom
     # The CycloneDX document of the built gems, written by `bundler-sbom`.
     # The generator names the document after a directory at version 0.0.0, at the current time and with a random
-    # serial number. This puts the first gem in its place and derives the time and serial number from the release.
+    # serial number. This puts the first gem in its place, derives the time and serial number from the release,
+    # and adds the container images.
     class CycloneDX
-      def initialize(paths, root:)
+      # Each image is the repository name, the file name, and the image that was read from it.
+      def initialize(paths, root:, images: [], registry: true)
         @released = paths.map { |path| Gem::Package.new(path).spec }
         @root = root
+        @images = images
+        @registry = registry
       end
 
       def generate
         document = describe(@released.first.name)
+        remove_package_urls(document) unless @registry
+        add_images(document) unless @images.empty?
         document['metadata']['timestamp'] = Time.at(Integer(source_date_epoch, 10)).utc.strftime('%Y-%m-%dT%H:%M:%SZ')
         document['serialNumber'] = serial_number(document)
         "#{JSON.pretty_generate(document)}\n"
@@ -31,6 +37,28 @@ module RubyGemRelease
         document['dependencies'].reject! { |entry| entry['ref'] == name }
         document['metadata']['component'] = subject.first
         document.merge('components' => others)
+      end
+
+      # A package URL names a gem of RubyGems, which does not have the released ones.
+      def remove_package_urls(document)
+        names = @released.to_h { |spec| ["pkg:gem/#{spec.name}@#{spec.version}", "#{spec.name}@#{spec.version}"] }
+        [document['metadata']['component'], *document['components']].each { |component| component.delete('purl') if names.key?(component['bom-ref']) }
+        rename_references(document, names)
+      end
+
+      def rename_references(document, names)
+        rename = ->(reference) { names.fetch(reference, reference) }
+        [document['metadata']['component'], *document['components']].each { |component| component['bom-ref'] = rename.call(component['bom-ref']) }
+        document['dependencies'].map! { |entry| { 'ref' => rename.call(entry['ref']), 'dependsOn' => entry['dependsOn'].map(&rename) } }
+      end
+
+      def add_images(document)
+        images = ContainerImages.new(@images, version: @released.first.version.to_s)
+        components, dependencies = document.values_at('components', 'dependencies')
+        main = document.dig('metadata', 'component', 'bom-ref')
+        dependencies.find { |entry| entry['ref'] == main }['dependsOn'].concat(images.references)
+        dependencies.concat(images.dependencies)
+        components.concat(images.components)
       end
 
       # Loaded only here, so other releases do not need it.

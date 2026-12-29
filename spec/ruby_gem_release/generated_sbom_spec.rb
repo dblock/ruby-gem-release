@@ -3,8 +3,10 @@
 require 'spec_helper'
 require 'ruby-gem-release/generated_sbom'
 require 'ruby-gem-release/release'
+require 'ruby-gem-release/container_target'
 require 'rubygems/package'
 require 'tmpdir'
+require_relative '../fixtures/image_archive'
 
 RSpec.describe RubyGemRelease::GeneratedSbom do
   let(:directory) { File.realpath(Dir.mktmpdir('generated-sbom-')) }
@@ -231,7 +233,7 @@ RSpec.describe RubyGemRelease::GeneratedSbom do
     def data = File.join(directory, 'data')
 
     def build(path)
-      described_class.new({ generate: :cyclonedx }, root: root, directory: data).build!(release, name: 'widget', packages: [path])
+      described_class.new({ generate: :cyclonedx }, root: root, directory: data).describe([path]).build!(release, name: 'widget')
     end
 
     before do
@@ -269,5 +271,95 @@ RSpec.describe RubyGemRelease::GeneratedSbom do
       expect { build(widget) }.to raise_error(/which is missing/)
       expect(Dir.exist?(data)).to be(false)
     end
+  end
+
+  describe 'with container images' do
+    def status
+      <<~STATUS
+        Package: tzdata
+        Architecture: all
+        Version: 1:2026c-0+deb13u1
+
+        Package: libc6
+        Architecture: ARCH
+        Source: glibc (2.41-12)
+        Version: 2.41-12+b1
+      STATUS
+    end
+
+    def zone = 'pkg:deb/debian/tzdata@1:2026c-0%2Bdeb13u1?arch=all&distro=debian-13'
+    def musl = 'pkg:apk/wolfi/pqc-musl@1-r0?arch=x86_64&distro=wolfi'
+
+    def image(repository, file, architecture, files)
+      path = File.join(directory, file)
+      File.binwrite(path, ImageArchive.docker(architecture, ImageArchive.layer(files)))
+      [repository, file, RubyGemRelease::ContainerTarget::Archive.read(path)]
+    end
+
+    def debian(architecture)
+      image('ghcr.io/example/widget', "widget-#{architecture}.tar", architecture,
+            { 'etc/os-release' => "ID=debian\nVERSION_ID=\"13\"\n", 'var/lib/dpkg/status' => status.sub('ARCH', architecture) })
+    end
+
+    def wolfi
+      image('docker.io/example/wolfi', 'wolfi.tar', 'amd64', { 'etc/os-release' => "ID=wolfi\n", 'usr/lib/apk/db/installed' => "P:PQC-musl\nV:1-r0\nA:x86_64\nL:MIT\n" })
+    end
+
+    def describe_images(*images)
+      JSON.parse(described_class::CycloneDX.new([gem('widget', ['leaf', '~> 1'])], root: project, images: images).generate)
+    end
+
+    def purl((repository, _, image), architecture)
+      "pkg:oci/#{repository.split('/').last}@#{image.manifest.digest}?arch=#{architecture}&repository_url=#{repository.gsub('/', '%2F')}"
+    end
+
+    def libc(architecture)
+      "pkg:deb/debian/libc6@2.41-12%2Bb1?arch=#{architecture}&distro=debian-13&upstream=glibc%402.41-12"
+    end
+
+    it 'describes each image with the packages of its operating system, and lists a shared package once', :aggregate_failures do
+      images = [debian('amd64'), debian('arm64'), image('docker.io/example/scratch', 'scratch.tar', 'amd64', { 'widget' => 'program' })]
+      amd, arm, scratch = images.zip(%w[amd64 arm64 amd64]).map { |found, architecture| purl(found, architecture) }
+      document = describe_images(*images)
+      depends = document['dependencies'].to_h(&:values)
+      expect(depends).to include(amd => ['os/debian-13', libc('amd64'), zone], arm => ['os/debian-13', libc('arm64'), zone], scratch => [], zone => [])
+      expect(depends['pkg:gem/widget@1.2.3']).to eq(['pkg:gem/leaf@1.4.0', *[amd, arm, scratch].sort])
+      references = document['components'].map { |component| component['bom-ref'] }
+      expect(references).to contain_exactly('pkg:gem/leaf@1.4.0', amd, arm, scratch, 'os/debian-13', zone, libc('amd64'), libc('arm64'))
+      expect(document['components']).to include(
+        { 'type' => 'container', 'bom-ref' => arm, 'name' => 'ghcr.io/example/widget', 'version' => '1.2.3', 'description' => 'Container image for linux/arm64', 'purl' => arm }
+      )
+      expect(document['serialNumber']).not_to eq(describe_images['serialNumber'])
+    end
+
+    it 'describes a rolling release without a version, and packages with a license' do
+      expect(describe_images(wolfi)['components']).to include(
+        { 'type' => 'operating-system', 'bom-ref' => 'os/wolfi', 'name' => 'wolfi' },
+        { 'type' => 'library', 'bom-ref' => musl, 'name' => 'PQC-musl', 'version' => '1-r0', 'purl' => musl, 'licenses' => [{ 'license' => { 'name' => 'MIT' } }] }
+      )
+    end
+
+    it 'gives the images of a prerelease no package URL, because it pushes none', :aggregate_failures do
+      found = image('ghcr.io/example/widget', 'widget.tar', 'amd64', { 'widget' => 'program' })
+      images = described_class::ContainerImages.new([found], version: '1.2.4.pre.next.1')
+      reference = "container/ghcr.io/example/widget@#{found.last.manifest.digest}"
+      expect(images.references).to eq([reference])
+      expect(images.components.map(&:keys)).to eq([%w[type bom-ref name version description]])
+      expect(images.dependencies).to eq([{ 'ref' => reference, 'dependsOn' => [] }])
+    end
+
+    it 'lists an image file that two repositories take as an image of each' do
+      _, file, read = wolfi
+      document = describe_images(['ghcr.io/example/wolfi', file, read], ['docker.io/example/wolfi', file, read])
+      expect(document['components'].select { |component| component['type'] == 'container' }.map { |component| component['name'] }).to contain_exactly('ghcr.io/example/wolfi', 'docker.io/example/wolfi')
+    end
+  end
+
+  it 'gives the released gems no package URL without a release to RubyGems', :aggregate_failures do
+    gems = [gem('widget', 'core', ['leaf', '~> 1']), gem('core', 'tool')]
+    document = JSON.parse(described_class::CycloneDX.new(gems, root: project, registry: false).generate)
+    expect(document['metadata']['component']).to include('bom-ref' => 'widget@1.2.3').and(satisfy { |component| !component.key?('purl') })
+    expect(document['components'].filter_map { |component| component['bom-ref'] unless component['purl'] }).to eq(['core@1.2.3'])
+    expect(document['dependencies'].to_h(&:values)).to include('widget@1.2.3' => ['core@1.2.3', 'pkg:gem/leaf@1.4.0'], 'core@1.2.3' => ['pkg:gem/tool@2.0.0'])
   end
 end

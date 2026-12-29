@@ -122,6 +122,25 @@ RSpec.describe 'Generated SBOM integration' do
     end
   end
 
+  it 'lists the generated SBOM with the assets, and never replaces an asset with its name', :aggregate_failures do
+    with_release_project do |project|
+      write_project(project, ignored: "/dist/\n")
+      FileUtils.mkdir_p(File.join(project.checkout, 'dist'))
+      project.environment['CONSUMER_ASSETS'] = 'dist/*'
+      project.write("dist/#{document}", '{}')
+      source = project.git('rev-parse', 'HEAD')
+      expect { preserve(project) }.to raise_error(/A release asset has the name of the generated SBOM: sbom\.cdx\.json\./)
+      expect([project.git('tag'), Dir.exist?(data(project, 'release-assets'))]).to eq(['', false])
+
+      new_runner(project, source)
+      FileUtils.rm(File.join(project.checkout, 'dist', document))
+      preserve(project)
+      expect(JSON.parse(File.read(data(project, 'release-assets', 'example-0.3.0.assets.json')))['assets'].map { |asset| asset['name'] }).to eq(['tool.txt', document])
+      project.run_task('release:publish')
+      expect(JSON.parse(hosted(project))['metadata']['component']).to include('name' => 'example', 'version' => '0.3.0')
+    end
+  end
+
   it 'describes a channel build at its own version' do
     with_release_project do |project|
       write_project(project)
