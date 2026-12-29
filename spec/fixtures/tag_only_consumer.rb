@@ -22,6 +22,7 @@ options = {
 options[:tag_updates] = ENV['CONSUMER_TAG_UPDATES'].to_sym if ENV['CONSUMER_TAG_UPDATES']
 options[:release_references] = { 'README.md' => [/version (?<version>[\d.]+)/] } if ENV['CONSUMER_REFERENCES']
 options[:changelog] = nil if ENV['CONSUMER_CHANGELOG'] == 'none'
+options[:assets] = RubyGemRelease::Assets.new(files: ['dist/*.txt'], package_command: ['sh', '-c', ENV.fetch('CONSUMER_PACKAGE_COMMAND')], artifact_check_command: ['true']) if ENV['CONSUMER_PACKAGE_COMMAND']
 options[:destinations] = [:github] if ENV['CONSUMER_GITHUB_ONLY']
 options = { changelog: RubyGemRelease::Changelog::KeepAChangelog.new, channels: { next: RubyGemRelease::Channel.new } }.merge(options) unless ENV['CONSUMER_SEMANTIC']
 workflow = if ENV['CONSUMER_SEMANTIC']
@@ -29,6 +30,27 @@ workflow = if ENV['CONSUMER_SEMANTIC']
            else
              RubyGemRelease::Workflow::RubyGem.new(**options)
            end
-workflow.before(ENV.fetch('CONSUMER_FAILURE').to_sym) { raise 'The service is unavailable.' } if ENV['CONSUMER_FAILURE']
+if ENV['CONSUMER_FAILURE']
+  stage, timing = ENV.fetch('CONSUMER_FAILURE').split.reverse
+  workflow.public_send(timing || :before, stage.to_sym) { raise 'The service is unavailable.' }
+end
 workflow.after(:prepare) { File.write('generated.txt', 'Generated.') } if ENV['CONSUMER_HOOK']
+# A commit that the hook makes only once, as one with content would be.
+if ENV['CONSUMER_COMMIT']
+  timing, stage = ENV.fetch('CONSUMER_COMMIT').split
+  workflow.public_send(timing, stage.to_sym) do
+    system('git', 'commit', '--quiet', '--allow-empty', '--message', 'More', exception: true) unless `git log -1 --format=%s`.chomp == 'More'
+  end
+end
+if ENV['CONSUMER_RESET']
+  timing, stage = ENV.fetch('CONSUMER_RESET').split
+  workflow.public_send(timing, stage.to_sym) { system('git', 'reset', '--quiet', '--soft', 'HEAD~1', exception: true) }
+end
+if ENV['CONSUMER_AMEND']
+  timing, stage = ENV.fetch('CONSUMER_AMEND').split
+  workflow.public_send(timing, stage.to_sym) do
+    File.write('amended.txt', 'Amended.')
+    system('git add amended.txt && git commit --quiet --amend --no-edit', exception: true)
+  end
+end
 workflow.install_tasks

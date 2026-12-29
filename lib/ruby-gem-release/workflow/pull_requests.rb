@@ -57,9 +57,9 @@ module RubyGemRelease
         report_pull_request(pull_request.open!(release, commits: commits, changelog: changelog_path))
       end
 
-      # The release commit and what it does, or nothing when the release changed no file and tagged its source commit.
+      # The tagged release commit and what it does, or nothing when the release changed no file and tagged its source commit.
       def release_commit(release)
-        commit = @git.head
+        commit = @git.tag_commit(release.version)
         commit == @provider.fetch('SOURCE_COMMIT') ? {} : { commit => "is the release commit, tagged `v#{release.version}`." }
       end
 

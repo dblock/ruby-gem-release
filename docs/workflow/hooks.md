@@ -41,6 +41,8 @@ In Actions, `commit`, `download_files`, `build`, `build_assets`, and `tag` hooks
 
 Edit files only in `prepare` and `next` hooks. Their edits go into the release commit or the next development commit. Use other hooks only to check or observe: publication rebuilds the package, so edits to built files may be lost.
 
+Do not commit, reset, or move the release tag in hooks, or in commands such as `package_command`. The release makes its own commits and tag, and its files must be built from the commit that the tag names. It checks this at each step and stops when `HEAD` or the tag has moved. After the `publish` stage, the gem is already public when it stops.
+
 If a hook raises, the remaining hooks of the stage are skipped and the release stops. Changed files are not rolled back.
 
 Reruns run hooks again, so make them safe to repeat. These hooks are skipped:
