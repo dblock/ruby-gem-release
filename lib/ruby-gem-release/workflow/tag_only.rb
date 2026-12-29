@@ -26,7 +26,7 @@ module RubyGemRelease
       def branch_update_checks
         return { tag_only: true, dated_changelog: dated_changelog } if tag_only?
 
-        pull_request? ? { pull_request: pull_request, semantic: semantic? } : {}
+        pull_request? ? { pull_request: pull_request, semantic: semantic? } : { advise: true }
       end
 
       # The changelog that must already have a dated section for the released version, or nil.

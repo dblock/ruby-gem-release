@@ -894,7 +894,7 @@ RSpec.describe RubyGemRelease::Workflow::RubyGem do
       allow(RubyGemRelease::Workflow::Preflight).to receive(:new).and_return(preflight)
       workflow.install_tasks
       Rake::Task['release:workflow:preflight'].invoke
-      expect(RubyGemRelease::Workflow::Preflight).to have_received(:new).with(publisher: objects.fetch(:publisher), provider: provider, branch: '1-2-stable', destinations: %i[github rubygems])
+      expect(RubyGemRelease::Workflow::Preflight).to have_received(:new).with(publisher: objects.fetch(:publisher), provider: provider, branch: '1-2-stable', destinations: %i[github rubygems], advise: true)
       expect(preflight).to have_received(:check!)
     end
 

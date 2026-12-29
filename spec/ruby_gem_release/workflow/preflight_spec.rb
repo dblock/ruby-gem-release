@@ -58,7 +58,7 @@ RSpec.describe RubyGemRelease::Workflow::Preflight do
 
     it 'checks the default branch and the captured release tag' do
       described_class.new(publisher: RubyGemRelease::Publisher.new, provider: provider, output: output).check!
-      expect(RubyGemRelease::Workflow::GitHubPermissions).to have_received(:new).with(branch: 'main', tag: 'v1.2.3', push: :branch, floating_tags: [], api: an_instance_of(RubyGemRelease::GitHubAPI))
+      expect(RubyGemRelease::Workflow::GitHubPermissions).to have_received(:new).with(branch: 'main', tag: 'v1.2.3', push: :branch, floating_tags: [], api: an_instance_of(RubyGemRelease::GitHubAPI), advise: false)
       expect(output.string.lines.last).to eq("Verified GitHub push access to main and tag v1.2.3\n")
     end
 

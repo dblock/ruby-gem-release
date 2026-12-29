@@ -8,7 +8,6 @@ module RubyGemRelease
     class PullRequestPermissions
       include Rulesets
 
-      BLOCKERS = %w[creation required_signatures required_status_checks required_deployments].freeze
       TAG_ONLY_ADVICE = 'A release with branch-updates set to none pushes only its tag, and needs no release branch and no pull request.'
       SETTING = 'allow it in the Actions settings of the repository'
 
@@ -33,7 +32,7 @@ module RubyGemRelease
         return existing_branch if remote_branch?(@branch)
 
         check_push!
-        failures = blocked_rules
+        failures = blocked_branch(@branch, new_branch_blockers(@branch)).keys
         raise "GitHub rules would reject the branch of the release pull request: #{failures.join('; ')}. #{TAG_ONLY_ADVICE}" unless failures.empty?
 
         ["Verified GitHub push access to #{@branch}"]
@@ -53,10 +52,6 @@ module RubyGemRelease
         SourceControl::Git.command('push', '--dry-run', '--porcelain', @remote, "HEAD:refs/heads/#{@branch}")
       rescue RuntimeError => e
         raise "GitHub token cannot push to #{@branch}; grant contents: write. #{e.message}"
-      end
-
-      def blocked_rules
-        blocked_branch(@branch) { |rule| BLOCKERS.include?(rule['type']) && rule.dig('parameters', 'do_not_enforce_on_create') != true }
       end
 
       def creation

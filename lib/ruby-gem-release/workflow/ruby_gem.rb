@@ -30,7 +30,7 @@ module RubyGemRelease
       attr_reader :version, :changelog, :package, :publisher, :git, :host, :provider, :assets, :download
 
       # The kinds of floating tags, :major and :minor, that a stable release moves, or nil.
-      attr_reader :floating_tags
+      attr_reader :floating_tags, :branches
 
       def initialize(version:, changelog:, provider: ExecutionProvider.current,
                      package: Package::RubyGem.new(gemspec: provider.fetch('GEMSPEC_PATH', provider.fetch('INPUT_GEMSPEC_PATH', '')) || '', directory: provider.directory),

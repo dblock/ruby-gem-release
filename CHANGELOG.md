@@ -9,6 +9,7 @@
 - [#146](https://github.com/dblock/ruby-gem-release/pull/146): Run release specs faster by starting `bundle exec rake` once for each project instead of once for each task. Call `close` if you create a `ReleaseTestProject` without `with_release_project` - [@dblock](https://github.com/dblock).
 - [#147](https://github.com/dblock/ruby-gem-release/pull/147): Release without changing the branch with `branch_updates: :none`, or `branch-updates` in `rgr.json`. Only the tag is pushed - [@dblock](https://github.com/dblock).
 - [#148](https://github.com/dblock/ruby-gem-release/pull/148): Release through a pull request with `branch_updates: :pull_request`, or `branch-updates` in `rgr.json`. The tag is pushed, and a pull request brings the release to the branch - [@dblock](https://github.com/dblock).
+- [#150](https://github.com/dblock/ruby-gem-release/pull/150): Recommend `branch_updates: :pull_request` or `:none` when the rules of the release branch refuse a direct push. Preflight does so in its error, and `release:trust:add` does so at setup - [@dblock](https://github.com/dblock).
 - Your contribution here.
 
 ## 0.12.0 (2026/12/22)

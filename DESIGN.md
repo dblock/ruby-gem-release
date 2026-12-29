@@ -60,7 +60,7 @@ A [generated SBOM](docs/assets.md#generated-sbom) is made from the built gems, b
 
 Authentication happens inside `release:publish`, through the publisher's `authenticate!(provider:)` hook, not in a YAML step. This keeps both YAML interfaces registry-neutral and lets custom publishers change authentication without YAML changes. The [RubyGems helper](docs/workflow/ruby_gems_credentials.md) does not retry or write credential files.
 
-[Publisher setup](docs/trusted_publishing.md) is a separate, interactive step with its own API key, which the workflow never sees. `release:trust:add` lists before it adds, so a rerun changes nothing.
+[Publisher setup](docs/trusted_publishing.md) is a separate, interactive step with its own API key, which the workflow never sees. `release:trust:add` lists before it adds, so a rerun changes nothing. It then reads the branch rules with the `gh` login of the person who runs it, to recommend a `branch_updates:` setting.
 
 The optional [`ruby-gem-release/rspec`](docs/testing.md) helper tests a project's real workflow configuration with local Git, registry, and release host adapters, without an RSpec runtime dependency. It does not rewrite production tasks or sandbox callbacks. This repository's own suites are described in [CONTRIBUTING.md](CONTRIBUTING.md#tests).
 

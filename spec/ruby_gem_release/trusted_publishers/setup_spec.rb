@@ -249,6 +249,42 @@ RSpec.describe RubyGemRelease::TrustedPublishers::Setup do
     end
   end
 
+  describe 'advice about the rules of the release branch' do
+    subject(:setup) { described_class.new(environment: environment, output: output, branch_updates: :push, branches: %w[main]) }
+
+    before do
+      advice = instance_double(RubyGemRelease::Workflow::BranchUpdatesAdvice, messages: ['main requires pull_request.'])
+      allow(RubyGemRelease::Workflow::BranchUpdatesAdvice).to receive(:new).and_return(advice)
+      responses.push(response('200', [publisher]))
+    end
+
+    it 'follows the publisher, for the repository that it names', :aggregate_failures do
+      environment['REPOSITORY'] = 'acme/other'
+      responses.push(response('201', publisher))
+      allow(RubyGemRelease::GitHubAPI).to receive(:new).and_call_original
+      setup.add
+      expect(output.string).to end_with(".\nmain requires pull_request.\n")
+      expect(RubyGemRelease::GitHubAPI).to have_received(:new).with(repository: 'acme/other')
+      expect(RubyGemRelease::Workflow::BranchUpdatesAdvice).to have_received(:new).with(updates: :push, branches: %w[main], api: RubyGemRelease::GitHubAPI)
+    end
+
+    it 'does not fail when the rules cannot be read' do
+      allow(RubyGemRelease::Workflow::BranchUpdatesAdvice).to receive(:new).and_raise(Errno::ENOENT, 'gh')
+      setup.add
+      expect(output.string).to match(%r{already trusts.*\nCould not read whether the rules of acme/widget let a release update its branch, so check them yourself\. .*set to none.*gh$})
+    end
+
+    it 'is left out of a dry run, a list, and tasks without the setting', :aggregate_failures do
+      environment['DRY_RUN'] = 'true'
+      setup.add
+      environment.delete('DRY_RUN')
+      setup.list
+      responses.push(response('200', [publisher]))
+      described_class.new(environment: environment, output: output).add
+      expect(RubyGemRelease::Workflow::BranchUpdatesAdvice).not_to have_received(:new)
+    end
+  end
+
   it 'installs the tasks' do
     require 'ruby-gem-release/tasks'
     previous = Rake.application
@@ -256,6 +292,20 @@ RSpec.describe RubyGemRelease::TrustedPublishers::Setup do
     RubyGemRelease::Tasks.install
 
     expect(Rake::Task.tasks.map(&:name)).to include('release:trust:add', 'release:trust:list')
+  ensure
+    Rake.application = previous
+  end
+
+  it 'passes the settings of the standard workflow to the task', :aggregate_failures do
+    require 'ruby-gem-release/tasks'
+    previous = Rake.application
+    Rake.application = Rake::Application.new
+    workflow = RubyGemRelease::Workflow::RubyGem.new(version: RubyGemRelease::Version::RubyConstant.new(path: 'version.rb', constant: 'VERSION'), changelog: RubyGemRelease::Changelog::KeepAChangelog.new,
+                                                     branch_updates: :pull_request, branches: %w[main])
+    allow(described_class).to receive(:new).and_return(instance_double(described_class, add: nil))
+    RubyGemRelease::Tasks.install(workflow: workflow)
+    Rake::Task['release:trust:add'].invoke
+    expect(described_class).to have_received(:new).with(branch_updates: :pull_request, branches: %w[main])
   ensure
     Rake.application = previous
   end

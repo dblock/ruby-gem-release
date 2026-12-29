@@ -89,10 +89,17 @@ module RubyGemRelease
     def install_trust_tasks
       namespace :trust do
         desc "Trust this repository's release workflow to publish the gem"
-        task(:add) { TrustedPublishers::Setup.new.add }
+        task(:add) { TrustedPublishers::Setup.new(**branch_settings).add }
         desc "List the gem's trusted publishers"
         task(:list) { TrustedPublishers::Setup.new.list }
       end
+    end
+
+    # Only the standard workflows have a setting to give advice about.
+    def branch_settings
+      return {} unless @workflow.respond_to?(:branch_updates)
+
+      { branch_updates: @workflow.branch_updates, branches: @workflow.branches }
     end
 
     def install_validate_task

@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative '../trusted_publishers'
+require_relative '../workflow/branch_updates_advice'
 
 module RubyGemRelease
   class TrustedPublishers
@@ -12,10 +13,13 @@ module RubyGemRelease
       REPOSITORY = %r{\A[\w.-]+/[\w.-]+\z}
       GITHUB_URL = %r{\A(?:(?:git\+)?(?:https?|ssh|git)://(?:[^@/]+@)?github\.com/|(?:[^@/]+@)?github\.com:)([\w.-]+)/([\w.-]+?)(?:\.git)?/?\z}
 
-      def initialize(environment: ENV, input: $stdin, output: $stdout)
+      # branch_updates: and branches: are those of the release workflow. Without branch_updates:, there is no advice about it.
+      def initialize(environment: ENV, input: $stdin, output: $stdout, branch_updates: nil, branches: nil)
         @environment = environment
         @input = input
         @output = output
+        @branch_updates = branch_updates
+        @branches = branches
       end
 
       def list
@@ -35,11 +39,21 @@ module RubyGemRelease
 
         added, created = client.add(name, publisher)
         @output.puts "#{name} #{created ? 'now trusts' : 'already trusts'} #{added.description}."
+        advise(publisher.repository)
       rescue GemNotFound => e
         raise "#{e.message} #{pending_hint(publisher)}"
       end
 
       private
+
+      # Publishing is trusted by now, so nothing here fails the task.
+      def advise(repository)
+        return if @branch_updates.nil?
+
+        Workflow::BranchUpdatesAdvice.new(updates: @branch_updates, branches: @branches, api: GitHubAPI.new(repository: repository)).messages.each { |message| @output.puts message }
+      rescue StandardError => e
+        @output.puts "Could not read whether the rules of #{repository} let a release update its branch, so check them yourself. #{Workflow::BranchUpdatesAdvice::TAG_ONLY}. #{e.message}"
+      end
 
       def plan(name, publisher)
         @output.puts "Would trust #{publisher.description} to publish #{name}, unless the gem already does."

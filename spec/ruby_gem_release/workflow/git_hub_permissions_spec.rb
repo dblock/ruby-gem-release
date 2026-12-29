@@ -8,7 +8,7 @@ require 'tmpdir'
 RSpec.describe RubyGemRelease::Workflow::GitHubPermissions do
   let(:responses) { {} }
   let(:api) { instance_double(RubyGemRelease::GitHubAPI) }
-  let(:permissions) { described_class.new(branch: 'main', tag: 'v1.2.3', api: api) }
+  let(:permissions) { described_class.new(branch: 'main', tag: 'v1.2.3', api: api, advise: true) }
 
   before do
     allow(api).to receive(:get) { |path| responses[path] }
@@ -39,8 +39,31 @@ RSpec.describe RubyGemRelease::Workflow::GitHubPermissions do
     ruleset(2, bypass: 'always')
     expect { permissions.check! }.to raise_error(
       'GitHub rules would reject the release push: branch main: ruleset "Rules 1" requires pull_request, required_signatures; ' \
-      'branch main: ruleset 4 requires update'
+      'branch main: ruleset 4 requires update. A release with branch-updates set to pull-request does not satisfy required_signatures, update either. ' \
+      'A release with branch-updates set to none pushes only its tag and needs no push to the branch.'
     )
+  end
+
+  it 'recommends a pull request when it satisfies the rules', :aggregate_failures do
+    responses['rules/branches/main'] = [{ 'type' => 'pull_request', 'ruleset_id' => 1 }]
+    ruleset(1, bypass: 'pull_requests_only')
+    advice = 'requires pull_request. A pull request satisfies the rules of main: set branch-updates to pull-request, grant pull-requests: write to the release job, ' \
+             'and allow GitHub Actions to create pull requests in the Actions settings of the repository. ' \
+             'A release with branch-updates set to none pushes only its tag and needs no push to the branch.'
+    expect { permissions.check! }.to raise_error(RuntimeError) { |error| expect(error.message).to end_with(advice) }
+    allow(api).to receive(:get).with('rules/branches/release/v1.2.3').and_raise(RuntimeError, 'GitHub API request failed (HTTP 500)')
+    expect { permissions.check! }.to raise_error(RuntimeError) { |error| expect(error.message).to end_with(advice) }
+  end
+
+  it 'does not recommend a pull request when rules refuse its branch', :aggregate_failures do
+    responses['rules/branches/main'] = [{ 'type' => 'pull_request', 'ruleset_id' => 1 }]
+    %w[v1.2.3 v0.0.0-preflight].each { |tag| responses["rules/branches/release/#{tag}"] = [{ 'type' => 'creation', 'ruleset_id' => 2 }] }
+    ruleset(1)
+    ruleset(2)
+    expect { permissions.check! }.to raise_error(%r{pull-request would not help, because .* its pull request: branch release/v1\.2\.3: ruleset "Rules 2" requires creation\. .*set to none})
+    expect { described_class.new(branch: 'main', api: api, advise: true).check! }.to raise_error(%r{branch release/v0\.0\.0-preflight})
+    ruleset(2, bypass: 'always')
+    expect { permissions.check! }.to raise_error(/A pull request satisfies the rules of main/)
   end
 
   it 'rejects active tag rulesets matching the release tag unless bypassed or excluded', :aggregate_failures do
@@ -151,9 +174,20 @@ RSpec.describe RubyGemRelease::Workflow::GitHubPermissions do
     expect(api).not_to have_received(:get).with('rulesets?includes_parents=true&targets=tag')
   end
 
-  it 'warns about branch protection it cannot inspect' do
+  it 'warns about branch protection it cannot inspect', :aggregate_failures do
     responses['branches/main'] = { 'name' => 'main', 'protected' => true }
-    expect(permissions.check!.last).to start_with('Warning: main has branch protection')
+    expect(described_class.new(branch: 'main', api: api, advise: true).check!.last).to match(/\AWarning: main has branch protection.*a dry run cannot.*set branch-updates to pull-request, grant.*set to none pushes only its tag and needs no push to the branch\.\z/)
+    without = described_class.new(branch: 'main', api: api)
+    expect(without.check!.last).to end_with('a refused push fails after publication.')
+    responses['branches/main']['protection'] = { 'enabled' => false }
+    expect(permissions.check!).to eq(['Verified GitHub push access to main and tag v1.2.3'])
+    responses['rules/branches/main'] = [{ 'type' => 'pull_request', 'ruleset_id' => 1 }]
+    expect { without.check! }.to raise_error(/ruleset 1 requires pull_request\z/)
+  end
+
+  it 'escapes the branch in the paths of the API' do
+    described_class.new(branch: 'fix#1/a', api: api).check!
+    expect(api).to have_received(:get).with('rules/branches/fix%231/a')
   end
 
   it 'requires a default branch' do
