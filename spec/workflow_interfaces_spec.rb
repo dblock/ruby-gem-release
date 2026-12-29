@@ -48,8 +48,8 @@ RSpec.describe 'Release interface contracts' do
       expect(steps.index(restore)).to be < steps.index { |step| step['id'] == 'determine_release_failure_phase' }
     end
 
-    it 'passes the GitHub token to preparation, where generated release notes are requested, and to preservation, which downloads files' do
-      %w[prepare preserve publish].each do |id|
+    it 'passes the GitHub token to preparation, where generated release notes are requested, and to preservation, which downloads files, and to the next iteration, which opens a pull request' do
+      %w[prepare preserve publish next].each do |id|
         expect(steps.find { |step| step['id'] == id }.dig('env', 'GH_TOKEN')).to eq('${{ github.token }}')
       end
     end
@@ -204,6 +204,11 @@ RSpec.describe 'Release interface contracts' do
       expect(checkout.fetch('with')).to include('fetch-depth' => 0, 'ref' => "${{ inputs.version >= 'a' && github.event.workflow_run.head_sha || '' }}")
     end
 
+    it 'returns the URL of the release pull request' do
+      expect(workflow.dig(true, 'workflow_call', 'outputs', 'pull-request', 'value')).to eq('${{ jobs.release.outputs.pull-request }}')
+      expect(workflow.dig('jobs', 'release', 'outputs', 'pull-request')).to eq('${{ steps.next.outputs.pull-request }}')
+    end
+
     it 'passes the configured timezone to the release job' do
       expect(workflow.dig('jobs', 'release', 'env', 'TZ')).to eq('${{ inputs.timezone }}')
     end
@@ -278,6 +283,10 @@ RSpec.describe 'Release interface contracts' do
     let(:not_dry_run) { "inputs.dry-run != 'true'" }
 
     it_behaves_like 'a release interface'
+
+    it 'returns the URL of the release pull request' do
+      expect(workflow.dig('outputs', 'pull-request', 'value')).to eq('${{ steps.next.outputs.pull-request }}')
+    end
 
     it 'accepts only true or false as dry-run, before anything else runs', :aggregate_failures do
       expect(workflow.dig('inputs', 'dry-run', 'default')).to eq('false')

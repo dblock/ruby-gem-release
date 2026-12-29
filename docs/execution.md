@@ -52,11 +52,11 @@ Both Actions interfaces pass the steps in `RELEASE_STEPS_JSON` before each confi
 
 Use these methods to pass values to later callbacks. Earlier snapshots do not change.
 
-| Method                              | Saves                                                                                                                                                  |
-| ---                                 | ---                                                                                                                                                    |
-| `ctx.record_next_version!(version)` | The next development version. The standard workflow records it after the next-version commit is pushed. Custom callbacks must record it after success. |
-| `ctx.record_analysis!(decision)`    | A validated `SemanticRelease::Decision`, once. Semantic validation does this.                                                                          |
-| `ctx.record_release_notes!(notes)`  | Nonempty notes, once. The standard workflow does this for a [changelog that generates notes](changelogs.md#other-generators).                          |
+| Method                              | Saves                                                                                                                                                                               |
+| ---                                 | ---                                                                                                                                                                                 |
+| `ctx.record_next_version!(version)` | The next development version. The standard workflow records it after the next-version commit is pushed, or its pull request is open. Custom callbacks must record it after success. |
+| `ctx.record_analysis!(decision)`    | A validated `SemanticRelease::Decision`, once. Semantic validation does this.                                                                                                       |
+| `ctx.record_release_notes!(notes)`  | Nonempty notes, once. The standard workflow does this for a [changelog that generates notes](changelogs.md#other-generators).                                                       |
 
 A state holds either an analysis or release notes, never both. Saved notes appear as `ctx.release.notes`.
 
@@ -80,6 +80,7 @@ The base reads its `environment:` argument, default `ENV`:
 - The Git identity is `ruby-gem-release` and `ruby-gem-release@localhost`, unless `GIT_USER_NAME` and `GIT_USER_EMAIL` are set.
 - `export(values)` checks names and single-line string values, then updates the current environment only.
 - `context(**attributes)` creates a frozen base context, `step_id(task)` returns the task name, and `failed_steps` returns `[]`.
+- `output(name, value)` does nothing.
 - `oidc_token(audience:)` raises `NotImplementedError`, and `mask(value)` does nothing.
 
 ### GitHub Provider
@@ -87,6 +88,7 @@ The base reads its `environment:` argument, default `ENV`:
 `ExecutionProvider::GitHub` reads `GITHUB_REF` and `RUNNER_TEMP`, takes a `workflow_run` channel build's branch from the event payload at `GITHUB_EVENT_PATH`, uses the GitHub bot as the default Git identity, and adds step results and run details to contexts.
 
 - `export(values)` also appends to `GITHUB_ENV` for later steps. Capture exports the runner directory as `RELEASE_DATA_DIR`.
+- `output(name, value)` appends to `GITHUB_OUTPUT`, as an output of the step.
 - `oidc_token(audience:)` requests an OpenID Connect token from the Actions token endpoint. It replaces any audience in the URL, requires HTTPS, has timeouts, does not retry, and raises on a malformed response without showing its body. The workflow must grant `id-token: write`.
 - `mask(value)` hides a secret in Actions logs.
 

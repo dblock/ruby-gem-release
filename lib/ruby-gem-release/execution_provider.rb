@@ -37,6 +37,9 @@ module RubyGemRelease
       @environment.update(values)
     end
 
+    # Reports a value to the workflow that runs the release, where the provider has one.
+    def output(_name, _value); end
+
     def context(**attributes)
       ReleaseHookContext.new(**attributes)
     end

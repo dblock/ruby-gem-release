@@ -3,28 +3,33 @@
 module RubyGemRelease
   module SourceControl
     class Git
-      # Releases with `branch_updates: :none`, which push only their tag and leave the branch unchanged.
+      # Releases that push only their tag. With `branch_updates: :none`, nothing else happens to the branch.
       module TagOnly
         def tag_only?
           branch_updates == :none
         end
 
-        # The stable release already made from a commit, or nil. Without a version, it is the highest one.
+        # The release of a version already made from a commit, or nil. Without a version, it is the highest stable one.
         def release_from(commit, version: nil)
-          released = release_history.from(commit).select(&:stable?)
-          version ? released.find { |release| release.version == version } : released.max_by(&:number)
+          released = release_history.from(commit)
+          version ? released.find { |release| release.version == version } : released.select(&:stable?).max_by(&:number)
         end
 
         private
 
+        # Whether the setting keeps the release commit off the branch until someone merges it, if ever.
+        def off_branch?
+          branch_updates != :push
+        end
+
         # A channel build never changes the branch, whatever the setting is.
         def pushes_only_tag?
-          tag_only? || !channel.nil?
+          off_branch? || !channel.nil?
         end
 
         # Raises when a tag that is not a rerun of this release has the version.
         def check_free_tag!(version)
-          return unless tag_only? && tag_commit(version)
+          return unless off_branch? && tag_commit(version)
 
           tag = tag_name(version)
           raise ArgumentError, "#{tag} is already released from another commit; release a higher version" if remote_tag(version)

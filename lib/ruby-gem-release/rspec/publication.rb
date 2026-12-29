@@ -1,8 +1,10 @@
 # frozen_string_literal: true
 
 require 'digest'
+require 'json'
 require 'fileutils'
 require_relative '../publisher'
+require_relative '../pull_request'
 
 module RubyGemRelease
   module RSpec
@@ -58,7 +60,32 @@ module RubyGemRelease
         end
       end
 
+      # The pull requests of a branch, newest first, from hosting/pull_requests.json. A spec edits that file to merge or close one.
+      def pull_requests(branch)
+        recorded_pull_requests.reverse.select { |item| item.fetch('branch') == branch }.map { |item| pull_request(item) }
+      end
+
+      def open_pull_request!(branch:, base:, title:, body:)
+        recorded = recorded_pull_requests
+        item = { 'url' => "https://example.com/pull/#{recorded.size + 1}", 'state' => 'open', 'branch' => branch, 'base' => base, 'title' => title, 'body' => body }
+        FileUtils.mkdir_p(@directory)
+        File.write(pull_requests_path, JSON.pretty_generate([*recorded, item]))
+        pull_request(item)
+      end
+
       private
+
+      def pull_requests_path
+        File.join(@directory, 'pull_requests.json')
+      end
+
+      def recorded_pull_requests
+        File.file?(pull_requests_path) ? JSON.parse(File.read(pull_requests_path)) : []
+      end
+
+      def pull_request(item)
+        PullRequest.new(url: item.fetch('url'), state: item.fetch('state').to_sym, base: item.fetch('base'))
+      end
 
       def asset_copies(release, assets)
         copies = (assets ? assets.artifacts(release) : []).to_h { |path| [path, File.join(@directory, 'assets', File.basename(path))] }

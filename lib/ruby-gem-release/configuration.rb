@@ -24,6 +24,7 @@ module RubyGemRelease
       version_references: %w[version-references], release_references: %w[release-references],
       sbom: %w[sbom], branch_updates: %w[branch-updates]
     }.freeze
+    BRANCH_UPDATES = %w[push pull-request none].freeze
     SETTINGS = ['workflow', *KEYWORDS.values.flatten].freeze
     STRINGS = %w[workflow version-file version-constant changelog changelog-format placeholder].freeze
 
@@ -184,9 +185,9 @@ module RubyGemRelease
 
     def build_branch_updates
       value = @settings.fetch('branch-updates')
-      invalid!("branch-updates must be #{choices(%w[push none])}") unless %w[push none].include?(value)
+      invalid!("branch-updates must be #{choices(BRANCH_UPDATES)}") unless BRANCH_UPDATES.include?(value)
 
-      value.to_sym
+      value.tr('-', '_').to_sym
     end
 
     def build_version_references

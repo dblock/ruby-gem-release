@@ -47,7 +47,8 @@ Reruns run hooks again, so make them safe to repeat. These hooks are skipped:
 
 - `authenticate`, when the version is already published;
 - `host` and `publish_containers`, when `host:` is `nil` or a channel build does not use it;
-- `next`, `commit_next`, and `push_next`, when `next_version:` is `nil`.
+- `next`, `commit_next`, and `push_next`, when `next_version:` is `nil`;
+- `push_next`, for a [release through a pull request](ruby_gem.md#releases-through-pull-requests), and also `commit_next` when its pull request already exists.
 
 Each Actions step reloads the Rakefile and registers hooks again. Nothing is saved between steps.
 
@@ -55,4 +56,4 @@ Each Actions step reloads the Rakefile and registers hooks again. Nothing is sav
 
 `success:` and `failure:` callbacks run inside their stages, between the before and after hooks. To add checks, use `before(:validate)` or `after(:validate)`. The `validate:` option replaces validation entirely.
 
-A hook exception keeps its class and message, and `failure.error.stage`, `.hook`, and `.hook_index` identify it. Built-in failures have no hook or index. `failure.phase` is the task or Actions step that failed.
+A hook exception keeps its class and message, and `failure.error.stage`, `.hook`, and `.hook_index` identify it. When the pull request of a published release cannot be opened, the message also says so. Built-in failures have no hook or index. `failure.phase` is the task or Actions step that failed.

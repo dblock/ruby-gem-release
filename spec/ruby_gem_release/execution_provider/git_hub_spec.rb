@@ -19,6 +19,15 @@ RSpec.describe RubyGemRelease::ExecutionProvider::GitHub do
     expect(environment.fetch('RELEASE_VERSION')).to eq('1.2.3')
   end
 
+  it 'writes outputs of the step, and refuses values that could write another one', :aggregate_failures do
+    provider.output('pull-request', 'https://example.com/pull/1')
+    expect(File.read(environment.fetch('GITHUB_OUTPUT'))).to eq("pull-request=https://example.com/pull/1\n")
+    expect { provider.output('pull-request', "a\nversion=2") }.to raise_error(ArgumentError, /without line breaks/)
+    expect { provider.output('a=b', 'c') }.to raise_error(ArgumentError, /name of letters and hyphens/)
+    environment.delete('GITHUB_OUTPUT')
+    expect { provider.output('pull-request', 'a') }.not_to raise_error
+  end
+
   it 'uses original failures rather than conclusions when selecting failed steps' do
     environment['RELEASE_STEPS_JSON'] = JSON.generate(
       'continued' => { 'outcome' => 'failure', 'conclusion' => 'success' },

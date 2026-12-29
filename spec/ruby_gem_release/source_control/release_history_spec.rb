@@ -45,6 +45,7 @@ RSpec.describe RubyGemRelease::SourceControl::ReleaseHistory do
 
   it 'names the setting in the release commit only when the branch does not get the commit' do
     expect(described_class.message('Prepare release 1.2.3', :none)).to eq("Prepare release 1.2.3\n\nBranch-Updates: none")
+    expect(described_class.message('Prepare release 1.2.3', :pull_request)).to eq("Prepare release 1.2.3\n\nBranch-Updates: pull-request")
     expect(described_class.message('Prepare release 1.2.3', :push)).to eq('Prepare release 1.2.3')
   end
 
@@ -84,5 +85,11 @@ RSpec.describe RubyGemRelease::SourceControl::ReleaseHistory do
     git('tag', 'v1.0.0')
     ascii = described_class.new { |*arguments| git(*arguments).force_encoding(Encoding::US_ASCII) }
     expect(ascii.of('HEAD').map(&:version)).to eq(['1.0.0'])
+  end
+
+  it 'keeps the setting of a release whose pull request brings its commit to the branch' do
+    source = commit('First')
+    release_off_branch('1.0.0', described_class.message('Prepare release 1.0.0', :pull_request))
+    expect(history.of('master')).to contain_exactly(have_attributes(version: '1.0.0', source: source, placed: source, updates: 'pull-request'))
   end
 end

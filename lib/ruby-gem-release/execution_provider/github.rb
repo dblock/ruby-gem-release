@@ -31,6 +31,13 @@ module RubyGemRelease
         super
       end
 
+      def output(name, value)
+        raise ArgumentError, 'Workflow outputs need a name of letters and hyphens, and a value without line breaks' unless /\A[a-z][a-z-]*\z/.match?(name) && !value.match?(/[\r\n]/)
+
+        path = fetch('GITHUB_OUTPUT', '')
+        File.write(path, "#{name}=#{value}\n", mode: 'a') unless path.empty?
+      end
+
       def context(**attributes)
         ReleaseHookContext::GitHub.new(**attributes, environment: @environment)
       end

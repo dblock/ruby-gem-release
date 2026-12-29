@@ -49,7 +49,7 @@ inputs:
     description: Idempotent publication command; runs after recovery artifacts are preserved.
     default: bundle exec rake release:publish
   bump-command:
-    description: Command to prepare, commit, and push the next development iteration.
+    description: Command to prepare, commit, and push the next development iteration, or to open the release pull request.
     default: bundle exec rake release:bump
   success-command:
     description: Command to run after the release and next development iteration succeed.
@@ -63,6 +63,11 @@ inputs:
   attestations:
     description: Attestation kinds for the gems, release assets, inventory, and container images before publication, space- or comma-separated. build-provenance signs how the files were built, and sbom signs the SBOM of the sbom setting. Both need the attestations and id-token write permissions.
     default: ''
+
+outputs:
+  pull-request:
+    description: URL of the release pull request, with branch-updates set to pull-request.
+    value: ${{ steps.next.outputs.pull-request }}
 
 runs:
   using: composite
@@ -238,6 +243,7 @@ runs:
       if: ${{ inputs.dry-run != 'true' }}
       shell: bash
       env:
+        GH_TOKEN: ${{ github.token }}
         RELEASE_COMMAND: ${{ inputs.bump-command }}
         RELEASE_STEP_ID: next
         RELEASE_STEPS_JSON: ${{ toJSON(steps) }}

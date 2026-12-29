@@ -69,7 +69,7 @@ on:
         type: string
         default: bundle exec rake release:publish
       bump-command:
-        description: Command to prepare, commit, and push the next development iteration.
+        description: Command to prepare, commit, and push the next development iteration, or to open the release pull request.
         type: string
         default: bundle exec rake release:bump
       success-command:
@@ -88,6 +88,10 @@ on:
         description: Check, validate, test, and build the release, then stop before publication. Nothing is pushed or published.
         type: boolean
         default: false
+    outputs:
+      pull-request:
+        description: URL of the release pull request, with branch-updates set to pull-request.
+        value: ${{ jobs.release.outputs.pull-request }}
 
 concurrency:
   # A version that starts with a letter names a channel; string comparison ignores case, and digits sort before letters.
@@ -100,6 +104,8 @@ jobs:
     runs-on: ${{ inputs.runs-on }}
     container: ${{ inputs.container }}
     environment: release
+    outputs:
+      pull-request: ${{ steps.next.outputs.pull-request }}
     env:
       INPUT_VERSION: ${{ inputs.version }}
       INPUT_GEMSPEC_PATH: ${{ inputs.gemspec }}
@@ -260,6 +266,7 @@ jobs:
         id: next
         if: ${{ !inputs.dry-run }}
         env:
+          GH_TOKEN: ${{ github.token }}
           RELEASE_COMMAND: ${{ inputs.bump-command }}
           RELEASE_STEP_ID: next
           RELEASE_STEPS_JSON: ${{ toJSON(steps) }}

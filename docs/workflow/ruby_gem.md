@@ -19,9 +19,36 @@ A new version must be higher than every release tagged on the current branch's h
 - raise the version file, if you use [channels](#prerelease-channels), which read it;
 - use `release_references:` instead of [`Version::References`](../versions.md), which updates files only during the bump.
 
+## Releases Through Pull Requests
+
+By default, a release pushes its commits to the branch. With `branch_updates: :pull_request`, it pushes only the tag, and then opens a pull request that brings the commits to the branch. Use this when the branch takes changes only through pull requests. The [design](https://github.com/dblock/releases-as-code/blob/master/DESIGN.md#releases-through-tags-and-pull-requests) has every rule.
+
+```ruby
+RubyGemRelease::Workflow::RubyGem.new(
+  version: RubyGemRelease::Version::RubyConstant.new(path: 'lib/example/version.rb', constant: 'VERSION'),
+  changelog: RubyGemRelease::Changelog::KeepAChangelog.new,
+  branch_updates: :pull_request
+).install_tasks
+```
+
+On GitHub, first [allow the job to open the pull request](../actions/release.md#release-through-a-pull-request).
+
+- The pull request `Release X.Y.Z` comes from the branch `release/vX.Y.Z`. It has the release commit and the commit of the next development version. A branch named `release` blocks these names.
+- It opens after the gem is published and verified, and before the success callbacks. When neither commit exists, there is no pull request.
+- Merge it before the next release, with any merge method. Until then, a new release stops and names the pull request. A [channel](#prerelease-channels) build stops while it is open.
+- If the pull request was closed, or its branch is gone, merge the tag into the branch instead.
+- The branch can move during the release. If its changelog changed after the source commit, the log and the pull request warn you, because a new entry can merge into the released section.
+- Fix conflicts in the pull request. Never move the tag.
+- The release commit has a `Branch-Updates: pull-request` trailer. It tells later releases that this version belongs to the branch.
+- Cut a [maintenance branch](#branches) from the tag of its release. A branch cut from `master` after a squash or rebase merge does not have the tagged commit, so its first release would stop and wait for a pull request.
+
+If the pull request cannot be opened, the release fails after publication and says why. Run it again from the same commit to open it. An existing pull request from that branch, in any state, is left alone.
+
+The `host:` object finds and opens pull requests. A custom one implements `pull_requests(branch)`, which returns `RubyGemRelease::PullRequest` objects, newest first, and `open_pull_request!(branch:, base:, title:, body:)`, which returns one. A custom `git:` object must have the same `branch_updates`.
+
 ## Tag-Only Releases
 
-By default, a release pushes its commits to the branch. With `branch_updates: :none`, it pushes only the tag, and the branch stays as it is. Use this when branch rules refuse the push, or when you prefer to edit the version and the changelog yourself. The [design](https://github.com/dblock/releases-as-code/blob/master/DESIGN.md#tag-only-releases) has every rule.
+With `branch_updates: :none`, a release pushes only the tag, and the branch stays as it is. Use this when branch rules refuse the push, or when you prefer to edit the version and the changelog yourself. The [design](https://github.com/dblock/releases-as-code/blob/master/DESIGN.md#tag-only-releases) has every rule.
 
 ```ruby
 RubyGemRelease::Workflow::RubyGem.new(

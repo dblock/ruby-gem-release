@@ -17,7 +17,7 @@ Common rules are in [Git and Tags](https://github.com/dblock/releases-as-code/bl
 
 - `branch:` defaults to `DEFAULT_BRANCH`, or the remote's default branch. The standard workflow passes a [listed branch](../workflow/ruby_gem.md#branches).
 - `directory:` holds the Git bundle and the staged-tree snapshot. It defaults to a nonempty `RELEASE_DATA_DIR` or a new temporary directory. Separate Ruby processes must share it.
-- `branch_updates:` is `:push`, or `:none` for a [tag-only release](#tag-only-releases).
+- `branch_updates:` is `:push`, `:pull_request` for a [release through a pull request](#releases-through-pull-requests), or `:none` for a [tag-only release](#tag-only-releases).
 
 `configure!(name:, email:)` sets the commit identity for this checkout only. It defaults to `ruby-gem-release` and `ruby-gem-release@localhost`; blank values or line breaks raise. The workflows use the GitHub bot on Actions.
 
@@ -53,6 +53,14 @@ In a [channel](../workflow/ruby_gem.md#prerelease-channels) run, when `INPUT_VER
 ## Tag-Only Releases
 
 With `branch_updates: :none`, `commit!` detaches the checkout first, so no local branch moves, and adds a `Branch-Updates: none` trailer to the release commit. `push!` pushes only the tag. The source commit must be on the remote branch, which can have moved on. `tag!` and `push!` raise when another run pushed the tag first. `release_from(commit, version: nil)` returns the stable release made from a commit, the highest one without a version, or `nil`. It has `version` and `commit`.
+
+## Releases Through Pull Requests
+
+With `branch_updates: :pull_request`, `commit!`, `tag!`, and `push!` work as in a [tag-only release](#tag-only-releases), with a `Branch-Updates: pull-request` trailer. `commit_next!` commits on top of the release commit, or uses the one that the `release/` branch already has. These methods serve the pull request:
+
+- `unmerged_release` returns the last release of the branch when its tagged commit is not in the branch yet, or `nil`.
+- `push_release_branch!(release)` pushes the checked-out commit to `release/vVERSION`. It never moves an existing branch, and raises when the branch has other commits.
+- `changed_since_source?(path)` says whether a file changed on the branch after the source commit.
 
 ## Floating Tags
 

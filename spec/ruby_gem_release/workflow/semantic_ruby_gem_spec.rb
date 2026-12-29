@@ -201,4 +201,10 @@ RSpec.describe RubyGemRelease::Workflow::SemanticRubyGem do
     expect(received).to all(have_attributes(analysis: decision, release: have_attributes(version: '1.3.0', notes: 'Generated notes.')))
     expect(semantic).to have_received(:analyze).once
   end
+
+  it 'needs a host that can open pull requests with branch_updates: :pull_request' do
+    host = Class.new { def publish!(*); end }.new
+    expect { described_class.new(**components.except(:git), semantic_release: semantic, provider: provider, host: host, branch_updates: :pull_request) }
+      .to raise_error(ArgumentError, 'branch_updates: :pull_request needs a host: that implements pull_requests and open_pull_request!')
+  end
 end

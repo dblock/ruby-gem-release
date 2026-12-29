@@ -9,14 +9,15 @@ module RubyGemRelease
     # commit off the branch, so it belongs when the history has the commit that it was made from.
     class ReleaseHistory
       TRAILER = 'Branch-Updates'
+      PULL_REQUEST = 'pull-request'
       # The values of the trailer that say the release commit was made off the branch.
-      OFF_BRANCH = %w[none].freeze
+      OFF_BRANCH = [PULL_REQUEST, 'none'].freeze
       FORMAT = "--format=%H%x09%P%x09%(trailers:key=#{TRAILER},valueonly,separator=%x2C)%x09%s".freeze
       private_constant :FORMAT
 
       # A release commit and the commit it was made from, which are the same when the release changed no file.
-      # The placed commit is the one that is on the branch.
-      Release = Data.define(:version, :commit, :source, :placed) do
+      # The placed commit is the one that is on the branch, and updates is the value of the trailer.
+      Release = Data.define(:version, :commit, :source, :placed, :updates) do
         def tag
           "v#{version}"
         end
@@ -39,7 +40,8 @@ module RubyGemRelease
       end
 
       def self.message(subject, branch_updates)
-        OFF_BRANCH.include?(branch_updates.to_s) ? "#{subject}\n\n#{TRAILER}: #{branch_updates}" : subject
+        value = branch_updates.to_s.tr('_', '-')
+        OFF_BRANCH.include?(value) ? "#{subject}\n\n#{TRAILER}: #{value}" : subject
       end
 
       # The block runs a Git command and returns its output.
@@ -79,7 +81,7 @@ module RubyGemRelease
 
       def release(version, commit, parent, updates, subject)
         source = parent && subject == "Prepare release #{version}" ? parent : commit
-        Release.new(version: version, commit: commit, source: source, placed: OFF_BRANCH.include?(updates) ? source : commit)
+        Release.new(version: version, commit: commit, source: source, placed: OFF_BRANCH.include?(updates) ? source : commit, updates: updates)
       end
 
       # The first parent, trailer and subject of each tagged commit.

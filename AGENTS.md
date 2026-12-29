@@ -11,6 +11,7 @@ Do not break these:
 - Keep orchestration reusable; calling repositories configure their own preparation and version bump commands.
 - Every release action and callback follows the [rerun rules](RELEASING.md#verify-and-recover). Do not add recovery flags, state restoration, or a completion journal; the one exception is restoring the files a release edited when it fails before its commit. Never discover artifacts of other runs or the workflow's own `release-gem-*` recovery artifacts or `dry-run-release-gem-*` artifacts; [downloads](docs/download.md) fetch only the artifacts a project names, from the current run. The only exception is the check that reads back, by its ID, the recovery artifact the same attempt just uploaded.
 - Keep semantic releases opt-in. Versions come from the release tags that belong to the branch, which `SourceControl::ReleaseHistory` reads, not from development versions. Record one immutable decision, keep it when recording the next version, and never reanalyze during preparation or publication.
+- With `branch_updates: :pull_request`, never push to the release branch, and never force a `release/` branch.
 - Keep the manual workflow defaults and publication guards unchanged.
 - Keep the reusable workflow and composite action consistent. Pin every external action and reusable workflow to a full commit SHA with a trailing version comment, never a tag or branch.
 - Keep authentication selection and artifact upload on failure working.

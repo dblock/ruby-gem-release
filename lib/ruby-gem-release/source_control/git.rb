@@ -5,6 +5,7 @@ require 'tmpdir'
 require 'fileutils'
 require_relative 'git/floating_tags'
 require_relative 'git/preparation'
+require_relative 'git/pull_request'
 require_relative 'git/tag_only'
 require_relative 'release_history'
 require_relative '../version/components'
@@ -15,9 +16,11 @@ module RubyGemRelease
     class Git
       include FloatingTags
       include TagOnly
+      include PullRequest
 
-      # What a release pushes to its branch: its commits, or nothing.
-      BRANCH_UPDATES = %i[push none].freeze
+      # What a release does to its branch: push its commits, open a pull request with them, or nothing.
+      BRANCH_UPDATES = %i[push pull_request none].freeze
+      BRANCH_UPDATES_MESSAGE = 'branch_updates must be :push, :pull_request, or :none'
 
       attr_reader :branch_updates
 
@@ -34,7 +37,7 @@ module RubyGemRelease
       end
 
       def initialize(branch: nil, remote: 'origin', directory: nil, branch_updates: :push)
-        raise ArgumentError, 'branch_updates must be :push or :none' unless BRANCH_UPDATES.include?(branch_updates)
+        raise ArgumentError, BRANCH_UPDATES_MESSAGE unless BRANCH_UPDATES.include?(branch_updates)
 
         @branch_updates = branch_updates
         @remote = remote
@@ -132,7 +135,7 @@ module RubyGemRelease
 
         fetch!
         return push_prerelease_tag!(release) if channel
-        return push_release_tag!(release) if tag_only?
+        return push_release_tag!(release) if off_branch?
 
         @next_commit_parent ? push_iteration! : push_release!(release)
       end
@@ -168,8 +171,8 @@ module RubyGemRelease
       def check_newer_version!(version, build: nil)
         return if rerun?(build || version)
 
-        check_free_tag!(version) unless build
-        history = build || tag_only? ? fetched_head : 'HEAD'
+        check_free_version!(version) unless build
+        history = build || off_branch? ? fetched_head : 'HEAD'
         highest = highest_release(above: version, history: history, prereleases: !build)
         return if highest.nil?
 
@@ -202,14 +205,16 @@ module RubyGemRelease
 
       def next_iteration(release)
         fetch!
-        released = tag_commit(release.version)
-        return unless released && ancestor?(released, remote_head)
-
-        candidate = iteration_after(released)
+        candidate = existing_iteration(release)
         return unless candidate
 
         version = run('log', '-1', '--format=%s', candidate)[/\APrepare next development iteration, (\d+\.\d+\.\d+(?:\.#{Version::Components::PRERELEASE.source})?)\n?\z/, 1]
         { commit: candidate, version: version, tree: run('rev-parse', "#{candidate}^{tree}").strip } if version
+      end
+
+      # The branch that the release runs from.
+      def branch
+        @branch ||= run('symbolic-ref', "refs/remotes/#{@remote}/HEAD").strip.delete_prefix("refs/remotes/#{@remote}/")
       end
 
       def write_bundle(release)
@@ -246,16 +251,21 @@ module RubyGemRelease
         raise "Release tag #{tag_name(version)} keeps different release notes" unless tagged == self.class.normalized_notes(notes)
       end
 
+      def check_free_version!(version)
+        check_free_tag!(version)
+        check_free_release_branch!(version)
+      end
+
       def fetched_head
         fetch!
         remote_head
       end
 
-      # Before anything is published, a tag-only release also checks that no other run took its tag.
+      # Before anything is published, a release that pushes only its tag also checks that no other run took its tag.
       def check_publishable!(release, existing)
         raise advanced unless release_current?(existing)
 
-        check_release_tag!(release) if tag_only? && channel.nil?
+        check_release_tag!(release) if off_branch? && channel.nil?
       end
 
       # The highest release of the history when it is not below a version, or nil.
@@ -315,6 +325,14 @@ module RubyGemRelease
         run('push', '--atomic', @remote, "HEAD:refs/heads/#{branch}", "refs/tags/#{tag_name(release.version)}")
       end
 
+      # A pull request keeps the next development iteration on its own branch.
+      def existing_iteration(release)
+        return iteration_on_release_branch(release) if pull_request?
+
+        released = tag_commit(release.version)
+        iteration_after(released) if released && ancestor?(released, remote_head)
+      end
+
       def iteration_after(released)
         candidate = run('rev-list', '--first-parent', '--reverse', "#{released}..#{remote_head}").lines.first&.strip
         candidate if candidate && run('rev-list', '--parents', '-n', '1', candidate).split == [candidate, released]
@@ -364,13 +382,9 @@ module RubyGemRelease
         Version::Channel.current
       end
 
-      def branch
-        @branch ||= run('symbolic-ref', "refs/remotes/#{@remote}/HEAD").strip.delete_prefix("refs/remotes/#{@remote}/")
-      end
-
       def advanced
         return "The source commit is no longer on #{branch}; start a new prerelease" if channel
-        return "The source commit of a release that pushes only its tag must be on the remote branch #{branch}" if tag_only?
+        return "The source commit of a release that pushes only its tag must be on the remote branch #{branch}" if off_branch?
 
         default = ENV.fetch('DEFAULT_BRANCH', nil)
         "#{default.nil? || branch == default ? 'Default branch' : "Branch #{branch}"} advanced; start a new release"

@@ -15,7 +15,7 @@ module RubyGemRelease
   module Workflow
     class Environment
       # The version preparation sets: the version input, or for a channel it names, the version capture computed.
-      # A tag-only semantic release without the input finishes the version that capture found on its source commit.
+      # A semantic release that keeps its commit off the branch finishes the version that capture found on its source commit without the input.
       def self.selected_version(provider)
         version = provider.fetch('INPUT_VERSION', '')
         return provider.fetch('RELEASE_FINISH_VERSION', '') if version.empty?
@@ -25,7 +25,7 @@ module RubyGemRelease
 
       # channels lists the declared prerelease channel names, or is nil when the workflow, named by unsupported, has none.
       # The sbom keyword is the SBOM that the workflow publishes, or nil when it has none.
-      # branch_updates: :none is a tag-only release, which needs the version input unless semantic: says commits choose the version.
+      # branch_updates: is the setting of the workflow. A tag-only release, with :none, needs the version input unless semantic: says commits choose the version.
       def initialize(provider: ExecutionProvider.current, source: nil, branches: nil, channels: nil, unsupported: 'this workflow', sbom: nil,
                      branch_updates: :push, semantic: false)
         @provider = provider
@@ -34,7 +34,7 @@ module RubyGemRelease
         @channels = channels
         @unsupported = unsupported
         @sbom = sbom
-        @tag_only = branch_updates == :none
+        @branch_updates = branch_updates
         @semantic = semantic
       end
 
@@ -84,9 +84,13 @@ module RubyGemRelease
       end
 
       def check_version_input!
-        return unless @tag_only && !@semantic && @provider.fetch('INPUT_VERSION', '').empty?
+        return unless tag_only? && !@semantic && @provider.fetch('INPUT_VERSION', '').empty?
 
         raise ArgumentError, 'a tag-only release needs an explicit version, because the branch does not keep the released version; give the version to release'
+      end
+
+      def tag_only?
+        @branch_updates == :none
       end
 
       def check_attestations!
@@ -109,13 +113,17 @@ module RubyGemRelease
       def channel_version(git, base, channel)
         return '' unless channel
         raise ArgumentError, "prerelease channels build on the next stable version, but the version is the prerelease #{base}; set a stable version such as #{base[/\A\d+\.\d+\.\d+/]}" if Version::Components.prerelease?(base)
-        raise ArgumentError, "version #{base} is already released as v#{base}; a channel builds the next version, so start the next development iteration first" if git.tag_commit(base)
+        raise ArgumentError, "version #{base} is already released as v#{base}; a channel builds the next version, so #{next_iteration_advice}" if git.tag_commit(base)
 
         source = git.head
         tags = git.tag_commits("v#{base}-#{channel}.*")
         number = Version::Channel.next_number(tags, base: base, name: channel) { |commit| commit == source || git.parents(commit).first == source }
         check_newer_build!(git, tags, base, channel, number, source)
         Version::Channel.gem_version(base, channel, number)
+      end
+
+      def next_iteration_advice
+        @branch_updates == :pull_request ? 'merge the pull request of that release first' : 'start the next development iteration first'
       end
 
       # A new number for a commit that an existing build already includes would rank a stale build above newer ones.
@@ -137,17 +145,24 @@ module RubyGemRelease
       end
 
       def computed_versions(git, commit, base, channel)
-        { 'RELEASE_CHANNEL_VERSION' => channel_version(git, base, channel) }.merge(finished_release(git, commit))
+        { 'RELEASE_CHANNEL_VERSION' => channel_version(git, base, channel) }.merge(channel ? {} : finished_release(git, commit, base))
       end
 
-      # A tag-only semantic release leaves its commit off the branch, so a new run from the same source commit finds the release by its tag.
-      # That run keeps the date of the release commit, because the generated changelog section has it.
-      def finished_release(git, commit)
-        return {} unless @tag_only && @semantic
+      # A release that keeps its commit off the branch is found by its tag, when a new run starts from the same source commit.
+      # That run keeps the date of the release commit, because the changelog section has it.
+      def finished_release(git, commit, base)
+        return {} if @branch_updates == :push
 
         input = @provider.fetch('INPUT_VERSION', '')
-        release = git.release_from(commit, version: input.empty? ? nil : input)
-        { 'RELEASE_FINISH_VERSION' => input.empty? ? release&.version.to_s : '' }.merge(release ? { 'RELEASE_DATE' => released_on(git, release).iso8601 } : {})
+        requested = [input, (base unless @semantic)].compact.find { |version| !version.empty? }
+        release = git.release_from(commit, version: requested)
+        date = release ? { 'RELEASE_DATE' => released_on(git, release).iso8601 } : {}
+        @semantic ? date.merge('RELEASE_FINISH_VERSION' => finish_version(requested, release)) : date
+      end
+
+      # An explicit version is passed on by the input itself.
+      def finish_version(requested, release)
+        requested || release.nil? ? '' : release.version
       end
 
       def released_on(git, release)
@@ -191,7 +206,7 @@ module RubyGemRelease
       end
 
       def configured_git
-        (@source || SourceControl::Git.new(branch: @branch.name, directory: @provider.directory, **(@tag_only ? { branch_updates: :none } : {}))).tap { |git| git.configure!(**@provider.git_identity) }
+        (@source || SourceControl::Git.new(branch: @branch.name, directory: @provider.directory, **(@branch_updates == :push ? {} : { branch_updates: @branch_updates }))).tap { |git| git.configure!(**@provider.git_identity) }
       end
 
       def check_branch

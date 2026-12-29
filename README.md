@@ -117,7 +117,7 @@ Anyone with write access can now dispatch a release, without admin access or Rub
 
 ### 4. Make a Release
 
-Your branch rules must allow the workflow to push release commits and tags ([branch permissions](RELEASING.md#one-time-setup)). If they do not, use [tag-only releases](docs/workflow/ruby_gem.md#tag-only-releases). Run your tests, review the changes, then dispatch from your default branch. Dispatching starts a real release. With required reviewers, it waits for approval.
+Your branch rules must allow the workflow to push release commits and tags ([branch permissions](RELEASING.md#one-time-setup)). If they do not, release [through a pull request](docs/workflow/ruby_gem.md#releases-through-pull-requests) or with [only a tag](docs/workflow/ruby_gem.md#tag-only-releases). Run your tests, review the changes, then dispatch from your default branch. Dispatching starts a real release. With required reviewers, it waits for approval.
 
 Do not merge into the default branch while a release runs. If that happens, see [recovery](docs/actions/release.md#default-branch-advanced-during-publication).
 
@@ -157,6 +157,7 @@ Workflow inputs, such as `timezone` and command overrides, are in the [Actions r
 - [Markdown Section Editing](docs/markdown.md) updates one section of a file, such as the README, from a hook.
 - [Next Development Version](docs/workflow/ruby_gem.md#next-version) picks the version part to increment after a release, or turns that off.
 - [Floating Tags](docs/workflow/ruby_gem.md#floating-tags), such as `v1` and `v1.2`, follow the latest release.
+- [Releases Through Pull Requests](docs/workflow/ruby_gem.md#releases-through-pull-requests), from 0.13.0, push only the tag, then open a pull request that brings the release to the branch.
 - [Tag-Only Releases](docs/workflow/ruby_gem.md#tag-only-releases), from 0.13.0, push only the tag and leave the branch unchanged.
 - [Semantic Releases](docs/workflow/semantic_ruby_gem.md) choose versions and write notes from commit messages.
 - [Reviewed Releases](docs/workflow/reviewed_ruby_gem.md) publish a signed tag that already exists.

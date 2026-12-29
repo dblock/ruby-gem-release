@@ -110,7 +110,7 @@ Options:
 
 ### When Notes Are Generated
 
-`release:prepare` generates the notes once, before any file is edited. The range starts at the highest stable `vX.Y.Z` tag below the release version that is reachable from the source commit. A [tag-only release](workflow/ruby_gem.md#tag-only-releases) counts when an earlier commit of the branch was its source. Without one, GitHub picks the start. An API error or empty notes stop preparation. Headings, HTML comments, and the `**Full Changelog**` link are not notes.
+`release:prepare` generates the notes once, before any file is edited. The range starts at the highest stable `vX.Y.Z` tag below the release version that is reachable from the source commit. A [tag-only release](workflow/ruby_gem.md#tag-only-releases), or one [through a pull request](workflow/ruby_gem.md#releases-through-pull-requests), counts when an earlier commit of the branch was its source. The pull requests of earlier releases, titled `Release X.Y.Z`, are left out of the notes. Without such a tag, GitHub picks the start. An API error or empty notes stop preparation. Headings, HTML comments, and the `**Full Changelog**` link are not notes.
 
 The notes are saved in the [release state](execution.md#state), so later steps use the same text even if pull requests or labels change. Publication never generates notes. Without saved notes it fails before publishing; run preparation again.
 

@@ -62,6 +62,8 @@ next_release = ctx.release.with_next_version(version.increment!(from: ctx.releas
 
 Then update the changelog, call `git.commit_next!(next_release)` and `git.push!`, and record it with `ctx.record_next_version!(next_release.next_version)`.
 
+With `branch_updates: :pull_request`, the standard workflow makes the commit but does not push it to the branch. It pushes a `release/` branch and opens the [release pull request](workflow/ruby_gem.md#releases-through-pull-requests).
+
 ## Success and Failure
 
 `release:success` calls `tasks.success` after publication and the next development version succeed. Its context has the published release and the recorded next version.
@@ -80,6 +82,7 @@ The workflows run `release:workflow:preflight` after capture and before any edit
 
 - Trusted Publishing is checked with [`RubyGemsCredentials#check!`](workflow/ruby_gems_credentials.md#check), using optional `RUBYGEMS_OWNER_ID`. Custom publishers, [GitHub-only releases](workflow/ruby_gem.md#github-only-releases), and channels that publish only to GitHub skip it.
 - Push access and repository rules are checked on GitHub Actions only, for the release branch and the `vVERSION` tag. A [channel](workflow/ruby_gem.md#prerelease-channels) run checks only its tag, and reports it instead on a rerun that already pushed it.
+- A [release through a pull request](workflow/ruby_gem.md#releases-through-pull-requests) checks its tag and its `release/` branch, that the job may open pull requests, and that the pull request of the last release is merged.
 - A [tag-only release](workflow/ruby_gem.md#tag-only-releases) checks its tag and not the branch, and that the changelog has a dated section for the version. A semantic release does not know its version yet, so it checks the tag `v0.0.0-preflight` and floating tags such as `v0`.
 - With [floating tags](workflow/ruby_gem.md#floating-tags), a tag ruleset that blocks creating or updating them fails the check.
 

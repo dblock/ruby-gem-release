@@ -7,6 +7,12 @@ require_relative '../source_control/release_history'
 module RubyGemRelease
   class SemanticRelease
     class GitHistory
+      # The commits that a release makes, and the merge of its pull request, by any merge method. None of them is a change to release.
+      RELEASE_SUBJECTS = [
+        /\A(?:Release|Prepare release|Prepare next development iteration,) (?<version>\S+)(?: \(#\d+\))?\z/,
+        %r{\AMerge pull request #\d+ from [^/\s]+/release/v(?<version>\S+)\z}
+      ].freeze
+
       # With tag_only:, the release pushes only its tag, so a release tag on head itself is of this run or another run from the same commit.
       def read(head:, tag_only: false)
         check_head!(head)
@@ -14,10 +20,16 @@ module RubyGemRelease
         range = last_release ? "#{last_release.fetch('commit')}..#{head}" : head
         entries = run('log', '--reverse', '-z', '--format=%H%x00%B', range, '--').split("\0")
         commits = entries.each_slice(2).map { |sha, message| { 'sha' => sha, 'message' => message } }
-        { last_release: last_release, commits: commits }
+        { last_release: last_release, commits: commits.reject { |commit| release_commit?(commit.fetch('message')) } }
       end
 
       private
+
+      def release_commit?(message)
+        subject = message.lines.first.to_s.strip
+        version = RELEASE_SUBJECTS.filter_map { |pattern| subject[pattern, :version] }.first
+        !version.nil? && Version::Components::WITH_PRERELEASE.match?(version)
+      end
 
       def check_head!(head)
         raise ArgumentError, 'semantic history requires the captured commit SHA' unless head.is_a?(String) && Decision::SHA.match?(head)

@@ -14,7 +14,7 @@ Install only one workflow. The provider, package, publisher, Git, release host, 
 
 ## History and Versions
 
-- The last release is the highest stable `vMAJOR.MINOR.PATCH` tag reachable from the current commit. A [tag-only release](#tag-only-releases) counts when the commit it was made from is reachable. Prerelease, build-metadata, other-format, and unreachable tags do not count.
+- The last release is the highest stable `vMAJOR.MINOR.PATCH` tag reachable from the current commit. A [tag-only release](#tag-only-releases), or one [through a pull request](#releases-through-pull-requests), counts when the commit it was made from is reachable. Prerelease, build-metadata, other-format, and unreachable tags do not count.
 - Check out full history. Shallow checkouts fail.
 - Commits after that tag are analyzed, or all commits without one. The first release is `1.0.0`.
 - An explicit `version` input releases even without releasable commits. It must be higher than the last release. Any version must also be higher than every release tagged on the branch's history, so a prerelease such as `v2.0.0.rc1` blocks a lower analyzed version.
@@ -85,6 +85,10 @@ RubyGemRelease::Workflow::SemanticRubyGem.new(
 ).install_tasks
 ```
 
+## Releases Through Pull Requests
+
+With `branch_updates: :pull_request`, a release [opens a pull request](ruby_gem.md#releases-through-pull-requests) that brings the changelog to the branch. The commits and the merge of that pull request are left out when the next version is chosen. If you squash it, keep the title `Release X.Y.Z`.
+
 ## Tag-Only Releases
 
 With `branch_updates: :none`, a release [pushes only its tag](ruby_gem.md#tag-only-releases). The generated notes go into the changelog of the tagged commit, not into the one on the branch. No version input or changelog section is needed.
@@ -116,7 +120,7 @@ If `SOURCE_COMMIT`, the explicit input, or the prepared version changes, the rel
 | `selector:` | `select(last_release:, release_type:, explicit_version:)` receives the last version string or `nil`, and returns a stable version string or `nil`. |
 | `notes:`    | `generate(commits:, version:, last_release:)` returns nonempty Markdown for a selected release.                                                    |
 
-With `branch_updates: :none`, `read` also gets `tag_only: true`. It must then count releases that pushed only their tag, which are not ancestors of `head`. A custom `semantic_release:` object passes the same keyword from `analyze` to `read`.
+With `branch_updates: :none` or `:pull_request`, `read` also gets `tag_only: true`. It must then count releases that pushed only their tag, which are not ancestors of `head`. A custom `semantic_release:` object passes the same keyword from `analyze` to `read`.
 
 Results are validated, copied, and frozen. A custom history provider must check default-branch ancestry and return complete history. No provider may publish, change Git refs, or weaken selection checks. See the [GitLab example](../../examples/gitlab_semantic_release/README.md), whose platform adapters are unfinished.
 

@@ -13,12 +13,14 @@ require_relative '../channel'
 require_relative '../changelog/github_release_notes'
 require_relative 'release_branch'
 require_relative 'tag_only'
+require_relative 'pull_requests'
 
 module RubyGemRelease
   module Workflow
     class RubyGem
       include Lifecycle
       include TagOnly
+      include PullRequests
 
       NEXT_VERSIONS = %i[major minor patch].freeze
       CHANNEL_NOTES_LIMIT = 250
@@ -141,13 +143,14 @@ module RubyGemRelease
         @git = git || SourceControl::Git.new(branch: release_branch, directory: @provider.directory, **branch_updates_option)
         check_git_updates!
         @host = host.equal?(DEFAULT_HOST) ? default_host : host
+        pull_request
       end
 
       # A release from another branch must not replace the latest release of the default branch.
       def default_host
         return ReleaseHost::GitHub.new(latest: false) if release_branch
 
-        tag_only? ? ReleaseHost::GitHub.new(latest: :highest) : ReleaseHost::GitHub.new
+        @branch_updates == :push ? ReleaseHost::GitHub.new : ReleaseHost::GitHub.new(latest: :highest)
       end
 
       def configure_version!(version, next_version, version_references, release_references)
@@ -199,8 +202,9 @@ module RubyGemRelease
         base ? @git.check_newer_version!(base, build: version) : @git.check_newer_version!(version)
       end
 
-      # Both checks come before any edit.
+      # These checks come before any edit.
       def check_releasable!(version)
+        check_last_pull_request!(version)
         check_newer_version!(version)
         dated_changelog && TagOnly.check_dated!(dated_changelog, version)
       end
@@ -382,6 +386,11 @@ module RubyGemRelease
       def prepare_next(ctx)
         return puts("The #{channel} prerelease commits nothing back, so there is no next development iteration.") if channel
         return puts('The release pushes only its tag, so there is no next development iteration.') if tag_only?
+
+        pull_request? ? propose_release(ctx) : push_next(ctx)
+      end
+
+      def push_next(ctx)
         return puts('The next development version is disabled.') unless @next_version
 
         next_ctx = stage_next!(ctx)

@@ -41,7 +41,7 @@ Every release runs `bundle exec rake release:workflow:preflight` after capture, 
 
 - **Trusted Publishing:** it gets a RubyGems credential as publication does, with `rubygems-owner` when set. Success means the caller granted `id-token: write` and a trusted publisher matches the repository, workflow, and environment. The job prints the token claims and credential scopes, or the claims RubyGems rejected. The credential is masked, expires in 15 minutes, and is never used. A [GitHub-only release](../workflow/ruby_gem.md#github-only-releases) skips this check.
 - **Push access:** `git push --dry-run` to the release branch fails without `contents: write`. On a rerun from the source commit of a tagged release on the branch, the dry run pushes the branch's own head instead.
-- **Repository rules:** it reads the [rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets) for the release branch and the `vVERSION` tag. Branch rules that require pull requests, status checks, signed commits, deployments, or a merge queue, or that restrict updates, fail the check. So do tag rules that restrict creation or require signatures. Rules the token can bypass are fine. Classic branch protection needs admin access to read, so it only warns. A [tag-only release](../workflow/ruby_gem.md#tag-only-releases) needs no push access to the branch, so only its tag is checked.
+- **Repository rules:** it reads the [rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets) for the release branch and the `vVERSION` tag. Branch rules that require pull requests, status checks, signed commits, deployments, or a merge queue, or that restrict updates, fail the check. So do tag rules that restrict creation or require signatures. Rules the token can bypass are fine. Classic branch protection needs admin access to read, so it only warns. A [tag-only release](../workflow/ruby_gem.md#tag-only-releases) needs no push access to the branch, so only its tag is checked. A [release through a pull request](#release-through-a-pull-request) checks its tag and the rules that apply when the `release/` branch is created. It also checks that no branch named `release` is in the way, that the pull request of the last release is merged, and that GitHub Actions may create pull requests. The token usually cannot read that last setting, so the check then only warns.
 - **Container registries:** with [`containers:`](../containers.md), it logs in to each registry and lists its tags.
 
 It cannot confirm that the publisher belongs to this gem, or that RubyGems will accept the package.
@@ -152,13 +152,14 @@ When an image defines no `PATH`, the job keeps the search path the container sta
 
 ## Permissions and Authentication
 
-| Permission            | Needed for                                                                                                   |
-| ---                   | ---                                                                                                          |
-| `contents: write`     | Pushing and creating the GitHub Release.                                                                     |
-| `id-token: write`     | Trusted Publishing and attestations. A GitHub-only release without attestations does not need it.            |
-| `actions: read`       | [Verifying the recovery artifact](#recovery-artifacts) and [artifact downloads](../download.md#credentials). |
-| `attestations: write` | [Build provenance](#build-provenance) and [SBOM attestations](#sbom-attestation).                            |
-| `packages: write`     | Pushing [container images](../containers.md) to `ghcr.io`.                                                   |
+| Permission             | Needed for                                                                                                        |
+| ---                    | ---                                                                                                               |
+| `contents: write`      | Pushing and creating the GitHub Release.                                                                          |
+| `id-token: write`      | Trusted Publishing and attestations. A GitHub-only release without attestations does not need it.                 |
+| `actions: read`        | [Verifying the recovery artifact](#recovery-artifacts) and [artifact downloads](../download.md#credentials).      |
+| `attestations: write`  | [Build provenance](#build-provenance) and [SBOM attestations](#sbom-attestation).                                 |
+| `packages: write`      | Pushing [container images](../containers.md) to `ghcr.io`.                                                        |
+| `pull-requests: write` | Opening the [release pull request](#release-through-a-pull-request), with `branch-updates` set to `pull-request`. |
 
 Set up the `release` environment and trusted publisher as in [Usage](../../README.md#3-enable-trusted-publishing). You don't store a RubyGems API key.
 
@@ -166,7 +167,19 @@ After setup, anyone with write access can [dispatch the workflow](https://docs.g
 
 `release:publish` logs in to RubyGems just before publishing, with a short-lived key from [`RubyGemsCredentials`](../workflow/ruby_gems_credentials.md). It sends `rubygems-owner` for a new gem. The key is exported as `RUBYGEMS_API_KEY`, `BUNDLE_GEM__PUSH_KEY`, and `GEM_HOST_API_KEY`; `~/.gem/credentials` is not touched. A [custom publication command](../workflow/ruby_gems_credentials.md#custom-publication-commands) must use these variables, and a `publish-command` override that skips `release:publish` must log in itself. [Custom publishers](../publisher.md) can override the login.
 
-The workflow sets `GH_TOKEN` during preparation, preservation, artifact verification, and publication, so preparation commands and hooks can read it. Branch rules must allow fast-forward pushes; force-push and deletion restrictions can stay.
+The workflow sets `GH_TOKEN` during preparation, preservation, artifact verification, publication, and the version bump, so preparation commands and hooks can read it. Branch rules must allow fast-forward pushes; force-push and deletion restrictions can stay.
+
+### Release Through a Pull Request
+
+With [`branch-updates` set to `pull-request`](../workflow/ruby_gem.md#releases-through-pull-requests), a release pushes its tag, and a pull request brings its commits to the branch.
+
+1. Grant `pull-requests: write` in your release workflow, next to `contents: write`.
+2. In **Settings > Actions > General**, turn on **Allow GitHub Actions to create and approve pull requests**. An organization can turn this off for its repositories.
+3. Run the release. Then review and merge the pull request `Release X.Y.Z`.
+
+Your rules must let the job create the tag and the `release/` branch. For rules that require status checks on that branch, turn on **Do not require status checks on creation**.
+
+GitHub holds the CI of this pull request until someone with write access approves it. The URL is in the job log and in the `pull-request` output of the workflow and of the action. A [tag-only release](../workflow/ruby_gem.md#tag-only-releases) needs neither the permission nor the setting.
 
 ## Execution
 
@@ -182,7 +195,7 @@ Releases share one concurrency group per repository, so a new release waits rath
 
 When anything before the release commit fails, the files that `release:prepare` edited are restored. New files and other changes are left in the checkout and listed. A custom `prepare-command` that does not run `release:prepare` restores nothing.
 
-A new release must start from the latest commit of the default branch, or of a [listed branch](../workflow/ruby_gem.md#branches). A [tag-only release](../workflow/ruby_gem.md#tag-only-releases) can start from an earlier commit. Commands must be safe to rerun. A rerun reuses a matching release commit and tag without rewinding later remote commits. Conflicting tags and unrelated branch changes fail. See [Verify and Recover](../../RELEASING.md#verify-and-recover).
+A new release must start from the latest commit of the default branch, or of a [listed branch](../workflow/ruby_gem.md#branches). A [tag-only release](../workflow/ruby_gem.md#tag-only-releases) can start from an earlier commit, and so can one [through a pull request](#release-through-a-pull-request). Commands must be safe to rerun. A rerun reuses a matching release commit and tag without rewinding later remote commits. Conflicting tags and unrelated branch changes fail. See [Verify and Recover](../../RELEASING.md#verify-and-recover).
 
 To publish reviewed commits, stable branches, existing signed tags, or package collections, use the [reviewed workflow](../workflow/reviewed_ruby_gem.md). Its explicit inputs go in `prepare-artifacts-command` and `artifacts`, or in [`download:`](../download.md).
 
@@ -193,7 +206,7 @@ Commands run with `bash -euo pipefail`. An override replaces the whole step and 
 | Variable                          | Availability                       | Meaning                                                                                               |
 | ---                               | ---                                | ---                                                                                                   |
 | `INPUT_VERSION`                   | All phases                         | Optional selected release version, or a prerelease channel name.                                      |
-| `RELEASE_FINISH_VERSION`          | After capture                      | Version that a new run of a tag-only semantic release finishes.                                       |
+| `RELEASE_FINISH_VERSION`          | After capture                      | Version that a new run of a semantic release finishes, when the release pushes only its tag.          |
 | `INPUT_GEMSPEC_PATH`              | All phases                         | Optional gemspec path supplied by the caller.                                                         |
 | `GEMSPEC_PATH`                    | After capture                      | Selected absolute gemspec path.                                                                       |
 | `GEMSPEC_VERSION`                 | After capture                      | Gemspec version captured before preparation, retained across callbacks.                               |

@@ -27,6 +27,10 @@ module RubyGemRelease
 
       private
 
+      def semantic?
+        true
+      end
+
       def check_next_version!(next_version)
         raise ArgumentError, 'next_version must be nil, :patch, :minor, or :major' unless next_version.nil? || NEXT_VERSIONS.map(&:to_s).include?(next_version.to_s)
       end
@@ -65,7 +69,7 @@ module RubyGemRelease
       end
 
       def analysis_options
-        tag_only? ? { tag_only: true } : {}
+        @branch_updates == :push ? {} : { tag_only: true }
       end
 
       # The notes come from commits, so no section of the changelog is dated on the branch.

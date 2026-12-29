@@ -443,7 +443,7 @@ RSpec.describe RubyGemRelease::SourceControl::Git do
     end
 
     it 'accepts only known settings' do
-      expect { described_class.new(branch: 'master', branch_updates: true) }.to raise_error(ArgumentError, 'branch_updates must be :push or :none')
+      expect { described_class.new(branch: 'master', branch_updates: true) }.to raise_error(ArgumentError, 'branch_updates must be :push, :pull_request, or :none')
     end
   end
 
