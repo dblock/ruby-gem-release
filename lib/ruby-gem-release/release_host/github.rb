@@ -30,8 +30,8 @@ module RubyGemRelease
         paths = release_paths(release, package, artifacts)
         asset_paths = asset_paths(release, assets, paths)
         existing = Existing.new(repository: @repository, latest: latest(release))
-        missing = [existing.missing(release, paths), existing.missing(release, asset_paths, replace: false)]
-        return upload_missing(release, existing, *missing) if existing.exists?
+        missing = existing.missing(release, paths + asset_paths)
+        return upload_missing(release, existing, missing) if existing.exists?
 
         output, error, status = create_release(release, paths + asset_paths)
         raise "GitHub Release creation failed: #{error.strip}" unless status.success?
@@ -105,7 +105,6 @@ module RubyGemRelease
         package.respond_to?(:artifacts) ? package.artifacts(release) : [package.artifact(release)]
       end
 
-      # Project assets are verified retained files; a differing hosted copy is never replaced.
       def asset_paths(release, assets, paths)
         return [] if assets.nil?
 
@@ -116,18 +115,16 @@ module RubyGemRelease
         result
       end
 
-      def upload_missing(release, existing, paths, asset_paths = [])
+      def upload_missing(release, existing, paths)
         edit_release(release) if existing.changed?(release)
-        upload(release, paths, clobber: true)
-        upload(release, asset_paths, clobber: false)
+        upload(release, paths)
         existing.url
       end
 
-      def upload(release, paths, clobber:)
+      def upload(release, paths)
         return if paths.empty?
 
         command = ['gh', 'release', 'upload', Version::Channel.tag(release.version)]
-        command << '--clobber' if clobber
         command.push('--repo', @repository) if @repository
         _output, error, status = Open3.capture3(*command, *paths)
         raise "GitHub asset upload failed: #{error.strip}" unless status.success?

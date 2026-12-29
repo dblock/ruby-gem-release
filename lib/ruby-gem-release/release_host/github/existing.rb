@@ -14,14 +14,14 @@ module RubyGemRelease
           @latest = latest
         end
 
-        # Paths without a matching hosted asset. With replace: false, a hosted asset of the
-        # same name and different content raises instead of being listed for replacement.
-        def missing(release, paths, replace: true)
+        # Paths without a hosted asset. A hosted asset of the same name and different content raises, since a
+        # published file is never replaced.
+        def missing(release, paths)
           @attributes = @api.get("releases/tags/#{Version::Channel.tag(release.version)}") unless defined?(@attributes)
           return paths unless @attributes
 
           validate_release(release)
-          paths.reject { |path| matching_asset?(path, replace: replace) }
+          paths.reject { |path| matching_asset?(path) }
         end
 
         def exists?
@@ -56,12 +56,11 @@ module RubyGemRelease
           raise 'Existing GitHub Release conflicts with the intended release' unless valid
         end
 
-        def matching_asset?(path, replace: true)
+        def matching_asset?(path)
           matches = @attributes.fetch('assets').select { |asset| asset['name'] == File.basename(path) }
           raise 'Existing GitHub Release has duplicate asset names' if matches.size > 1
           return false if matches.empty?
           return true if asset_digest(matches.first) == Digest::SHA256.file(path).hexdigest
-          return false if replace
 
           raise "Existing GitHub Release asset #{File.basename(path)} differs from the retained file; refusing to replace it"
         end
