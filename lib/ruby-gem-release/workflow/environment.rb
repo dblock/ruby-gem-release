@@ -105,8 +105,16 @@ module RubyGemRelease
 
       def check_inputs!(channel)
         check_event!(channel)
+        check_commit_input!(channel)
         check_version_input! if channel.nil?
         check_attestations!
+      end
+
+      # The interface checks the commit itself before it runs any code of the project.
+      def check_commit_input!(channel)
+        return if channel || tag_only? || @provider.fetch('INPUT_COMMIT', '').empty?
+
+        raise ArgumentError, 'the commit input needs a tag-only release or a channel build; any other release starts at the head of its branch'
       end
 
       def check_version_input!
@@ -159,7 +167,12 @@ module RubyGemRelease
         { 'TZ' => @provider.fetch('TZ', 'UTC'), 'GEMSPEC_PATH' => gemspec_path(package), 'GEMSPEC_VERSION' => release.version,
           'RELEASE_DATA_DIR' => @provider.directory.to_s,
           'RELEASE_DATE' => release.date.iso8601, 'SOURCE_COMMIT' => commit, 'RELEASE_STATE_FILE' => state.to_s,
-          'SOURCE_DATE_EPOCH' => git.timestamp(commit), **computed_versions(git, commit, release.version, channel) }
+          'SOURCE_DATE_EPOCH' => git.timestamp(commit), **commit_input, **computed_versions(git, commit, release.version, channel) }
+      end
+
+      # Later steps compare it with the commit of an existing release. An empty one replaces that of an earlier release in the same job.
+      def commit_input
+        { 'INPUT_COMMIT' => @provider.fetch('INPUT_COMMIT', '') }
       end
 
       def computed_versions(git, commit, base, channel)

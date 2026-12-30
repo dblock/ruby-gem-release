@@ -71,6 +71,7 @@ The optional [`ruby-gem-release/rspec`](docs/testing.md) helper tests a project'
 - Workflow commands such as `test` and `prepare` are shell commands, and so is `system-setup-command`.
 - With [`tag_updates: :none`](docs/workflow/ruby_gem.md#tag-the-source-commit), the gemspec reads the released version from `RGR_RELEASE_VERSION`, so the version file can stay a placeholder for RubyGems releases and channels too. The check of the built gem stops a release whose gemspec does not. The variable is set after Bundler has loaded, because Bundler would otherwise write the version to `Gemfile.lock`. For the same reason, the `validate` and `test` steps do not get it. The `validate:` callback reads `ctx.release.version` instead, and the test step reads `RELEASE_VERSION`.
 - A semantic release with `tag_updates: :none` needs a disabled changelog, because semantic releases do not take GitHub generated notes.
+- The composite action checks the `commit` input out itself, as it does for every release. The caller does not.
 - The timezone is the workflow `timezone` input, not an `rgr.json` key.
 - There is no `verify` command. Publication checks that RubyGems shows the gem as its last step.
 - A channel's `keep:` keeps the highest build of each unreleased version, which numbers the next build.

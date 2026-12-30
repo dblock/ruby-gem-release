@@ -150,7 +150,7 @@ Workflow inputs, such as `timezone` and command overrides, are in the [Actions r
 
 - [Trusted Publishing](docs/workflow/ruby_gems_credentials.md) publishes to RubyGems without a stored API key, and [`release:trust:add`](docs/trusted_publishing.md) sets it up for an existing gem. A [new gem](docs/trusted_publishing.md#new-gems) starts with a pending publisher.
 - [Changelogs](docs/changelogs.md) in Keep a Changelog or Intridea format become the notes of the release, or [GitHub generates the notes](docs/changelogs.md#github-release-notes).
-- [Dry Runs](docs/actions/release.md#dry-run) check, test, and build a release without publishing it.
+- [Dry Runs](docs/actions/release.md#dry-run) check, test, and build a release without publishing it. A tag-only release or a channel build can then [release the same commit](docs/actions/release.md#release-an-earlier-commit), from 0.13.0.
 - [Release Approval](docs/actions/release.md#require-approval-for-a-release) waits for a reviewer. From 0.13.0, it can hold releases but not dry runs.
 - [Recovery](RELEASING.md#verify-and-recover) finishes a failed release without publishing twice.
 - [Several Gems per Release](docs/packages.md#several-gems) share one version.

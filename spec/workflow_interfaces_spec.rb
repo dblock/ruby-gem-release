@@ -31,6 +31,88 @@ RSpec.describe 'Release interface contracts' do
       expect(steps.find { |step| step['id'] == 'upload_artifacts' }.dig('with', 'name')).to start_with('${{ inputs.dry-run').and include("&& 'dry-run-' || '' }}release-gem-")
     end
 
+    it 'checks the commit input after the checkout and before anything runs code of the project', :aggregate_failures do
+      check = steps.index { |step| step['id'] == 'check_commit' }
+      expect(steps[check - 1]['id']).to eq('checkout')
+      expect(steps[check]).to include('if' => "${{ inputs.commit != '' }}", 'shell' => 'sh', 'env' => { 'RELEASE_COMMIT' => '${{ inputs.commit }}' })
+      expect(steps[check].fetch('run')).not_to include('${{')
+      expect(steps.take(check).map { |step| step['run'].to_s }).to all(satisfy { |run| !run.match?(/bundle|rake|ruby/) })
+      expect(steps.index { |step| step['id'] == 'setup_ruby' }).to be > check
+      expect(steps.find { |step| step['id'] == 'capture' }.dig('env', 'INPUT_COMMIT')).to eq('${{ inputs.commit }}')
+    end
+
+    it 'runs no callback when the commit check fails or does not run, because Ruby is then not set up', :aggregate_failures do
+      after_failure = steps.select { |step| step['if'].to_s.match?(/failure\(\)|always\(\)|cancelled\(\)/) }
+      expect(after_failure.map { |step| step['id'] }).to include('restore_release_files', 'determine_release_failure_phase', 'failure')
+      expect(after_failure.map { |step| step['if'] }).to all(start_with("${{ failure() && steps.setup_ruby.outcome == 'success'"))
+      expect(steps.find { |step| step['id'] == 'setup_ruby' }).not_to include('if', 'continue-on-error')
+      expect(steps.find { |step| step['id'] == 'check_commit' }).not_to include('continue-on-error')
+      expect(steps.find { |step| step['id'] == 'success' }.fetch('if')).to start_with('${{ success()')
+    end
+
+    context 'with a commit input' do
+      let(:directory) { Dir.mktmpdir }
+      let(:clone) { File.join(directory, 'clone') }
+      let(:commits) { git('rev-list', '--reverse', 'master').split("\n") }
+
+      before do
+        system('git', 'init', '--quiet', '--initial-branch', 'master', File.join(directory, 'origin'), exception: true)
+        %w[First Second Third].each { |message| git('commit', '--quiet', '--allow-empty', '--message', message) }
+        git('switch', '--quiet', '--create', 'side', commits.first)
+        git('commit', '--quiet', '--allow-empty', '--message', 'Side')
+        git('switch', '--quiet', 'master')
+        system('git', 'clone', '--quiet', File.join(directory, 'origin'), clone, exception: true)
+      end
+
+      after { FileUtils.remove_entry(directory) }
+
+      def git(*arguments, checkout: File.join(directory, 'origin'))
+        output, status = Open3.capture2e('git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', '-c', 'commit.gpgsign=false', '-C', checkout, *arguments)
+        raise output unless status.success?
+
+        output.strip
+      end
+
+      def check(commit, checkout: clone, at: commit, event: 'workflow_dispatch')
+        git('switch', '--quiet', '--detach', at, checkout: checkout)
+        values = ENV.to_h.slice('PATH', 'HOME').merge('RELEASE_COMMIT' => commit, 'GITHUB_EVENT_NAME' => event, 'GITHUB_SHA' => commits.last, 'GITHUB_REF_NAME' => 'master')
+        command = steps.find { |step| step['id'] == 'check_commit' }.fetch('run')
+        output, status = Open3.capture2e(values, 'sh', '-e', '-c', command, chdir: checkout, unsetenv_others: true)
+        [status.success?, output[/^::error::(.*)$/, 1]]
+      end
+
+      it 'accepts every commit in the history of the dispatched commit' do
+        expect(commits.map { |commit| check(commit) }).to eq([[true, nil]] * 3)
+      end
+
+      it 'refuses any event but a manual dispatch' do
+        events = %w[push schedule workflow_run pull_request_target]
+        expect(events.map { |event| check(commits[1], event: event) }).to all(eq([false, 'commit needs a manual dispatch.']))
+      end
+
+      it 'refuses a value that is not a full lowercase SHA' do
+        values = ['master', 'HEAD', ' ', commits[1][0, 12], commits[1].upcase.tr('0-9', 'A'), "#{commits[1]}0", "#{commits[1]}\n", "$(touch #{directory}/injected)"]
+        expect(values.map { |value| check(value, at: commits[1]) }).to all(eq([false, 'commit must be a full 40-character commit SHA in lowercase.']))
+        expect(File).not_to exist(File.join(directory, 'injected'))
+      end
+
+      it 'refuses a commit that is not checked out' do
+        expect(check(commits[1], at: commits.last)).to eq([false, "The checkout is at #{commits.last}, not at commit #{commits[1]}."])
+      end
+
+      it 'refuses a commit of another branch' do
+        side = git('rev-parse', 'side')
+        expect(check(side)).to eq([false, "Commit #{side} is not in the history of master at #{commits.last}."])
+      end
+
+      it 'refuses a commit when a shallow clone lacks the history' do
+        shallow = File.join(directory, 'shallow')
+        system('git', 'clone', '--quiet', '--depth', '1', "file://#{directory}/origin", shallow, exception: true)
+        git('fetch', '--quiet', '--depth', '1', 'origin', commits.first, checkout: shallow)
+        expect(check(commits.first, checkout: shallow)).to eq([false, "Commit #{commits.first} is not in the history of master at #{commits.last}."])
+      end
+    end
+
     it 'checks release prerequisites after capture, before validation, edits, or publication' do
       preflight = steps.find { |step| step['id'] == 'check_release_prerequisites' }
       expect(preflight.fetch('run')).to eq('bundle exec rake release:workflow:preflight')
@@ -201,7 +283,7 @@ RSpec.describe 'Release interface contracts' do
       expect(source).to include('name' => 'Check Channel Source')
       expect(source.fetch('if')).to include("(inputs.version >= 'a' || contains(inputs.version, '.pre.')) && github.event_name == 'workflow_run'", "github.event.workflow_run.event != 'push' || github.event.workflow_run.head_repository.full_name != github.repository")
       checkout = steps.find { |step| step['id'] == 'checkout' }
-      expect(checkout.fetch('with')).to include('fetch-depth' => 0, 'ref' => "${{ (inputs.version >= 'a' || contains(inputs.version, '.pre.')) && github.event.workflow_run.head_sha || '' }}")
+      expect(checkout.fetch('with')).to include('fetch-depth' => 0, 'ref' => "${{ inputs.commit || (inputs.version >= 'a' || contains(inputs.version, '.pre.')) && github.event.workflow_run.head_sha || '' }}")
     end
 
     it 'returns the URL of the release pull request' do
@@ -308,7 +390,7 @@ RSpec.describe 'Release interface contracts' do
 
     it 'checks out the commit CI tested for a channel named by the version', :aggregate_failures do
       expect(workflow.fetch('inputs').keys).not_to include('prerelease-channel')
-      expect(steps.find { |step| step['id'] == 'checkout' }.dig('with', 'ref')).to eq("${{ (inputs.version >= 'a' || contains(inputs.version, '.pre.')) && github.event.workflow_run.head_sha || '' }}")
+      expect(steps.find { |step| step['id'] == 'checkout' }.dig('with', 'ref')).to eq("${{ inputs.commit || (inputs.version >= 'a' || contains(inputs.version, '.pre.')) && github.event.workflow_run.head_sha || '' }}")
       expect(steps[1]).to include('name' => 'Check Channel Source')
       expect(steps[1].fetch('if')).to include("github.event.workflow_run.event != 'push' || github.event.workflow_run.head_repository.full_name != github.repository")
       expect(steps[2]['id']).to eq('checkout')

@@ -12,6 +12,7 @@ Set these under `with:`. Only `ruby-version` is required.
 | ---                         | ---     | ---                                                     | ---                                                                                                                                                                                                                                                                                                                                                                       |
 | `ruby-version`              | String  | Required                                                | Ruby version used to validate and build.                                                                                                                                                                                                                                                                                                                                  |
 | `version`                   | String  | Empty                                                   | Release version, as `MAJOR.MINOR.PATCH` or a prerelease such as `1.2.0.beta1`, no leading zeros. A declared [prerelease channel](../workflow/ruby_gem.md#prerelease-channels), such as `next`, releases a channel build. A [tag-only release](../workflow/ruby_gem.md#tag-only-releases) needs a version, unless it is semantic. See [Release Version](#release-version). |
+| `commit`                    | String  | Empty                                                   | Full SHA of an earlier commit of the dispatched branch to release. Empty releases the newest. From 0.13.0. See [Release an Earlier Commit](#release-an-earlier-commit).                                                                                                                                                                                                   |
 | `gemspec`                   | String  | Empty                                                   | Gemspec path. Defaults to the only gemspec in the root; fails if there are none or several.                                                                                                                                                                                                                                                                               |
 | `gemfile`                   | String  | `Gemfile`                                               | Gemfile for Bundler and every release step. See [Release Gemfile](#release-gemfile).                                                                                                                                                                                                                                                                                      |
 | `rubygems-owner`            | String  | Empty                                                   | Your numeric RubyGems account ID. Required only for a gem's first release.                                                                                                                                                                                                                                                                                                |
@@ -81,6 +82,44 @@ jobs:
 ```
 
 Then run `gh workflow run release.yml -f dry-run=true`.
+
+### Release an Earlier Commit
+
+A dispatched release releases the newest commit of the branch. From 0.13.0, the `commit` input releases an earlier one, such as the commit that a [dry run](#dry-run) checked:
+
+```yaml
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release.
+        type: string
+        required: true
+      commit:
+        description: Full SHA of an earlier commit to release; empty releases the newest.
+        type: string
+
+jobs:
+  release:
+    uses: dblock/ruby-gem-release/.github/workflows/release.yml@v0.13.0
+    with:
+      ruby-version: '3.3'
+      version: ${{ inputs.version }}
+      commit: ${{ inputs.commit }}
+```
+
+Then run `gh workflow run release.yml -f version=1.2.3 -f commit=SHA`.
+
+- It needs a [tag-only release](../workflow/ruby_gem.md#tag-only-releases) or a [channel build](../workflow/ruby_gem.md#prerelease-channels). Any other release starts at the head of its branch, so capture refuses the input before any edit. A [reviewed release](../workflow/reviewed_ruby_gem.md) refuses it too.
+- It needs a manual dispatch. A channel build that `workflow_run` starts already releases the commit that CI tested.
+- The commit must be a full lowercase SHA in the history of the dispatched branch. Otherwise the release stops before it runs any code of the project, and runs no `failure-command`.
+- The release belongs to the dispatched branch, and its version is compared as in any other release. The branch does not move.
+- To finish a failed release, give the commit that it was made from. When the version is already released from another commit, the release stops before any edit.
+- A channel does not build a commit that a newer build of the channel already includes, or one without the code of the highest stable release of the branch. A commit that already has a build keeps it.
+- The workflow files come from the head of the branch. The Rakefile, `rgr.json`, the lockfile, and the rest of the project come from the commit. Its lockfile must have ruby-gem-release 0.13.0 or later, because an older version does not know the input.
+- Jobs that build files for the release must check out the same commit. Your own jobs, and your own steps before the [composite action](action.md), run before the check. Before they run code of the commit, they must check that it is in the history of the branch, for example with `git merge-base --is-ancestor "$COMMIT" "$GITHUB_SHA"` after a checkout with `fetch-depth: 0`.
+- `GITHUB_SHA` is still the head of the branch, and so is the commit that [attestations](#build-provenance) name. The tag is on the released commit, or on the release commit on top of it.
+- A dry run accepts the input and makes the same checks.
 
 ### Require Approval for a Release
 
@@ -254,7 +293,7 @@ Releases share one concurrency group per repository, so a new release waits rath
 
 When anything before the release commit fails, the files that `release:prepare` edited are restored. New files and other changes are left in the checkout and listed. A custom `prepare-command` that does not run `release:prepare` restores nothing.
 
-A new release must start from the latest commit of the default branch, or of a [listed branch](../workflow/ruby_gem.md#branches). A [tag-only release](../workflow/ruby_gem.md#tag-only-releases) can start from an earlier commit, and so can one [through a pull request](#release-through-a-pull-request). Commands must be safe to rerun. A rerun reuses a matching release commit and tag without rewinding later remote commits. Conflicting tags and unrelated branch changes fail. See [Verify and Recover](../../RELEASING.md#verify-and-recover).
+A new release must start from the latest commit of the default branch, or of a [listed branch](../workflow/ruby_gem.md#branches). A [tag-only release](../workflow/ruby_gem.md#tag-only-releases) can start from an earlier commit, and so can one [through a pull request](#release-through-a-pull-request). To finish a tag-only release or a channel build after the branch moved, rerun it, or dispatch it with its source commit as the [`commit` input](#release-an-earlier-commit). Commands must be safe to rerun. A rerun reuses a matching release commit and tag without rewinding later remote commits. Conflicting tags and unrelated branch changes fail. See [Verify and Recover](../../RELEASING.md#verify-and-recover).
 
 To publish reviewed commits, stable branches, existing signed tags, or package collections, use the [reviewed workflow](../workflow/reviewed_ruby_gem.md). Its explicit inputs go in `prepare-artifacts-command` and `artifacts`, or in [`download:`](../download.md).
 
@@ -357,7 +396,7 @@ permissions:
 
 A container image is attested by its index digest, under a name such as `ghcr.io/acme/widget`. The digest is computed from the retained image files, so it is known before the image is pushed. A prerelease publishes no image, so none is attested.
 
-Attestations are stored on GitHub, not in the registry. They say which workflow run signed which bytes. They do not say how another job built a file that the release only downloaded.
+Attestations are stored on GitHub, not in the registry. They say which workflow run signed which bytes. The commit that they name is `GITHUB_SHA`, the head of the branch when the run started. With the [`commit` input](#release-an-earlier-commit), that is not the released commit. They do not say how another job built a file that the release only downloaded.
 
 Each attempt signs a new attestation for the files it publishes, so a rerun adds another one for the same digests. Anyone can check a downloaded gem or asset with `gh`. With the reusable workflow, this repository's `release.yml` signs, so name it as the signer:
 

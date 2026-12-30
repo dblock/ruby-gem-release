@@ -62,6 +62,77 @@ RSpec.describe 'Tag-only release integration' do
     end
   end
 
+  # The interfaces check out the commit input detached, and local branches do not exist there.
+  def release_commit(project, commit, version:)
+    new_run(project)
+    project.git('switch', '--quiet', '--detach', commit)
+    project.git('branch', '--quiet', '--delete', '--force', 'master')
+    project.environment['INPUT_COMMIT'] = commit
+    project.release!(version: version)
+  ensure
+    project.git('branch', '--quiet', '--force', 'master', 'origin/master')
+  end
+
+  it 'releases an earlier commit of the branch, and leaves the branch alone', :aggregate_failures do
+    with_release_project do |project|
+      source = write_project(project)
+      tip = commit(project, 'A later change')
+      release_commit(project, source, version: '0.2.0')
+
+      expect(remote(project, 'rev-parse', 'v0.2.0^')).to eq(source)
+      expect(remote(project, 'rev-parse', 'master')).to eq(tip)
+      expect(published(project)).to eq(%w[0.2.0.gem])
+    end
+  end
+
+  # The release of the second commit changes no file, and a release of the first one would make the same files.
+  it 'finishes a release only from the commit that it was made from', :aggregate_failures do
+    with_release_project do |project|
+      earlier = write_project(project)
+      project.write('lib/example/version.rb', "module Example\n  VERSION = '0.2.0'\nend\n")
+      project.commit!('Set the version')
+      source = project.git('rev-parse', 'HEAD')
+      commit(project, 'A later change')
+      fail_at(project, 'host') { expect { release_commit(project, source, version: '0.2.0') }.to raise_error(/The service is unavailable/) }
+
+      message = /v0\.2\.0 is already released from #{source}, which is not the commit input; give that commit to finish the release, or release a higher version/
+      expect { release_commit(project, earlier, version: '0.2.0') }.to raise_error(message)
+      expect(project.git('status', '--porcelain', '--', 'lib', 'CHANGELOG.md')).to eq('')
+      expect { release_commit(project, source, version: '0.2.0') }.not_to raise_error
+      expect(remote(project, 'rev-parse', 'v0.2.0')).to eq(source)
+      project.environment.delete('INPUT_COMMIT')
+      expect { release(project, version: '0.2.0', from: earlier) }.not_to raise_error
+    end
+  end
+
+  %w[none push].each do |updates|
+    it "builds a channel from an earlier commit of the branch, with branch updates #{updates}", :aggregate_failures do
+      with_release_project do |project|
+        project.environment['CONSUMER_BRANCH_UPDATES'] = updates
+        source = write_project(project)
+        tip = commit(project, 'A later change')
+        release_commit(project, source, version: 'next')
+
+        expect(remote(project, 'rev-parse', 'v0.0.0-next.1^')).to eq(source)
+        expect(remote(project, 'rev-parse', 'master')).to eq(tip)
+      end
+    end
+  end
+
+  %w[push pull_request].each do |updates|
+    it "refuses an earlier commit with branch updates #{updates}, before any edit", :aggregate_failures do
+      with_release_project do |project|
+        project.environment['CONSUMER_BRANCH_UPDATES'] = updates
+        source = write_project(project)
+        commit(project, 'A later change')
+
+        expect { release_commit(project, source, version: '0.2.0') }.to raise_error(/the commit input needs a tag-only release or a channel build/)
+        expect(project.git('status', '--porcelain')).to eq('')
+        expect(remote(project, 'tag')).to eq('')
+      end
+    end
+  end
+
   %w[build publish push host].each do |stage|
     it "finishes a release that failed before #{stage}, after the branch moved", :aggregate_failures do
       with_release_project do |project|

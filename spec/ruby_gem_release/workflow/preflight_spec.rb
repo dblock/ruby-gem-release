@@ -5,6 +5,7 @@ require 'stringio'
 require 'ruby-gem-release/workflow/preflight'
 require 'ruby-gem-release/publisher/ruby_gems'
 require 'ruby-gem-release/changelog'
+require 'ruby-gem-release/workflow/pull_requests'
 
 RSpec.describe RubyGemRelease::Workflow::Preflight do
   let(:output) { StringIO.new }

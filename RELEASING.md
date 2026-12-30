@@ -65,7 +65,7 @@ See [GitHub's requirements](https://docs.github.com/en/actions/how-tos/create-an
 
 Check the RubyGems version, the tag commit, the GitHub Release with its gem and any [release assets](docs/assets.md), and the next development commit if enabled. Never overwrite a published version or move a release tag. Only opt-in [floating tags](docs/workflow/ruby_gem.md#floating-tags) move.
 
-To recover, rerun with the same source commit and inputs, including the release date. A rerun finishes only what is missing. A new run never picks up an older unfinished release. Rerun a failed release before you make a new one: when a higher version was released since and the tag of the failed one is missing, the rerun is refused. Then create the tag and the GitHub Release by hand from the [recovery artifacts](docs/actions/release.md#default-branch-advanced-during-publication). See [Recovery and Reruns](https://github.com/dblock/releases-as-code/blob/master/DESIGN.md#recovery-and-reruns).
+To recover, rerun with the same source commit and inputs, including the release date. A new run of a tag-only release or a channel build can take the source commit as its [`commit` input](docs/actions/release.md#release-an-earlier-commit) after the branch moved. A rerun finishes only what is missing. A new run never picks up an older unfinished release. Rerun a failed release before you make a new one: when a higher version was released since and the tag of the failed one is missing, the rerun is refused. Then create the tag and the GitHub Release by hand from the [recovery artifacts](docs/actions/release.md#default-branch-advanced-during-publication). See [Recovery and Reruns](https://github.com/dblock/releases-as-code/blob/master/DESIGN.md#recovery-and-reruns).
 
 On a rerun:
 

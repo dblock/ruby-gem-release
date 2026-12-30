@@ -37,6 +37,7 @@ Lightweight, unsigned, missing, conflicting, or untrusted tags fail. No option s
 - Build hooks must leave the checkout clean.
 - It always publishes to RubyGems.
 - [Prerelease channels](ruby_gem.md#workflows-with-channels) and floating tags are not supported.
+- The [`commit` input](../actions/release.md#release-an-earlier-commit) is refused. The release starts at the head of its branch.
 - A signed tag such as `v1.2.0.rc1` publishes a [prerelease](ruby_gem.md#prereleases) when the package version matches.
 
 Optional arguments:

@@ -9,6 +9,9 @@ inputs:
   version:
     description: Optional release version overriding the checked-in version in the standard workflow, or a declared prerelease channel such as next. A tag-only release needs one, unless it is semantic.
     default: ''
+  commit:
+    description: Full SHA of an earlier commit of the dispatched branch to release; empty releases the newest. Needs a manual dispatch, and a tag-only release or a channel build.
+    default: ''
   gemspec:
     description: Optional gemspec path; defaults to the only root gemspec.
     default: ''
@@ -93,7 +96,22 @@ runs:
       with:
         fetch-depth: 0
         # A channel prerelease started by workflow_run builds the commit that CI tested.
-        ref: ${{ (inputs.version >= 'a' || contains(inputs.version, '.pre.')) && github.event.workflow_run.head_sha || '' }}
+        ref: ${{ inputs.commit || (inputs.version >= 'a' || contains(inputs.version, '.pre.')) && github.event.workflow_run.head_sha || '' }}
+    - name: Check Commit Input
+      id: check_commit
+      # Setup evaluates the Gemfile and gemspec of the checkout, so this comes first.
+      if: ${{ inputs.commit != '' }}
+      shell: sh
+      env:
+        RELEASE_COMMIT: ${{ inputs.commit }}
+      run: |
+        fail() { echo "::error::$1"; exit 1; }
+        [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || fail 'commit needs a manual dispatch.'
+        case "$RELEASE_COMMIT" in *[!0123456789abcdef]*) valid=false ;; *) valid=true ;; esac
+        { [ "$valid" = true ] && [ "${#RELEASE_COMMIT}" -eq 40 ]; } || fail 'commit must be a full 40-character commit SHA in lowercase.'
+        head="$(git rev-parse --verify HEAD)" || fail 'Cannot read the commit of the checkout.'
+        [ "$head" = "$RELEASE_COMMIT" ] || fail "The checkout is at $head, not at commit $RELEASE_COMMIT."
+        git merge-base --is-ancestor "$RELEASE_COMMIT" "$GITHUB_SHA" || fail "Commit $RELEASE_COMMIT is not in the history of $GITHUB_REF_NAME at $GITHUB_SHA."
     - name: Select Gemfile
       id: select_gemfile
       if: ${{ inputs.gemfile != '' }}
@@ -137,6 +155,7 @@ runs:
       shell: bash
       env:
         RELEASE_STEP_ID: capture
+        INPUT_COMMIT: ${{ inputs.commit }}
       run: bundle exec rake release:workflow:capture
     - name: Check Release Prerequisites
       id: check_release_prerequisites

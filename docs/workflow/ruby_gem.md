@@ -71,7 +71,7 @@ Before you release `1.2.3`, merge a changelog section for it that has its date. 
 - The release commit has a `Branch-Updates: none` trailer. It tells later releases that this version belongs to the branch.
 - A release takes GitHub's "latest" label only when its version is higher than the current latest release.
 
-To finish a failed release, run it again from the same commit with the same version. A custom `git:` object must have the same `branch_updates`.
+To finish a failed release, run it again from the same commit with the same version. When the branch has moved, give that commit as the [`commit` input](../actions/release.md#release-an-earlier-commit). A custom `git:` object must have the same `branch_updates`.
 
 ### Tag the Source Commit
 

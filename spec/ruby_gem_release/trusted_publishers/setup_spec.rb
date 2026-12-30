@@ -2,6 +2,8 @@
 
 require 'spec_helper'
 require 'ruby-gem-release/trusted_publishers/setup'
+require 'ruby-gem-release/changelog'
+require 'ruby-gem-release/workflow/ruby_gem'
 require 'tmpdir'
 require 'stringio'
 

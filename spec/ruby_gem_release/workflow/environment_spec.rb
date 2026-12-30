@@ -56,6 +56,31 @@ RSpec.describe RubyGemRelease::Workflow::Environment do
     expect(RubyGemRelease::SourceControl::Git).to have_received(:new).with(hash_including(branch_updates: :none)).at_least(:once)
   end
 
+  it 'refuses the commit input for a release that starts at the head of its branch, before it touches the checkout', :aggregate_failures do
+    ENV.update('INPUT_COMMIT' => 'a' * 40, 'INPUT_VERSION' => '1.4.0')
+    message = 'the commit input needs a tag-only release or a channel build; any other release starts at the head of its branch'
+    [{ branch_updates: :push }, { branch_updates: :pull_request }, { branch_updates: :push, semantic: true }, { source: git }].each do |options|
+      expect { described_class.new(**options).capture! }.to raise_error(ArgumentError, message)
+    end
+    expect(RubyGemRelease::SourceControl::Git).not_to have_received(:new)
+    expect(git).not_to have_received(:configure!)
+    expect(File.read(environment_file)).to eq('')
+  end
+
+  it 'accepts the commit input for a tag-only release and a channel build, and an empty one for any release', :aggregate_failures do
+    allow(git).to receive_messages(tag_commit: nil, tag_commits: {}, tags_from: [], tags_with: [], highest_stable_release: nil, release_from: nil)
+    ENV.update('INPUT_COMMIT' => 'a' * 40, 'INPUT_VERSION' => '1.4.0')
+    expect { described_class.new(branch_updates: :none).capture! }.not_to raise_error
+    expect(File.read(environment_file)).to include("INPUT_COMMIT=#{'a' * 40}\n")
+    File.write(environment_file, '')
+    ENV['INPUT_VERSION'] = 'next'
+    expect { described_class.new(channels: ['next']).capture! }.not_to raise_error
+    ENV.update('INPUT_COMMIT' => '', 'INPUT_VERSION' => '1.4.0')
+    File.write(environment_file, '')
+    expect { described_class.new.capture! }.not_to raise_error
+    expect(File.readlines(environment_file)).to include("INPUT_COMMIT=\n")
+  end
+
   it 'finishes the release that a tag-only semantic release already made from the commit, unless a version is given', :aggregate_failures do
     release = instance_double(RubyGemRelease::SourceControl::ReleaseHistory::Release, version: '1.1.0', commit: 'tagged')
     allow(git).to receive(:release_from).with('initial-commit', version: nil).and_return(release)

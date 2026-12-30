@@ -198,10 +198,23 @@ module RubyGemRelease
 
       # A channel build previews the next stable version, so that version is the one compared.
       def check_newer_version!(version)
+        check_released_commit!(version)
         return unless @git.respond_to?(:check_newer_version!)
 
         base = channel && Version::Channel.parse(version, channel)&.first
         base ? @git.check_newer_version!(base, build: version) : @git.check_newer_version!(version)
+      end
+
+      # A rerun may start from the parent of the tagged commit when it makes the same files, but not one that names its commit.
+      def check_released_commit!(version)
+        commit = @provider.fetch('INPUT_COMMIT', '')
+        return if commit.empty? || channel || !@git.respond_to?(:released_from) || @git.tag_commit(version).nil?
+
+        tag = Version::Channel.tag(version)
+        source = @git.released_from(tag)
+        return if source == commit
+
+        raise ArgumentError, "#{tag} is already released from #{source}, which is not the commit input; give that commit to finish the release, or release a higher version"
       end
 
       # These checks come before any edit.
