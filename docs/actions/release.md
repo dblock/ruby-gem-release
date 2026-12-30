@@ -19,6 +19,7 @@ Set these under `with:`. Only `ruby-version` is required.
 | `runs-on`                   | String  | `ubuntu-latest`                                         | GitHub-hosted runner label for the job. See [Runner and Container](#runner-and-container).                                                                                                                                                                                                                                                                                |
 | `container`                 | String  | Empty                                                   | Container image for the job, such as one pinned by digest. Empty runs on the runner itself.                                                                                                                                                                                                                                                                               |
 | `system-setup-command`      | String  | Empty                                                   | Trusted `sh` command that installs system packages first, before checkout, without the token or `ACTIONS_*` variables.                                                                                                                                                                                                                                                    |
+| `environment`               | String  | `release`                                               | The [GitHub environment](#require-approval-for-a-release) of the job, from 0.13.0. Empty is `release` too.                                                                                                                                                                                                                                                                |
 | `prepare-artifacts-command` | String  | Empty                                                   | Trusted command that prepares explicitly chosen input archives after setup, before capture.                                                                                                                                                                                                                                                                               |
 | `artifacts`                 | String  | Empty                                                   | Extra paths to preserve before publication, one per line, in addition to the defaults.                                                                                                                                                                                                                                                                                    |
 | `validate-command`          | String  | `bundle exec rake release:validate`                     | Checks the prepared release files, before tests and the release commit. Must exit nonzero on failure.                                                                                                                                                                                                                                                                     |
@@ -54,7 +55,7 @@ The release branch is the default branch, or the [listed branch](../workflow/rub
 
 ### Dry Run
 
-Set `dry-run: true` to rehearse a release in the same job and `release` environment. It checks the [prerequisites](#release-prerequisites), validates, prepares, tests, builds the gem and any release assets, checks the [SBOM](../assets.md#sbom), and uploads them as a `dry-run-release-gem-*` workflow artifact. It publishes nothing. See [Dry Run](https://github.com/dblock/releases-as-code/blob/master/DESIGN.md#dry-run).
+Set `dry-run: true` to rehearse a release in the same job, and in the `release` environment unless you [choose another](#require-approval-for-a-release). It checks the [prerequisites](#release-prerequisites), validates, prepares, tests, builds the gem and any release assets, checks the [SBOM](../assets.md#sbom), and uploads them as a `dry-run-release-gem-*` workflow artifact. It publishes nothing. See [Dry Run](https://github.com/dblock/releases-as-code/blob/master/DESIGN.md#dry-run).
 
 The `prepare-artifacts-command`, `validate-command`, `prepare-command`, and `test-command` commands run in a dry run. So do the [lifecycle hooks](../workflow/hooks.md) through `preserve` and the assets package command. None of them may push or publish.
 
@@ -80,6 +81,58 @@ jobs:
 ```
 
 Then run `gh workflow run release.yml -f dry-run=true`.
+
+### Require Approval for a Release
+
+Required reviewers on `release` hold every run, including dry runs and [channel builds](../workflow/ruby_gem.md#prerelease-channels). From 0.13.0, the `environment` input chooses the environment. In this caller workflow, every run waits except a dry run. The example leaves out `permissions`, so keep the ones that your workflow already grants.
+
+```yaml
+on:
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Build and check the release without publishing it.
+        type: boolean
+        default: false
+
+jobs:
+  release:
+    uses: dblock/ruby-gem-release/.github/workflows/release.yml@v0.13.0
+    with:
+      ruby-version: '3.3'
+      dry-run: ${{ inputs.dry-run }}
+      environment: ${{ inputs.dry-run && 'release' || 'versioned-release' }}
+```
+
+**Create the environment before you name it.** GitHub creates a missing environment without any protection, and ruby-gem-release does not check it, so a release would run without approval. On the Free, Pro and Team plans, GitHub offers required reviewers only for public repositories.
+
+1. In **Settings > Environments**, which needs admin access, create `versioned-release`.
+2. Add the required reviewers, and turn on **Prevent self-review**.
+3. Turn off **Allow administrators to bypass configured protection rules**.
+4. Allow deployments from your release branches only, here and in `release`.
+5. Leave `release` without required reviewers.
+6. If you publish to RubyGems, add a [trusted publisher](../trusted_publishing.md) with the environment `versioned-release`: `bundle exec rake release:trust:add ENVIRONMENT=versioned-release`.
+7. Decide whether to keep the RubyGems publisher for `release`. While it exists, a run in `release` can publish without approval. Without it, dry runs and RubyGems channel builds in `release` fail, because they check or use it.
+
+Check the settings, and check them again before a release if others can change them:
+
+```sh
+gh api repos/acme/widget/environments/versioned-release \
+  --jq '{can_admins_bypass, deployment_branch_policy, protection_rules}'
+```
+
+`can_admins_bypass` must be `false`, and `protection_rules` must have a `required_reviewers` rule with your reviewers and `prevent_self_review` set to `true`.
+
+A publisher that names no environment accepts every environment, so it does not enforce the approval.
+
+The job waits before its first step, so nothing is built or checked before the approval. Do a [dry run](#dry-run) first. It does not check the publisher for `versioned-release`.
+
+While a release waits:
+
+- Do not merge to its branch. A release that pushes to the branch stops after the approval if the branch has moved, and you must dispatch it again.
+- Other releases and dry runs of the repository wait too, but not channel builds after CI.
+
+GitHub compares accounts, not people. The approval also guards only this job. Someone with write access can still push a tag, or run an edited workflow that names another environment. Only RubyGems checks the environment, through its publisher.
 
 ### Release Validation
 
@@ -167,7 +220,7 @@ When an image defines no `PATH`, the job keeps the search path the container sta
 | `packages: write`      | Pushing [container images](../containers.md) to `ghcr.io`.                                                        |
 | `pull-requests: write` | Opening the [release pull request](#release-through-a-pull-request), with `branch-updates` set to `pull-request`. |
 
-Set up the `release` environment and trusted publisher as in [Usage](../../README.md#3-enable-trusted-publishing). You don't store a RubyGems API key.
+Set up the `release` environment, or [another one](#require-approval-for-a-release), and the trusted publisher as in [Usage](../../README.md#3-enable-trusted-publishing). You don't store a RubyGems API key.
 
 After setup, anyone with write access can [dispatch the workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow), even in personal repositories. To require approval, see [Maintainer-Approved Publication](../../RELEASING.md#maintainer-approved-publication).
 

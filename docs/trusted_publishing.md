@@ -40,7 +40,7 @@ When RubyGems asks for a one-time code, the task prompts for it. Without a termi
 
 ## Reusable Workflows
 
-RubyGems matches the workflow file that publishes. For a workflow that calls this project's [reusable workflow](actions/release.md), that is `release.yml` in `dblock/ruby-gem-release`, whatever the calling file is named. That workflow runs in the `release` environment.
+RubyGems matches the workflow file that publishes. For a workflow that calls this project's [reusable workflow](actions/release.md), that is `release.yml` in `dblock/ruby-gem-release`, whatever the calling file is named. That workflow runs in the `release` environment, unless its [`environment`](actions/release.md#require-approval-for-a-release) input names another. Then set `ENVIRONMENT` to the same name.
 
 The task trusts it when a file in `.github/workflows` calls it, or when there are no workflow files yet. Otherwise it trusts your own `release.yml`, with no workflow repository. When neither exists, set `WORKFLOW` to the file that publishes, such as `publish.yml` for your own workflow with the [composite action](actions/action.md).
 

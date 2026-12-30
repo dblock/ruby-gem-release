@@ -24,6 +24,7 @@
 - [#161](https://github.com/dblock/ruby-gem-release/pull/161): Stop before publication when a version reference matches in a workflow file, which the token of a workflow cannot push - [@dblock](https://github.com/dblock).
 - [#162](https://github.com/dblock/ruby-gem-release/pull/162): Treat the exact version of a channel build, such as `1.2.0.pre.next.3`, as a build of that channel. It was released as an ordinary prerelease, to the branch and RubyGems - [@dblock](https://github.com/dblock).
 - [#164](https://github.com/dblock/ruby-gem-release/pull/164): Refuse a release after CI, started by `workflow_run`, that is not a build of a declared channel. An empty or stable version released the tip of the default branch, which CI may not have tested - [@dblock](https://github.com/dblock).
+- [#166](https://github.com/dblock/ruby-gem-release/pull/166): Choose the GitHub environment of the release job with the `environment` input, for example to [require approval](docs/actions/release.md#require-approval-for-a-release) for releases but not for dry runs. `release:trust:add` accepts another `ENVIRONMENT` for the reusable workflow - [@dblock](https://github.com/dblock).
 - Your contribution here.
 
 ## 0.12.0 (2026/12/22)

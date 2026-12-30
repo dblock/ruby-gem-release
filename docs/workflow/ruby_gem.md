@@ -144,7 +144,7 @@ To set up the branch:
 
 1. Start it from the `Prepare next development iteration` commit that follows the release tag. Otherwise pass the `version` input.
 2. Keep the release workflow file and this Rakefile on it.
-3. Allow it in the `release` environment, if that limits deployment branches.
+3. Allow it in the `release` environment, and in [any other](../actions/release.md#require-approval-for-a-release) that you release in, if they limit deployment branches.
 4. Dispatch from it, for example with `gh workflow run release.yml --ref 1-2-stable`.
 
 Semantic releases do not support `branches:`.
@@ -290,7 +290,7 @@ jobs:
   - A build by name, such as `next`, waits in the queue of its channel.
   - An [exact version](#exact-build-version) after CI waits in one queue for all channels, so a build of another channel can replace it.
   - An exact version started in any other way, such as by hand, waits with the releases.
-- Builds run in the `release` environment. Allow the default branch there. Required reviewers would have to approve every build.
+- Builds run in the `release` environment. Allow the default branch there. Required reviewers would have to approve every build. To hold only releases, [use another environment](../actions/release.md#require-approval-for-a-release) for them.
 
 ### Workflows with Channels
 

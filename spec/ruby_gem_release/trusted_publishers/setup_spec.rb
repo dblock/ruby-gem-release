@@ -106,10 +106,10 @@ RSpec.describe RubyGemRelease::TrustedPublishers::Setup do
     expect { setup.add }.to raise_error(ArgumentError, /Set WORKFLOW/)
   end
 
-  it 'requires the release environment of the reusable workflow' do
-    environment['ENVIRONMENT'] = 'production'
+  it 'trusts another environment of the reusable workflow' do
+    environment['ENVIRONMENT'] = 'versioned-release'
 
-    expect { setup.add }.to raise_error(ArgumentError, /ENVIRONMENT must be release/)
+    expect(trusted_values).to include('environment' => 'versioned-release', 'workflow_filename' => 'release.yml', 'workflow_repository_name' => 'ruby-gem-release')
   end
 
   it 'leaves the workflow repository blank for a workflow that publishes itself' do
