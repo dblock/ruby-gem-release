@@ -218,10 +218,15 @@ RSpec.describe 'Release interface contracts' do
       expect(workflow.dig('jobs', 'release', 'env', 'BUNDLE_GEMFILE')).to eq('${{ inputs.gemfile }}')
     end
 
-    it 'runs a dry run as the release job in the release environment', :aggregate_failures do
+    it 'runs in the release environment unless the caller chooses another', :aggregate_failures do
+      expect(workflow.dig(true, 'workflow_call', 'inputs', 'environment')).to include('type' => 'string', 'default' => 'release')
+      # Without the fallback, an empty input would skip the environment and its reviewers.
+      expect(workflow.dig('jobs', 'release', 'environment')).to eq("${{ inputs.environment || 'release' }}")
+    end
+
+    it 'runs a dry run as the release job', :aggregate_failures do
       expect(workflow.dig(true, 'workflow_call', 'inputs', 'dry-run')).to include('type' => 'boolean', 'default' => false)
       expect(workflow.fetch('jobs').keys).to eq(['release'])
-      expect(workflow.dig('jobs', 'release')).to include('environment' => 'release')
       expect(workflow.dig('jobs', 'release')).not_to have_key('if')
     end
 

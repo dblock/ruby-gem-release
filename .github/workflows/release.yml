@@ -15,6 +15,10 @@ on:
         description: Optional trusted command run with sh before checkout, without the token or runner credentials, to install system packages.
         type: string
         default: ''
+      environment:
+        description: GitHub environment that the release job runs in, such as one that requires reviewers; empty is release.
+        type: string
+        default: release
       version:
         description: Optional release version overriding the checked-in version in the standard workflow, or a declared prerelease channel such as next. A tag-only release needs one, unless it is semantic.
         type: string
@@ -104,7 +108,8 @@ jobs:
   release:
     runs-on: ${{ inputs.runs-on }}
     container: ${{ inputs.container }}
-    environment: release
+    # An empty name must not skip the environment and its rules.
+    environment: ${{ inputs.environment || 'release' }}
     outputs:
       pull-request: ${{ steps.next.outputs.pull-request }}
     env:

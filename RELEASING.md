@@ -21,7 +21,7 @@ An environment alone does not restrict publication. Under **Settings > Environme
 - **Administrator bypass:** Disable if approval must always be required.
 - **Deployment branches and tags:** Allow only the default branch (`master` here), with no tag rules.
 
-Availability depends on visibility and plan, so confirm these controls exist. Any writer can still dispatch, but the job waits for approval before it runs or gets credentials. Environments cannot limit who dispatches.
+Availability depends on visibility and plan, so confirm these controls exist. Any writer can still dispatch, but the job waits for approval before it runs or gets credentials. Environments cannot limit who dispatches. Reviewers of `release` approve dry runs and channel builds too. To hold only releases, [use another environment](docs/actions/release.md#require-approval-for-a-release) for them.
 
 ## Prepare and Publish
 

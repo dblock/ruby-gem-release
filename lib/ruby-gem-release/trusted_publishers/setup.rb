@@ -70,7 +70,7 @@ module RubyGemRelease
         repository = checked(setting('REPOSITORY') || inferred_repository, REPOSITORY, 'REPOSITORY must be a GitHub repository as owner/name.')
         workflow = checked(setting('WORKFLOW') || 'release.yml', /\A[\w.-]+\.ya?ml\z/, 'WORKFLOW must be a workflow filename such as release.yml.')
         environment = checked(setting('ENVIRONMENT') || 'release', /\A[\w.-]+\z/, 'ENVIRONMENT must be a GitHub environment name.')
-        check_environment!(Publisher.new(repository: repository, workflow: workflow, environment: environment, workflow_repository: workflow_repository(repository, workflow)))
+        Publisher.new(repository: repository, workflow: workflow, environment: environment, workflow_repository: workflow_repository(repository, workflow))
       end
 
       # The reusable workflow's repository, when the calling workflow is not the publisher itself.
@@ -95,12 +95,6 @@ module RubyGemRelease
 
       def calls_reusable_workflow?(path)
         File.read(path).match?(%r{^\s*uses:\s*['"]?#{REUSABLE_WORKFLOW}/\.github/workflows/release\.yml@})
-      end
-
-      def check_environment!(publisher)
-        return publisher unless publisher.workflow_repository == REUSABLE_WORKFLOW && publisher.environment != 'release'
-
-        raise ArgumentError, "ENVIRONMENT must be release, which the reusable workflow of #{REUSABLE_WORKFLOW} runs in."
       end
 
       def gem_name

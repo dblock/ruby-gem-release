@@ -53,7 +53,7 @@ Dispatching this workflow starts a real release once environment protection rule
 
 Inputs, defaults, callbacks, and environment variables match the [workflow reference](release.md#inputs). The differences:
 
-- Set inputs under the step's `with:`. The action has no `runs-on`, `container`, or `system-setup-command` input.
+- Set inputs under the step's `with:`. The action has no `runs-on`, `container`, `system-setup-command`, or `environment` input.
 - All inputs are strings. `dry-run` takes `'true'` or `'false'`.
 - `gemfile` defaults to empty, which keeps any `BUNDLE_GEMFILE` your job already sets. A value is exported for all later steps.
 - Inputs are exported through `GITHUB_ENV`, so they stay set for later steps in your job. Line breaks are rejected.
