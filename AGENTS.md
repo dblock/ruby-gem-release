@@ -13,7 +13,7 @@ Do not break these:
 - Keep semantic releases opt-in. Versions come from the release tags that belong to the branch, which `SourceControl::ReleaseHistory` reads, not from development versions. Record one immutable decision, keep it when recording the next version, and never reanalyze during preparation or publication.
 - With `branch_updates: :pull_request`, never push to the release branch, and never force a `release/` branch.
 - Keep the manual workflow defaults and publication guards unchanged.
-- Keep the reusable workflow and composite action consistent. Pin every external action and reusable workflow to a full commit SHA with a trailing version comment, never a tag or branch.
+- Keep the reusable workflow and composite action consistent. Follow the [GitHub Actions](https://github.com/dblock/releases-as-code/blob/master/CONVENTIONS.md#github-actions) convention: workflows name each action by its full version tag, and `.github/workflows/actions.lock` locks it to a commit. The composite action and calls to reusable workflows in other repositories keep a full commit SHA with a trailing version comment. Run `gh actions-lock` after adding a workflow or an action, and never edit the lockfile by hand.
 - Keep authentication selection and artifact upload on failure working.
 - Do not stub environment exports or installed-gem loading in the portable consumer specs.
 - Profile the test harness before and after changing it; do not assume a speedup.

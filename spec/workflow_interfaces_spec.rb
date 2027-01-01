@@ -104,7 +104,7 @@ RSpec.describe 'Release interface contracts' do
     it 'signs the SBOM for the same subjects from a path that is never empty', :aggregate_failures do
       provenance, sbom = %w[attest_release_artifacts attest_release_sbom].map { |id| steps.find { |step| step['id'] == id } }
       subjects = { 'subject-checksums' => "${{ runner.temp }}/#{RubyGemRelease::Workflow::Attestation::FILE}" }
-      expect([provenance, sbom].map { |step| step.fetch('uses') }).to all(eq('actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6'))
+      expect([provenance, sbom].map { |step| step.fetch('uses') }.uniq).to contain_exactly(start_with('actions/attest@'))
       expect(provenance.fetch('with')).to eq(subjects)
       expect(sbom.fetch('with')).to eq(subjects.merge('sbom-path' => "${{ runner.temp }}/#{RubyGemRelease::Workflow::Attestation::SBOM_FILE}"))
     end
@@ -337,13 +337,43 @@ RSpec.describe 'Release interface contracts' do
     end
   end
 
-  it 'pins every external action and reusable workflow to a commit with its version as a comment', :aggregate_failures do
-    references = Dir['.github/workflows/*.yml', 'action.yml'].flat_map do |path|
-      File.readlines(path).filter_map { |line| [path, line.strip] if line.match?(/\A\s*-?\s*uses:\s/) }
+  describe 'external actions' do
+    let(:lockfile) { YAML.safe_load_file('.github/workflows/actions.lock') }
+    let(:locked) { lockfile.fetch('dependencies').transform_values { |entry| entry.fetch('commit').delete_prefix('sha1-') } }
+    let(:pinned) { %r{\A-?\s*uses: (?<name>[\w.-]+/[\w./-]+)@(?<commit>[0-9a-f]{40}) # (?<version>v\d+\.\d+\.\d+)\z} }
+
+    def references(*paths)
+      paths.flat_map { |path| File.readlines(path).filter_map { |line| [path, line.strip] if line.match?(/\A\s*-?\s*uses:\s/) } }
+           .reject { |_path, line| line.match?(%r{uses: \./}) }
     end
-    expect(references).not_to be_empty
-    references.reject { |_path, line| line.match?(%r{uses: \./}) }.each do |path, line|
-      expect(line).to match(%r{\A-?\s*uses: [\w.-]+/[\w./-]+@[0-9a-f]{40} # v\d+(\.\d+)*\z}), "#{path}: #{line}"
+
+    it 'names every action of a workflow by a full version that the lockfile locks to a commit', :aggregate_failures do
+      workflows = Dir['.github/workflows/*.yml']
+      actions = references(*workflows).reject { |_path, line| line.include?('/.github/workflows/') }
+      expect(actions).not_to be_empty
+      actions.each do |path, line|
+        reference = line[%r{\A-?\s*uses: ([\w.-]+/[\w./-]+@v\d+\.\d+\.\d+)\z}, 1]
+        expect(reference).not_to be_nil, "#{path}: #{line}"
+        expect(lockfile.fetch('workflows').fetch(path)).to include(reference), "#{path}: #{line}"
+        expect(locked[reference]).to match(/\A[0-9a-f]{40}\z/), "#{path}: #{line}"
+      end
+      expect(lockfile.fetch('workflows').keys).to match_array(workflows)
+    end
+
+    it 'pins every reusable workflow of another repository to a commit with its version as a comment', :aggregate_failures do
+      calls = references(*Dir['.github/workflows/*.yml']).select { |_path, line| line.include?('/.github/workflows/') }
+      expect(calls).not_to be_empty
+      calls.each { |path, line| expect(line).to match(pinned), "#{path}: #{line}" }
+    end
+
+    it 'pins every action of the composite action to the commit that the lockfile has for its version', :aggregate_failures do
+      actions = references('action.yml')
+      expect(actions).not_to be_empty
+      actions.each do |path, line|
+        match = pinned.match(line)
+        expect(match).not_to be_nil, "#{path}: #{line}"
+        expect(locked["#{match[:name]}@#{match[:version]}"]).to eq(match[:commit]), "#{path}: #{line}" if match
+      end
     end
   end
 
