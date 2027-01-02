@@ -158,7 +158,7 @@ jobs:
           fetch-depth: 0
           # A channel prerelease started by workflow_run builds the commit that CI tested.
           ref: ${{ (inputs.version >= 'a' || contains(inputs.version, '.pre.')) && github.event.workflow_run.head_sha || '' }}
-      - uses: ruby/setup-ruby@v1.349.0
+      - uses: ruby/setup-ruby@v1.353.0
         id: setup_ruby
         with:
           ruby-version: ${{ inputs.ruby-version }}
